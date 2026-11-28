@@ -864,6 +864,32 @@ void main() {
       expect(origin.rescheduledToDay?.minute, 15);
     });
 
+    test('keeps showing rescheduled after the server reports the stop '
+        'finished, until the visit for the other day is rejected', () async {
+      final id = await sut.rescheduleStopToDay(
+        'stop-1',
+        DayReschedule(DateTime(now.year, now.month, now.day + 1)),
+      );
+      // The pull: the server does not mark a reschedule to another day.
+      await (db.update(db.routeStopTable)
+            ..where((t) => t.routeStopId.equals('stop-1')))
+          .write(const RouteStopTableCompanion(status: drift.Value('done')));
+
+      var origin = (await sut.watchDayStops().first).single;
+      expect(origin.status, StopStatus.rescheduled);
+      expect(origin.rescheduledToDay, isNotNull);
+
+      await (db.update(
+        db.scheduledVisitTable,
+      )..where((t) => t.scheduledVisitId.equals(id))).write(
+        const ScheduledVisitTableCompanion(enabled: drift.Value(false)),
+      );
+
+      origin = (await sut.watchDayStops().first).single;
+      expect(origin.status, StopStatus.done);
+      expect(origin.rescheduledToDay, isNull);
+    });
+
     test('keeps the day without a time when none was chosen', () async {
       final day = DateTime(now.year, now.month, now.day + 1, 18, 40);
 

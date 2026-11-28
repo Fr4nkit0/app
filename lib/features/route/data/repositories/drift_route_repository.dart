@@ -162,7 +162,11 @@ class DriftRouteRepository implements RouteRepository {
               debtAmount: debtAmount,
               productLabels: const [],
             ),
-            status: _statusFromDb(stopRow.status),
+            // The server reports a stop rescheduled to another day by its
+            // visit (finished): the local scheduled visit keeps the mark.
+            status: rescheduledToDay.containsKey(stopRow.routeStopId)
+                ? StopStatus.rescheduled
+                : _statusFromDb(stopRow.status),
             scheduledAt: stopRow.scheduledAt,
             hasScheduledTime: stopRow.scheduledTime != null,
             rescheduledFromStopId: stopRow.rescheduledFromStopId,
