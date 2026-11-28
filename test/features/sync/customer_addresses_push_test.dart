@@ -330,6 +330,7 @@ void main() {
       'customer_preferences',
       'customer_agreements',
       'route_stops',
+      'scheduled_visits',
       'route_stop_orders',
       'visits',
       'sales',

@@ -257,6 +257,37 @@ void main() {
       expect(row.coveredDriverName, isNull);
     });
 
+    test('stores the day a stop was rescheduled from, clears it and leaves '
+        'it when the server sends no key', () async {
+      await StopApplier(db).applyChanges({
+        'route_stops': [
+          {
+            ...stop(id: 73),
+            'rescheduled_from_date': '2026-10-17',
+            'rescheduled_from_stop_id': 40,
+          },
+        ],
+      }, await pullContext(db));
+      var row = await stopWithServerId(73);
+      expect(row.rescheduledFromDate, DateTime(2026, 10, 17));
+      // Display only: the original stop of another day is not linked.
+      expect(row.rescheduledFromStopId, isNull);
+
+      await StopApplier(db).applyChanges({
+        'route_stops': [stop(id: 73, status: 'FINISHED')],
+      }, await pullContext(db));
+      row = await stopWithServerId(73);
+      expect(row.rescheduledFromDate, DateTime(2026, 10, 17));
+
+      await StopApplier(db).applyChanges({
+        'route_stops': [
+          {...stop(id: 73), 'rescheduled_from_date': null},
+        ],
+      }, await pullContext(db));
+      row = await stopWithServerId(73);
+      expect(row.rescheduledFromDate, isNull);
+    });
+
     test('skips a stop whose route or customer is not on the device', () async {
       await StopApplier(db).applyChanges({
         'route_stops': [
@@ -366,6 +397,22 @@ void main() {
       final untouched = await stopWithServerId(73);
       expect(untouched.isCover, isTrue);
       expect(untouched.coveredDriverName, 'Luis');
+    });
+
+    test('stores the day a stop was rescheduled from', () async {
+      final context = await bootstrapContext(db);
+      context.ids.recordCustomer(11, 'cust-1');
+
+      await StopApplier(db).replaceRoute('route-1', [
+        {...stop(id: 71), 'rescheduled_from_date': '2026-10-17'},
+        stop(id: 72),
+      ], context);
+
+      expect(
+        (await stopWithServerId(71)).rescheduledFromDate,
+        DateTime(2026, 10, 17),
+      );
+      expect((await stopWithServerId(72)).rescheduledFromDate, isNull);
     });
 
     test('skips a stop whose customer is not in the same download', () async {
