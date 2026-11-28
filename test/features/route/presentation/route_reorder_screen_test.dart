@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
@@ -49,6 +50,10 @@ class _FakeRouteRepository implements RouteRepository {
 
   @override
   Future<String> rescheduleStop(String stopId, DateTime at) =>
+      throw UnimplementedError();
+
+  @override
+  Future<String> rescheduleStopToDay(String stopId, DayReschedule to) =>
       throw UnimplementedError();
 }
 

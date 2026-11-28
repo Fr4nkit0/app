@@ -10,6 +10,7 @@ import '../../features/customers/data/database/neighborhood.table.dart';
 import 'package:app/features/route/data/database/route.stop.table.dart';
 import 'package:app/features/route/data/database/route.inventory.table.dart';
 import 'package:app/features/route/data/database/route.table.dart';
+import 'package:app/features/route/data/database/scheduled_visit.table.dart';
 import 'package:app/features/products/data/database/product.table.dart';
 import 'package:app/features/visits/data/database/visit.table.dart';
 import 'package:app/features/sales/data/database/sales.table.dart';
@@ -56,17 +57,19 @@ part 'database.helper.g.dart';
     NeighborhoodTable,
     BalanceCorrectionTable,
     RouteContainerLoadTable,
+    ScheduledVisitTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   /// 23 stores every money column as whole pesos (INTEGER); 24 adds
-  /// `sales.credit_applied`. Each release is
+  /// `sales.credit_applied`; 25 adds `scheduled_visits` and
+  /// `route_stops.rescheduled_from_date`. Each release is
   /// installed after syncing what is pending and uninstalling the previous
   /// one, so no data is carried across versions.
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

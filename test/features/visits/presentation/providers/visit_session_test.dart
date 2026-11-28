@@ -35,6 +35,7 @@ class _Call {
     required this.outcomeId,
     required this.observations,
     required this.rescheduleAt,
+    required this.rescheduleToDay,
   });
 
   final String stopId;
@@ -44,6 +45,7 @@ class _Call {
   final int? outcomeId;
   final String? observations;
   final DateTime? rescheduleAt;
+  final DayReschedule? rescheduleToDay;
 }
 
 class _FakeCompleteVisit implements CompleteVisitUseCase {
@@ -60,6 +62,7 @@ class _FakeCompleteVisit implements CompleteVisitUseCase {
     int? outcomeId,
     String? observations,
     DateTime? rescheduleAt,
+    DayReschedule? rescheduleToDay,
   }) async {
     calls.add(
       _Call(
@@ -70,6 +73,7 @@ class _FakeCompleteVisit implements CompleteVisitUseCase {
         outcomeId: outcomeId,
         observations: observations,
         rescheduleAt: rescheduleAt,
+        rescheduleToDay: rescheduleToDay,
       ),
     );
     await gate?.future;
@@ -470,6 +474,170 @@ void main() {
     });
   });
 
+  // The clock is Wednesday 2026-10-28 10:00: the window runs to Wednesday
+  // 2026-11-04 and Sunday 2026-11-01 has no delivery.
+  group('reschedule day', () {
+    test('today is the default and the options come from the clock', () async {
+      final h = await _start();
+
+      expect(h.state.rescheduleDay, isNull);
+      expect(h.state.rescheduleDayError, isNull);
+      expect(h.session.rescheduleDayOptions, rescheduleDays(h.now));
+      expect(h.session.rescheduleDayOptions.first, DateTime(2026, 10, 29));
+    });
+
+    test('another day is stored as a date and clears the time error', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+      h.session.setRescheduleTime(const TimeOfDay(hour: 9, minute: 30));
+      expect(h.state.rescheduleError, RescheduleTimeError.notLater);
+
+      h.session.selectRescheduleDay(DateTime(2026, 10, 30, 15, 20));
+
+      expect(h.state.rescheduleDay, DateTime(2026, 10, 30));
+      expect(h.state.rescheduleDayError, isNull);
+      expect(h.state.rescheduleError, isNull);
+    });
+
+    test('any time of another day is valid', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 10, 30));
+
+      h.session.setRescheduleTime(const TimeOfDay(hour: 8, minute: 0));
+
+      expect(h.state.rescheduleError, isNull);
+    });
+
+    test('going back to today checks the time again', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 10, 30));
+      h.session.setRescheduleTime(const TimeOfDay(hour: 9, minute: 30));
+
+      h.session.selectRescheduleDay(null);
+
+      expect(h.state.rescheduleDay, isNull);
+      expect(h.state.rescheduleDayError, isNull);
+      expect(h.state.rescheduleError, RescheduleTimeError.notLater);
+    });
+
+    test('a Sunday is rejected and closing saves nothing', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+
+      h.session.selectRescheduleDay(DateTime(2026, 11, 1));
+
+      expect(h.state.rescheduleDayError, RescheduleDayError.sunday);
+      final result = await h.session.close();
+      expect(result, isA<VisitCloseRejected>());
+      expect(h.state.rescheduleDayError, RescheduleDayError.sunday);
+      expect(h.useCase.calls, isEmpty);
+    });
+
+    test('a day past the window is rejected and closing saves '
+        'nothing', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+
+      h.session.selectRescheduleDay(DateTime(2026, 11, 5));
+
+      expect(h.state.rescheduleDayError, RescheduleDayError.outOfRange);
+      final result = await h.session.close();
+      expect(result, isA<VisitCloseRejected>());
+      expect(h.useCase.calls, isEmpty);
+    });
+
+    test('a day that left the window before closing is rejected', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 10, 29));
+      h.now = DateTime(2026, 10, 29, 0, 5);
+
+      final result = await h.session.close();
+
+      expect(result, isA<VisitCloseRejected>());
+      expect(h.state.rescheduleDayError, RescheduleDayError.outOfRange);
+      expect(h.useCase.calls, isEmpty);
+    });
+
+    test('another day without a time is recorded without a time', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 10, 30));
+
+      final result = await h.session.close(observations: 'Pasar el viernes');
+
+      final call = h.useCase.calls.single;
+      expect(call.rescheduleAt, isNull);
+      expect(call.rescheduleToDay?.day, DateTime(2026, 10, 30));
+      expect(call.rescheduleToDay?.hasTime, isFalse);
+      expect(call.nextStatus, StopStatus.absent);
+      expect(call.outcomeId, 2);
+      expect(call.observations, 'Pasar el viernes');
+      expect(
+        result,
+        isA<VisitRescheduledToDay>()
+            .having((r) => r.to.day, 'day', DateTime(2026, 10, 30))
+            .having((r) => r.to.hasTime, 'hasTime', isFalse),
+      );
+    });
+
+    test('another day with a time is recorded with that time', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 11, 4));
+      h.session.setRescheduleTime(const TimeOfDay(hour: 8, minute: 45));
+
+      final result = await h.session.close();
+
+      final to = h.useCase.calls.single.rescheduleToDay!;
+      expect(to.day, DateTime(2026, 11, 4));
+      expect(to.hour, 8);
+      expect(to.minute, 45);
+      expect(h.useCase.calls.single.rescheduleAt, isNull);
+      expect(
+        result,
+        isA<VisitRescheduledToDay>().having((r) => r.to.hour, 'hour', 8),
+      );
+    });
+
+    test('a ValidationFailure for the day while saving shows the reason '
+        'inline', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 10, 29));
+      h.useCase.error = const ValidationFailure('x');
+      h.useCase.gate = Completer<void>();
+
+      final closing = h.session.close();
+      h.now = DateTime(2026, 10, 29, 0, 5);
+      h.useCase.gate!.complete();
+      final result = await closing;
+
+      expect(result, isA<VisitCloseRejected>());
+      expect(h.state.rescheduleDayError, RescheduleDayError.outOfRange);
+      expect(h.state.isClosing, isFalse);
+    });
+
+    test('a ValidationFailure with the day still valid is a failure', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 10, 30));
+      const failure = ValidationFailure('x');
+      h.useCase.error = failure;
+
+      final result = await h.session.close();
+
+      expect(
+        result,
+        isA<VisitCloseFailed>().having((r) => r.error, 'error', failure),
+      );
+      expect(h.state.rescheduleDayError, isNull);
+      expect(h.state.isClosing, isFalse);
+    });
+  });
+
   group('close', () {
     test('a plain visit records the outcome and the note and closes as '
         'done', () async {
@@ -521,6 +689,7 @@ void main() {
       expect(h.useCase.calls.single.rescheduleAt, at);
       expect(h.useCase.calls.single.nextStatus, StopStatus.absent);
       expect(h.useCase.calls.single.outcomeId, 2);
+      expect(h.useCase.calls.single.rescheduleToDay, isNull);
     });
 
     test('a failure is reported and the visit can be closed again', () async {

@@ -107,11 +107,11 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('the schema version is 24', () {
+  test('the schema version is 25', () {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 24);
+    expect(db.schemaVersion, 25);
   });
 
   test('a fresh install creates every table with the current columns and '
@@ -119,7 +119,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 24);
+    expect(await _userVersion(db), 25);
     await _expectCurrentSchema(db);
     expect(
       await _columns(db, 'route_stops'),
@@ -174,7 +174,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 24);
+    expect(await _userVersion(db), 25);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(await db.select(db.productTable).get(), isEmpty);
     expect(await db.select(db.paymentTable).get(), isEmpty);
@@ -196,9 +196,37 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 24);
+    expect(await _userVersion(db), 25);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(await _columns(db, 'sales'), contains('credit_applied'));
+    await _expectCurrentSchema(db);
+  });
+
+  test('a version 24 database without scheduled_visits is rebuilt empty '
+      'with it and route_stops.rescheduled_from_date', () async {
+    final v24 = AppDatabase(NativeDatabase(file));
+    await v24.customStatement('DROP TABLE scheduled_visits');
+    await v24.customStatement(
+      'ALTER TABLE route_stops DROP COLUMN rescheduled_from_date',
+    );
+    await v24.customStatement(
+      "INSERT INTO customers (customer_id, name) VALUES ('c-1', 'Ana')",
+    );
+    await v24.customStatement('PRAGMA user_version = 24');
+    await v24.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await _userVersion(db), 25);
+    expect(await db.select(db.customerTable).get(), isEmpty);
+    expect(
+      await _columns(db, 'route_stops'),
+      contains('rescheduled_from_date'),
+    );
+    expect(await _columns(db, 'scheduled_visits'), {
+      for (final c in db.scheduledVisitTable.$columns) c.name,
+    });
     await _expectCurrentSchema(db);
   });
 
@@ -213,7 +241,7 @@ void main() {
     expect(await db.select(db.routeTable).get(), isEmpty);
     expect(await db.select(db.routeStopTable).get(), isEmpty);
     await _expectCurrentSchema(db);
-    expect(await _userVersion(db), 24);
+    expect(await _userVersion(db), 25);
   });
 
   test('reopening a rebuilt database keeps the data written after the '
@@ -231,6 +259,6 @@ void main() {
 
     final customers = await second.select(second.customerTable).get();
     expect(customers.map((c) => c.customerId), ['c-2']);
-    expect(await _userVersion(second), 24);
+    expect(await _userVersion(second), 25);
   });
 }

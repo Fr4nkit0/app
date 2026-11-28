@@ -15,6 +15,7 @@ import 'package:app/features/sync/data/repositories/pending_change.repository.da
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/visits/domain/models/visit_outcome.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
+import 'package:app/features/visits/domain/reschedule_time.dart';
 
 class DriftRouteRepository implements RouteRepository {
   DriftRouteRepository(AppDatabase db, {DateTime Function()? now})
@@ -66,6 +67,7 @@ class DriftRouteRepository implements RouteRepository {
       _db.saleTable,
       _db.paymentTable,
       _db.containerMovementTable,
+      _db.scheduledVisitTable,
     ]);
 
     return changes.asyncMap((_) async {
@@ -90,6 +92,9 @@ class DriftRouteRepository implements RouteRepository {
             stop.rescheduledFromStopId!: stop.scheduledAt,
       };
       final visits = await _visitSummaries([
+        for (final stop in stopRows) stop.routeStopId,
+      ]);
+      final rescheduledToDay = await _dayReschedules([
         for (final stop in stopRows) stop.routeStopId,
       ]);
 
@@ -157,12 +162,18 @@ class DriftRouteRepository implements RouteRepository {
               debtAmount: debtAmount,
               productLabels: const [],
             ),
-            status: _statusFromDb(stopRow.status),
+            // The server reports a stop rescheduled to another day by its
+            // visit (finished): the local scheduled visit keeps the mark.
+            status: rescheduledToDay.containsKey(stopRow.routeStopId)
+                ? StopStatus.rescheduled
+                : _statusFromDb(stopRow.status),
             scheduledAt: stopRow.scheduledAt,
             hasScheduledTime: stopRow.scheduledTime != null,
             rescheduledFromStopId: stopRow.rescheduledFromStopId,
             rescheduledFromAt: scheduledAtById[stopRow.rescheduledFromStopId],
             rescheduledToAt: rescheduledToById[stopRow.routeStopId],
+            rescheduledFromDate: stopRow.rescheduledFromDate,
+            rescheduledToDay: rescheduledToDay[stopRow.routeStopId],
             visit: visits[stopRow.routeStopId],
             isRequested: isRequested,
             note: isRequested ? requestedRow!.note : null,
@@ -398,6 +409,64 @@ class DriftRouteRepository implements RouteRepository {
       },
     );
     return created.routeStopId;
+  }
+
+  @override
+  Future<String> rescheduleStopToDay(String stopId, DayReschedule to) async {
+    await markStop(stopId, StopStatus.rescheduled);
+    final time = to.hasTime
+        ? '${to.hour.toString().padLeft(2, '0')}:'
+              '${to.minute.toString().padLeft(2, '0')}:00'
+        : null;
+    final day = DateTime(to.day.year, to.day.month, to.day.day);
+    final created = await _db
+        .into(_db.scheduledVisitTable)
+        .insertReturning(
+          ScheduledVisitTableCompanion.insert(
+            rescheduledFromStopId: stopId,
+            date: day,
+            scheduledTime: Value(time),
+          ),
+        );
+    await _queue.enqueue(
+      entity: PendingEntity.scheduledVisit,
+      entityId: created.scheduledVisitId,
+      action: PendingAction.insert,
+      payload: {
+        'rescheduledFromStopId': stopId,
+        'date': _dateOnly(day),
+        'scheduledTime': time,
+      },
+    );
+    return created.scheduledVisitId;
+  }
+
+  /// The other day each of [stopIds] was rescheduled to, by stop id.
+  Future<Map<String, DayReschedule>> _dayReschedules(
+    List<String> stopIds,
+  ) async {
+    if (stopIds.isEmpty) return const {};
+    final rows =
+        await (_db.select(_db.scheduledVisitTable)..where(
+              (t) =>
+                  t.rescheduledFromStopId.isIn(stopIds) &
+                  t.enabled.equals(true),
+            ))
+            .get();
+    return {
+      for (final row in rows)
+        row.rescheduledFromStopId: _dayReschedule(row.date, row.scheduledTime),
+    };
+  }
+
+  static DayReschedule _dayReschedule(DateTime date, String? time) {
+    if (time == null) return DayReschedule(date);
+    final parts = time.split(':');
+    return DayReschedule(
+      date,
+      hour: int.parse(parts[0]),
+      minute: int.parse(parts[1]),
+    );
   }
 
   @override

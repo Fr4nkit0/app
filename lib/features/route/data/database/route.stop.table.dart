@@ -24,6 +24,7 @@ class RouteStopTable extends Table with Timestamps {
     #addressId,
     onDelete: KeyAction.setNull,
   )();
+
   /// Local tie-break: the order the stops were downloaded or created in.
   late final sequence = integer()();
 
@@ -36,6 +37,10 @@ class RouteStopTable extends Table with Timestamps {
   late final visitedAt = dateTime().nullable()();
   late final scheduledTime = text().nullable()(); // 'HH:MM:SS'
   late final rescheduledFromStopId = text().nullable()();
+
+  /// Day of the route the stop was rescheduled from, set by the server when
+  /// it came from another day; its original stop is not on the device.
+  late final rescheduledFromDate = dateTime().nullable()();
 
   /// Set by the server when the stop carries a visit the admin scheduled.
   late final isRequested = boolean().withDefault(const Constant(false))();
