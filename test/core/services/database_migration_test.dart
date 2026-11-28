@@ -507,4 +507,67 @@ void main() {
     expect(customers.map((c) => c.customerId), ['c-2']);
     expect(await _userVersion(second), 23);
   });
+
+  for (final foreignKeys in [false, true]) {
+    test('a version 22 database (foreign_keys=$foreignKeys) ends with the '
+        'fresh-install schema and accepts a scheduled visit', () async {
+      final fresh = AppDatabase(NativeDatabase.memory());
+      final freshSql =
+          (await fresh
+                  .customSelect(
+                    "SELECT sql FROM sqlite_master WHERE name = 'scheduled_visits'",
+                  )
+                  .getSingle())
+              .read<String>('sql');
+      await fresh.close();
+      final v22 = AppDatabase(NativeDatabase(file));
+      await _dropV23Additions(v22);
+      await v22.customStatement(
+        "INSERT INTO customers (customer_id, name) VALUES ('c-1', 'Ana')",
+      );
+      await v22.customStatement(
+        "INSERT INTO routes (route_id, route_date) VALUES ('r-1', '2026-11-25')",
+      );
+      await v22.customStatement(
+        'INSERT INTO route_stops (route_stop_id, '
+        "route_id, customer_id, sequence, scheduled_at) "
+        "VALUES ('s-1', 'r-1', 'c-1', 1, 0)",
+      );
+      await v22.customStatement('PRAGMA user_version = 22');
+      await v22.close();
+      final db = AppDatabase(
+        NativeDatabase(
+          file,
+          setup: foreignKeys
+              ? (raw) => raw.execute('PRAGMA foreign_keys = ON')
+              : null,
+        ),
+      );
+      addTearDown(db.close);
+      for (final table in db.allTables) {
+        expect(await _columns(db, table.actualTableName), {
+          for (final c in table.$columns) c.name,
+        }, reason: table.actualTableName);
+      }
+      expect(
+        (await db
+                .customSelect(
+                  "SELECT sql FROM sqlite_master WHERE name = 'scheduled_visits'",
+                )
+                .getSingle())
+            .read<String>('sql'),
+        freshSql,
+      );
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+      await db
+          .into(db.scheduledVisitTable)
+          .insert(
+            ScheduledVisitTableCompanion.insert(
+              rescheduledFromStopId: 's-1',
+              date: DateTime(2026, 11, 27),
+            ),
+          );
+      expect(await db.select(db.scheduledVisitTable).get(), hasLength(1));
+    });
+  }
 }
