@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
@@ -66,6 +67,11 @@ class _FailingRescheduleRouteRepository implements RouteRepository {
 
   @override
   Future<String> rescheduleStop(String stopId, DateTime at) async {
+    throw Exception('Simulated reschedule failure');
+  }
+
+  @override
+  Future<String> rescheduleStopToDay(String stopId, DayReschedule to) async {
     throw Exception('Simulated reschedule failure');
   }
 

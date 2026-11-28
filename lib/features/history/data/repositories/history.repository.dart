@@ -452,12 +452,30 @@ class DriftHistoryRepository implements HistoryRepository {
         PendingEntity.customerPreference => await _preferences(ids),
         PendingEntity.balanceCorrection => await _balanceCorrections(ids),
         PendingEntity.routeStopOrder => const <String, _Detail>{},
+        PendingEntity.scheduledVisit => await _scheduledVisits(ids),
       };
       for (final MapEntry(:key, :value) in found.entries) {
         details[_key(entity, key)] = value;
       }
     }
     return details;
+  }
+
+  Future<Map<String, _Detail>> _scheduledVisits(Set<String> ids) async {
+    final rows = await (_db.select(_db.scheduledVisitTable).join([
+      innerJoin(
+        _db.routeStopTable,
+        _db.routeStopTable.routeStopId.equalsExp(
+          _db.scheduledVisitTable.rescheduledFromStopId,
+        ),
+      ),
+    ])..where(_db.scheduledVisitTable.scheduledVisitId.isIn(ids))).get();
+    return {
+      for (final r in rows)
+        r.readTable(_db.scheduledVisitTable).scheduledVisitId: _Detail(
+          customerId: r.readTable(_db.routeStopTable).customerId,
+        ),
+    };
   }
 
   Future<Map<String, _Detail>> _routeStops(Set<String> ids) async {
@@ -619,7 +637,8 @@ class DriftHistoryRepository implements HistoryRepository {
   static HistoryEntryType _typeOf(PendingEntity entity) => switch (entity) {
     PendingEntity.customer => HistoryEntryType.customer,
     PendingEntity.routeStop ||
-    PendingEntity.routeStopOrder => HistoryEntryType.routeStop,
+    PendingEntity.routeStopOrder ||
+    PendingEntity.scheduledVisit => HistoryEntryType.routeStop,
     PendingEntity.visit => HistoryEntryType.visit,
     PendingEntity.containerMovement => HistoryEntryType.delivery,
     PendingEntity.sale ||
@@ -655,6 +674,7 @@ class DriftHistoryRepository implements HistoryRepository {
         (PendingEntity.customerPreference, _) => 'Preferencia actualizada',
         (PendingEntity.balanceCorrection, _) => 'Saldo corregido',
         (PendingEntity.routeStopOrder, _) => 'Orden de paradas cambiado',
+        (PendingEntity.scheduledVisit, _) => 'Visita reprogramada a otro día',
       };
 }
 

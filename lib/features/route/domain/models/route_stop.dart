@@ -1,5 +1,6 @@
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
+import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'stop_status.dart';
 
 class RouteStop {
@@ -19,6 +20,13 @@ class RouteStop {
 
   /// Scheduled time of the stop this one was rescheduled to, when it was.
   final DateTime? rescheduledToAt;
+
+  /// Day of the route this stop was rescheduled from, when it came from
+  /// another day (its original stop is not on the device).
+  final DateTime? rescheduledFromDate;
+
+  /// The other day this stop's visit was rescheduled to, when it was.
+  final DayReschedule? rescheduledToDay;
 
   /// What the visit recorded; null until a visit is recorded at the stop.
   final VisitSummary? visit;
@@ -45,6 +53,8 @@ class RouteStop {
     this.rescheduledFromStopId,
     this.rescheduledFromAt,
     this.rescheduledToAt,
+    this.rescheduledFromDate,
+    this.rescheduledToDay,
     this.visit,
     this.isRequested = false,
     this.note,
@@ -61,6 +71,8 @@ class RouteStop {
     rescheduledFromStopId: rescheduledFromStopId,
     rescheduledFromAt: rescheduledFromAt,
     rescheduledToAt: rescheduledToAt,
+    rescheduledFromDate: rescheduledFromDate,
+    rescheduledToDay: rescheduledToDay,
     visit: visit,
     isRequested: isRequested,
     note: note,

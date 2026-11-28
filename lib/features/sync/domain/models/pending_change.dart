@@ -29,7 +29,11 @@ enum PendingEntity {
 
   /// The driver's order of the stops of a route for the day; its entity id
   /// is the route's id and its payload holds the snapshot.
-  routeStopOrder('route_stop_order');
+  routeStopOrder('route_stop_order'),
+
+  /// A visit the driver rescheduled to another day; its entity id is the
+  /// scheduled visit's id.
+  scheduledVisit('scheduled_visit');
 
   const PendingEntity(this.wireName);
 

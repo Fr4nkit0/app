@@ -33,10 +33,14 @@ void main() {
 
   group('checkRescheduleDay', () {
     test('allows tomorrow and the seventh day', () {
-      expect(checkRescheduleDay(now: monday, day: DateTime(2026, 12, 1)),
-          isNull);
-      expect(checkRescheduleDay(now: monday, day: DateTime(2026, 12, 7)),
-          isNull);
+      expect(
+        checkRescheduleDay(now: monday, day: DateTime(2026, 12, 1)),
+        isNull,
+      );
+      expect(
+        checkRescheduleDay(now: monday, day: DateTime(2026, 12, 7)),
+        isNull,
+      );
     });
 
     test('ignores the time of the day', () {

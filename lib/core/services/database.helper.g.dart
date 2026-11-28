@@ -2873,6 +2873,17 @@ class $RouteStopTableTable extends RouteStopTable
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _rescheduledFromDateMeta =
+      const VerificationMeta('rescheduledFromDate');
+  @override
+  late final GeneratedColumn<DateTime> rescheduledFromDate =
+      GeneratedColumn<DateTime>(
+        'rescheduled_from_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _isRequestedMeta = const VerificationMeta(
     'isRequested',
   );
@@ -2952,6 +2963,7 @@ class $RouteStopTableTable extends RouteStopTable
     visitedAt,
     scheduledTime,
     rescheduledFromStopId,
+    rescheduledFromDate,
     isRequested,
     note,
     scheduledVisitId,
@@ -3086,6 +3098,15 @@ class $RouteStopTableTable extends RouteStopTable
         ),
       );
     }
+    if (data.containsKey('rescheduled_from_date')) {
+      context.handle(
+        _rescheduledFromDateMeta,
+        rescheduledFromDate.isAcceptableOrUnknown(
+          data['rescheduled_from_date']!,
+          _rescheduledFromDateMeta,
+        ),
+      );
+    }
     if (data.containsKey('is_requested')) {
       context.handle(
         _isRequestedMeta,
@@ -3194,6 +3215,10 @@ class $RouteStopTableTable extends RouteStopTable
         DriftSqlType.string,
         data['${effectivePrefix}rescheduled_from_stop_id'],
       ),
+      rescheduledFromDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}rescheduled_from_date'],
+      ),
       isRequested: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_requested'],
@@ -3247,6 +3272,10 @@ class RouteStopTableData extends DataClass
   final String? scheduledTime;
   final String? rescheduledFromStopId;
 
+  /// Day of the route the stop was rescheduled from, set by the server when
+  /// it came from another day; its original stop is not on the device.
+  final DateTime? rescheduledFromDate;
+
   /// Set by the server when the stop carries a visit the admin scheduled.
   final bool isRequested;
 
@@ -3276,6 +3305,7 @@ class RouteStopTableData extends DataClass
     this.visitedAt,
     this.scheduledTime,
     this.rescheduledFromStopId,
+    this.rescheduledFromDate,
     required this.isRequested,
     this.note,
     this.scheduledVisitId,
@@ -3311,6 +3341,9 @@ class RouteStopTableData extends DataClass
     }
     if (!nullToAbsent || rescheduledFromStopId != null) {
       map['rescheduled_from_stop_id'] = Variable<String>(rescheduledFromStopId);
+    }
+    if (!nullToAbsent || rescheduledFromDate != null) {
+      map['rescheduled_from_date'] = Variable<DateTime>(rescheduledFromDate);
     }
     map['is_requested'] = Variable<bool>(isRequested);
     if (!nullToAbsent || note != null) {
@@ -3355,6 +3388,9 @@ class RouteStopTableData extends DataClass
       rescheduledFromStopId: rescheduledFromStopId == null && nullToAbsent
           ? const Value.absent()
           : Value(rescheduledFromStopId),
+      rescheduledFromDate: rescheduledFromDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rescheduledFromDate),
       isRequested: Value(isRequested),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       scheduledVisitId: scheduledVisitId == null && nullToAbsent
@@ -3392,6 +3428,9 @@ class RouteStopTableData extends DataClass
       rescheduledFromStopId: serializer.fromJson<String?>(
         json['rescheduledFromStopId'],
       ),
+      rescheduledFromDate: serializer.fromJson<DateTime?>(
+        json['rescheduledFromDate'],
+      ),
       isRequested: serializer.fromJson<bool>(json['isRequested']),
       note: serializer.fromJson<String?>(json['note']),
       scheduledVisitId: serializer.fromJson<int?>(json['scheduledVisitId']),
@@ -3422,6 +3461,7 @@ class RouteStopTableData extends DataClass
       'rescheduledFromStopId': serializer.toJson<String?>(
         rescheduledFromStopId,
       ),
+      'rescheduledFromDate': serializer.toJson<DateTime?>(rescheduledFromDate),
       'isRequested': serializer.toJson<bool>(isRequested),
       'note': serializer.toJson<String?>(note),
       'scheduledVisitId': serializer.toJson<int?>(scheduledVisitId),
@@ -3446,6 +3486,7 @@ class RouteStopTableData extends DataClass
     Value<DateTime?> visitedAt = const Value.absent(),
     Value<String?> scheduledTime = const Value.absent(),
     Value<String?> rescheduledFromStopId = const Value.absent(),
+    Value<DateTime?> rescheduledFromDate = const Value.absent(),
     bool? isRequested,
     Value<String?> note = const Value.absent(),
     Value<int?> scheduledVisitId = const Value.absent(),
@@ -3473,6 +3514,9 @@ class RouteStopTableData extends DataClass
     rescheduledFromStopId: rescheduledFromStopId.present
         ? rescheduledFromStopId.value
         : this.rescheduledFromStopId,
+    rescheduledFromDate: rescheduledFromDate.present
+        ? rescheduledFromDate.value
+        : this.rescheduledFromDate,
     isRequested: isRequested ?? this.isRequested,
     note: note.present ? note.value : this.note,
     scheduledVisitId: scheduledVisitId.present
@@ -3514,6 +3558,9 @@ class RouteStopTableData extends DataClass
       rescheduledFromStopId: data.rescheduledFromStopId.present
           ? data.rescheduledFromStopId.value
           : this.rescheduledFromStopId,
+      rescheduledFromDate: data.rescheduledFromDate.present
+          ? data.rescheduledFromDate.value
+          : this.rescheduledFromDate,
       isRequested: data.isRequested.present
           ? data.isRequested.value
           : this.isRequested,
@@ -3546,6 +3593,7 @@ class RouteStopTableData extends DataClass
           ..write('visitedAt: $visitedAt, ')
           ..write('scheduledTime: $scheduledTime, ')
           ..write('rescheduledFromStopId: $rescheduledFromStopId, ')
+          ..write('rescheduledFromDate: $rescheduledFromDate, ')
           ..write('isRequested: $isRequested, ')
           ..write('note: $note, ')
           ..write('scheduledVisitId: $scheduledVisitId, ')
@@ -3556,7 +3604,7 @@ class RouteStopTableData extends DataClass
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     createdAt,
     lastModifiedDate,
     enabled,
@@ -3572,12 +3620,13 @@ class RouteStopTableData extends DataClass
     visitedAt,
     scheduledTime,
     rescheduledFromStopId,
+    rescheduledFromDate,
     isRequested,
     note,
     scheduledVisitId,
     isCover,
     coveredDriverName,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3597,6 +3646,7 @@ class RouteStopTableData extends DataClass
           other.visitedAt == this.visitedAt &&
           other.scheduledTime == this.scheduledTime &&
           other.rescheduledFromStopId == this.rescheduledFromStopId &&
+          other.rescheduledFromDate == this.rescheduledFromDate &&
           other.isRequested == this.isRequested &&
           other.note == this.note &&
           other.scheduledVisitId == this.scheduledVisitId &&
@@ -3620,6 +3670,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
   final Value<DateTime?> visitedAt;
   final Value<String?> scheduledTime;
   final Value<String?> rescheduledFromStopId;
+  final Value<DateTime?> rescheduledFromDate;
   final Value<bool> isRequested;
   final Value<String?> note;
   final Value<int?> scheduledVisitId;
@@ -3642,6 +3693,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     this.visitedAt = const Value.absent(),
     this.scheduledTime = const Value.absent(),
     this.rescheduledFromStopId = const Value.absent(),
+    this.rescheduledFromDate = const Value.absent(),
     this.isRequested = const Value.absent(),
     this.note = const Value.absent(),
     this.scheduledVisitId = const Value.absent(),
@@ -3665,6 +3717,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     this.visitedAt = const Value.absent(),
     this.scheduledTime = const Value.absent(),
     this.rescheduledFromStopId = const Value.absent(),
+    this.rescheduledFromDate = const Value.absent(),
     this.isRequested = const Value.absent(),
     this.note = const Value.absent(),
     this.scheduledVisitId = const Value.absent(),
@@ -3691,6 +3744,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     Expression<DateTime>? visitedAt,
     Expression<String>? scheduledTime,
     Expression<String>? rescheduledFromStopId,
+    Expression<DateTime>? rescheduledFromDate,
     Expression<bool>? isRequested,
     Expression<String>? note,
     Expression<int>? scheduledVisitId,
@@ -3715,6 +3769,8 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
       if (scheduledTime != null) 'scheduled_time': scheduledTime,
       if (rescheduledFromStopId != null)
         'rescheduled_from_stop_id': rescheduledFromStopId,
+      if (rescheduledFromDate != null)
+        'rescheduled_from_date': rescheduledFromDate,
       if (isRequested != null) 'is_requested': isRequested,
       if (note != null) 'note': note,
       if (scheduledVisitId != null) 'scheduled_visit_id': scheduledVisitId,
@@ -3740,6 +3796,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     Value<DateTime?>? visitedAt,
     Value<String?>? scheduledTime,
     Value<String?>? rescheduledFromStopId,
+    Value<DateTime?>? rescheduledFromDate,
     Value<bool>? isRequested,
     Value<String?>? note,
     Value<int?>? scheduledVisitId,
@@ -3764,6 +3821,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
       scheduledTime: scheduledTime ?? this.scheduledTime,
       rescheduledFromStopId:
           rescheduledFromStopId ?? this.rescheduledFromStopId,
+      rescheduledFromDate: rescheduledFromDate ?? this.rescheduledFromDate,
       isRequested: isRequested ?? this.isRequested,
       note: note ?? this.note,
       scheduledVisitId: scheduledVisitId ?? this.scheduledVisitId,
@@ -3823,6 +3881,11 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
         rescheduledFromStopId.value,
       );
     }
+    if (rescheduledFromDate.present) {
+      map['rescheduled_from_date'] = Variable<DateTime>(
+        rescheduledFromDate.value,
+      );
+    }
     if (isRequested.present) {
       map['is_requested'] = Variable<bool>(isRequested.value);
     }
@@ -3862,6 +3925,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
           ..write('visitedAt: $visitedAt, ')
           ..write('scheduledTime: $scheduledTime, ')
           ..write('rescheduledFromStopId: $rescheduledFromStopId, ')
+          ..write('rescheduledFromDate: $rescheduledFromDate, ')
           ..write('isRequested: $isRequested, ')
           ..write('note: $note, ')
           ..write('scheduledVisitId: $scheduledVisitId, ')
@@ -15640,6 +15704,561 @@ class RouteContainerLoadTableCompanion
   }
 }
 
+class $ScheduledVisitTableTable extends ScheduledVisitTable
+    with TableInfo<$ScheduledVisitTableTable, ScheduledVisitTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ScheduledVisitTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _lastModifiedDateMeta = const VerificationMeta(
+    'lastModifiedDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastModifiedDate =
+      GeneratedColumn<DateTime>(
+        'last_modified_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+        defaultValue: currentDateAndTime,
+      );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<int> serverId = GeneratedColumn<int>(
+    'server_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _scheduledVisitIdMeta = const VerificationMeta(
+    'scheduledVisitId',
+  );
+  @override
+  late final GeneratedColumn<String> scheduledVisitId = GeneratedColumn<String>(
+    'scheduled_visit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: () => uuid.v4(),
+  );
+  static const VerificationMeta _rescheduledFromStopIdMeta =
+      const VerificationMeta('rescheduledFromStopId');
+  @override
+  late final GeneratedColumn<String> rescheduledFromStopId =
+      GeneratedColumn<String>(
+        'rescheduled_from_stop_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES route_stops (route_stop_id) ON DELETE CASCADE',
+        ),
+      );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scheduledTimeMeta = const VerificationMeta(
+    'scheduledTime',
+  );
+  @override
+  late final GeneratedColumn<String> scheduledTime = GeneratedColumn<String>(
+    'scheduled_time',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    scheduledVisitId,
+    rescheduledFromStopId,
+    date,
+    scheduledTime,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'scheduled_visits';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ScheduledVisitTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('last_modified_date')) {
+      context.handle(
+        _lastModifiedDateMeta,
+        lastModifiedDate.isAcceptableOrUnknown(
+          data['last_modified_date']!,
+          _lastModifiedDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('scheduled_visit_id')) {
+      context.handle(
+        _scheduledVisitIdMeta,
+        scheduledVisitId.isAcceptableOrUnknown(
+          data['scheduled_visit_id']!,
+          _scheduledVisitIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rescheduled_from_stop_id')) {
+      context.handle(
+        _rescheduledFromStopIdMeta,
+        rescheduledFromStopId.isAcceptableOrUnknown(
+          data['rescheduled_from_stop_id']!,
+          _rescheduledFromStopIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_rescheduledFromStopIdMeta);
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('scheduled_time')) {
+      context.handle(
+        _scheduledTimeMeta,
+        scheduledTime.isAcceptableOrUnknown(
+          data['scheduled_time']!,
+          _scheduledTimeMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {scheduledVisitId};
+  @override
+  ScheduledVisitTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ScheduledVisitTableData(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      lastModifiedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_modified_date'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_id'],
+      ),
+      scheduledVisitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scheduled_visit_id'],
+      )!,
+      rescheduledFromStopId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rescheduled_from_stop_id'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+      scheduledTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scheduled_time'],
+      ),
+    );
+  }
+
+  @override
+  $ScheduledVisitTableTable createAlias(String alias) {
+    return $ScheduledVisitTableTable(attachedDatabase, alias);
+  }
+}
+
+class ScheduledVisitTableData extends DataClass
+    implements Insertable<ScheduledVisitTableData> {
+  final DateTime createdAt;
+  final DateTime lastModifiedDate;
+  final bool enabled;
+  final int? serverId;
+  final String scheduledVisitId;
+
+  /// The stop whose visit was rescheduled.
+  final String rescheduledFromStopId;
+
+  /// The day the visit goes to, at local midnight.
+  final DateTime date;
+
+  /// 'HH:MM:SS'; null when the driver chose no time.
+  final String? scheduledTime;
+  const ScheduledVisitTableData({
+    required this.createdAt,
+    required this.lastModifiedDate,
+    required this.enabled,
+    this.serverId,
+    required this.scheduledVisitId,
+    required this.rescheduledFromStopId,
+    required this.date,
+    this.scheduledTime,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['last_modified_date'] = Variable<DateTime>(lastModifiedDate);
+    map['enabled'] = Variable<bool>(enabled);
+    if (!nullToAbsent || serverId != null) {
+      map['server_id'] = Variable<int>(serverId);
+    }
+    map['scheduled_visit_id'] = Variable<String>(scheduledVisitId);
+    map['rescheduled_from_stop_id'] = Variable<String>(rescheduledFromStopId);
+    map['date'] = Variable<DateTime>(date);
+    if (!nullToAbsent || scheduledTime != null) {
+      map['scheduled_time'] = Variable<String>(scheduledTime);
+    }
+    return map;
+  }
+
+  ScheduledVisitTableCompanion toCompanion(bool nullToAbsent) {
+    return ScheduledVisitTableCompanion(
+      createdAt: Value(createdAt),
+      lastModifiedDate: Value(lastModifiedDate),
+      enabled: Value(enabled),
+      serverId: serverId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverId),
+      scheduledVisitId: Value(scheduledVisitId),
+      rescheduledFromStopId: Value(rescheduledFromStopId),
+      date: Value(date),
+      scheduledTime: scheduledTime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(scheduledTime),
+    );
+  }
+
+  factory ScheduledVisitTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ScheduledVisitTableData(
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      lastModifiedDate: serializer.fromJson<DateTime>(json['lastModifiedDate']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      serverId: serializer.fromJson<int?>(json['serverId']),
+      scheduledVisitId: serializer.fromJson<String>(json['scheduledVisitId']),
+      rescheduledFromStopId: serializer.fromJson<String>(
+        json['rescheduledFromStopId'],
+      ),
+      date: serializer.fromJson<DateTime>(json['date']),
+      scheduledTime: serializer.fromJson<String?>(json['scheduledTime']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'lastModifiedDate': serializer.toJson<DateTime>(lastModifiedDate),
+      'enabled': serializer.toJson<bool>(enabled),
+      'serverId': serializer.toJson<int?>(serverId),
+      'scheduledVisitId': serializer.toJson<String>(scheduledVisitId),
+      'rescheduledFromStopId': serializer.toJson<String>(rescheduledFromStopId),
+      'date': serializer.toJson<DateTime>(date),
+      'scheduledTime': serializer.toJson<String?>(scheduledTime),
+    };
+  }
+
+  ScheduledVisitTableData copyWith({
+    DateTime? createdAt,
+    DateTime? lastModifiedDate,
+    bool? enabled,
+    Value<int?> serverId = const Value.absent(),
+    String? scheduledVisitId,
+    String? rescheduledFromStopId,
+    DateTime? date,
+    Value<String?> scheduledTime = const Value.absent(),
+  }) => ScheduledVisitTableData(
+    createdAt: createdAt ?? this.createdAt,
+    lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+    enabled: enabled ?? this.enabled,
+    serverId: serverId.present ? serverId.value : this.serverId,
+    scheduledVisitId: scheduledVisitId ?? this.scheduledVisitId,
+    rescheduledFromStopId: rescheduledFromStopId ?? this.rescheduledFromStopId,
+    date: date ?? this.date,
+    scheduledTime: scheduledTime.present
+        ? scheduledTime.value
+        : this.scheduledTime,
+  );
+  ScheduledVisitTableData copyWithCompanion(ScheduledVisitTableCompanion data) {
+    return ScheduledVisitTableData(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      lastModifiedDate: data.lastModifiedDate.present
+          ? data.lastModifiedDate.value
+          : this.lastModifiedDate,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      scheduledVisitId: data.scheduledVisitId.present
+          ? data.scheduledVisitId.value
+          : this.scheduledVisitId,
+      rescheduledFromStopId: data.rescheduledFromStopId.present
+          ? data.rescheduledFromStopId.value
+          : this.rescheduledFromStopId,
+      date: data.date.present ? data.date.value : this.date,
+      scheduledTime: data.scheduledTime.present
+          ? data.scheduledTime.value
+          : this.scheduledTime,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledVisitTableData(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('scheduledVisitId: $scheduledVisitId, ')
+          ..write('rescheduledFromStopId: $rescheduledFromStopId, ')
+          ..write('date: $date, ')
+          ..write('scheduledTime: $scheduledTime')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    scheduledVisitId,
+    rescheduledFromStopId,
+    date,
+    scheduledTime,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ScheduledVisitTableData &&
+          other.createdAt == this.createdAt &&
+          other.lastModifiedDate == this.lastModifiedDate &&
+          other.enabled == this.enabled &&
+          other.serverId == this.serverId &&
+          other.scheduledVisitId == this.scheduledVisitId &&
+          other.rescheduledFromStopId == this.rescheduledFromStopId &&
+          other.date == this.date &&
+          other.scheduledTime == this.scheduledTime);
+}
+
+class ScheduledVisitTableCompanion
+    extends UpdateCompanion<ScheduledVisitTableData> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> lastModifiedDate;
+  final Value<bool> enabled;
+  final Value<int?> serverId;
+  final Value<String> scheduledVisitId;
+  final Value<String> rescheduledFromStopId;
+  final Value<DateTime> date;
+  final Value<String?> scheduledTime;
+  final Value<int> rowid;
+  const ScheduledVisitTableCompanion({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.scheduledVisitId = const Value.absent(),
+    this.rescheduledFromStopId = const Value.absent(),
+    this.date = const Value.absent(),
+    this.scheduledTime = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ScheduledVisitTableCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.scheduledVisitId = const Value.absent(),
+    required String rescheduledFromStopId,
+    required DateTime date,
+    this.scheduledTime = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : rescheduledFromStopId = Value(rescheduledFromStopId),
+       date = Value(date);
+  static Insertable<ScheduledVisitTableData> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? lastModifiedDate,
+    Expression<bool>? enabled,
+    Expression<int>? serverId,
+    Expression<String>? scheduledVisitId,
+    Expression<String>? rescheduledFromStopId,
+    Expression<DateTime>? date,
+    Expression<String>? scheduledTime,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (lastModifiedDate != null) 'last_modified_date': lastModifiedDate,
+      if (enabled != null) 'enabled': enabled,
+      if (serverId != null) 'server_id': serverId,
+      if (scheduledVisitId != null) 'scheduled_visit_id': scheduledVisitId,
+      if (rescheduledFromStopId != null)
+        'rescheduled_from_stop_id': rescheduledFromStopId,
+      if (date != null) 'date': date,
+      if (scheduledTime != null) 'scheduled_time': scheduledTime,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ScheduledVisitTableCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? lastModifiedDate,
+    Value<bool>? enabled,
+    Value<int?>? serverId,
+    Value<String>? scheduledVisitId,
+    Value<String>? rescheduledFromStopId,
+    Value<DateTime>? date,
+    Value<String?>? scheduledTime,
+    Value<int>? rowid,
+  }) {
+    return ScheduledVisitTableCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+      enabled: enabled ?? this.enabled,
+      serverId: serverId ?? this.serverId,
+      scheduledVisitId: scheduledVisitId ?? this.scheduledVisitId,
+      rescheduledFromStopId:
+          rescheduledFromStopId ?? this.rescheduledFromStopId,
+      date: date ?? this.date,
+      scheduledTime: scheduledTime ?? this.scheduledTime,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (lastModifiedDate.present) {
+      map['last_modified_date'] = Variable<DateTime>(lastModifiedDate.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (serverId.present) {
+      map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (scheduledVisitId.present) {
+      map['scheduled_visit_id'] = Variable<String>(scheduledVisitId.value);
+    }
+    if (rescheduledFromStopId.present) {
+      map['rescheduled_from_stop_id'] = Variable<String>(
+        rescheduledFromStopId.value,
+      );
+    }
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (scheduledTime.present) {
+      map['scheduled_time'] = Variable<String>(scheduledTime.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledVisitTableCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('scheduledVisitId: $scheduledVisitId, ')
+          ..write('rescheduledFromStopId: $rescheduledFromStopId, ')
+          ..write('date: $date, ')
+          ..write('scheduledTime: $scheduledTime, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -15684,6 +16303,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $BalanceCorrectionTableTable(this);
   late final $RouteContainerLoadTableTable routeContainerLoadTable =
       $RouteContainerLoadTableTable(this);
+  late final $ScheduledVisitTableTable scheduledVisitTable =
+      $ScheduledVisitTableTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -15714,6 +16335,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     neighborhoodTable,
     balanceCorrectionTable,
     routeContainerLoadTable,
+    scheduledVisitTable,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -15825,6 +16447,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('route_container_loads', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'route_stops',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('scheduled_visits', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -18787,6 +19416,7 @@ typedef $$RouteStopTableTableCreateCompanionBuilder =
       Value<DateTime?> visitedAt,
       Value<String?> scheduledTime,
       Value<String?> rescheduledFromStopId,
+      Value<DateTime?> rescheduledFromDate,
       Value<bool> isRequested,
       Value<String?> note,
       Value<int?> scheduledVisitId,
@@ -18811,6 +19441,7 @@ typedef $$RouteStopTableTableUpdateCompanionBuilder =
       Value<DateTime?> visitedAt,
       Value<String?> scheduledTime,
       Value<String?> rescheduledFromStopId,
+      Value<DateTime?> rescheduledFromDate,
       Value<bool> isRequested,
       Value<String?> note,
       Value<int?> scheduledVisitId,
@@ -18916,6 +19547,38 @@ final class $$RouteStopTableTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $ScheduledVisitTableTable,
+    List<ScheduledVisitTableData>
+  >
+  _scheduledVisitTableRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.scheduledVisitTable,
+        aliasName: $_aliasNameGenerator(
+          db.routeStopTable.routeStopId,
+          db.scheduledVisitTable.rescheduledFromStopId,
+        ),
+      );
+
+  $$ScheduledVisitTableTableProcessedTableManager get scheduledVisitTableRefs {
+    final manager =
+        $$ScheduledVisitTableTableTableManager(
+          $_db,
+          $_db.scheduledVisitTable,
+        ).filter(
+          (f) => f.rescheduledFromStopId.routeStopId.sqlEquals(
+            $_itemColumn<String>('route_stop_id')!,
+          ),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _scheduledVisitTableRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$RouteStopTableTableFilterComposer
@@ -18984,6 +19647,11 @@ class $$RouteStopTableTableFilterComposer
 
   ColumnFilters<String> get rescheduledFromStopId => $composableBuilder(
     column: $table.rescheduledFromStopId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get rescheduledFromDate => $composableBuilder(
+    column: $table.rescheduledFromDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -19105,6 +19773,31 @@ class $$RouteStopTableTableFilterComposer
     );
     return f(composer);
   }
+
+  Expression<bool> scheduledVisitTableRefs(
+    Expression<bool> Function($$ScheduledVisitTableTableFilterComposer f) f,
+  ) {
+    final $$ScheduledVisitTableTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.routeStopId,
+      referencedTable: $db.scheduledVisitTable,
+      getReferencedColumn: (t) => t.rescheduledFromStopId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ScheduledVisitTableTableFilterComposer(
+            $db: $db,
+            $table: $db.scheduledVisitTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$RouteStopTableTableOrderingComposer
@@ -19173,6 +19866,11 @@ class $$RouteStopTableTableOrderingComposer
 
   ColumnOrderings<String> get rescheduledFromStopId => $composableBuilder(
     column: $table.rescheduledFromStopId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get rescheduledFromDate => $composableBuilder(
+    column: $table.rescheduledFromDate,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -19327,6 +20025,11 @@ class $$RouteStopTableTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<DateTime> get rescheduledFromDate => $composableBuilder(
+    column: $table.rescheduledFromDate,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get isRequested => $composableBuilder(
     column: $table.isRequested,
     builder: (column) => column,
@@ -19442,6 +20145,32 @@ class $$RouteStopTableTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> scheduledVisitTableRefs<T extends Object>(
+    Expression<T> Function($$ScheduledVisitTableTableAnnotationComposer a) f,
+  ) {
+    final $$ScheduledVisitTableTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.routeStopId,
+          referencedTable: $db.scheduledVisitTable,
+          getReferencedColumn: (t) => t.rescheduledFromStopId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledVisitTableTableAnnotationComposer(
+                $db: $db,
+                $table: $db.scheduledVisitTable,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$RouteStopTableTableTableManager
@@ -19462,6 +20191,7 @@ class $$RouteStopTableTableTableManager
             bool customerId,
             bool customerAddressId,
             bool visitTableRefs,
+            bool scheduledVisitTableRefs,
           })
         > {
   $$RouteStopTableTableTableManager(
@@ -19494,6 +20224,7 @@ class $$RouteStopTableTableTableManager
                 Value<DateTime?> visitedAt = const Value.absent(),
                 Value<String?> scheduledTime = const Value.absent(),
                 Value<String?> rescheduledFromStopId = const Value.absent(),
+                Value<DateTime?> rescheduledFromDate = const Value.absent(),
                 Value<bool> isRequested = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<int?> scheduledVisitId = const Value.absent(),
@@ -19516,6 +20247,7 @@ class $$RouteStopTableTableTableManager
                 visitedAt: visitedAt,
                 scheduledTime: scheduledTime,
                 rescheduledFromStopId: rescheduledFromStopId,
+                rescheduledFromDate: rescheduledFromDate,
                 isRequested: isRequested,
                 note: note,
                 scheduledVisitId: scheduledVisitId,
@@ -19540,6 +20272,7 @@ class $$RouteStopTableTableTableManager
                 Value<DateTime?> visitedAt = const Value.absent(),
                 Value<String?> scheduledTime = const Value.absent(),
                 Value<String?> rescheduledFromStopId = const Value.absent(),
+                Value<DateTime?> rescheduledFromDate = const Value.absent(),
                 Value<bool> isRequested = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<int?> scheduledVisitId = const Value.absent(),
@@ -19562,6 +20295,7 @@ class $$RouteStopTableTableTableManager
                 visitedAt: visitedAt,
                 scheduledTime: scheduledTime,
                 rescheduledFromStopId: rescheduledFromStopId,
+                rescheduledFromDate: rescheduledFromDate,
                 isRequested: isRequested,
                 note: note,
                 scheduledVisitId: scheduledVisitId,
@@ -19583,10 +20317,14 @@ class $$RouteStopTableTableTableManager
                 customerId = false,
                 customerAddressId = false,
                 visitTableRefs = false,
+                scheduledVisitTableRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
-                  explicitlyWatchedTables: [if (visitTableRefs) db.visitTable],
+                  explicitlyWatchedTables: [
+                    if (visitTableRefs) db.visitTable,
+                    if (scheduledVisitTableRefs) db.scheduledVisitTable,
+                  ],
                   addJoins:
                       <
                         T extends TableManagerState<
@@ -19674,6 +20412,28 @@ class $$RouteStopTableTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (scheduledVisitTableRefs)
+                        await $_getPrefetchedData<
+                          RouteStopTableData,
+                          $RouteStopTableTable,
+                          ScheduledVisitTableData
+                        >(
+                          currentTable: table,
+                          referencedTable: $$RouteStopTableTableReferences
+                              ._scheduledVisitTableRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$RouteStopTableTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).scheduledVisitTableRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) =>
+                                    e.rescheduledFromStopId == item.routeStopId,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -19699,6 +20459,7 @@ typedef $$RouteStopTableTableProcessedTableManager =
         bool customerId,
         bool customerAddressId,
         bool visitTableRefs,
+        bool scheduledVisitTableRefs,
       })
     >;
 typedef $$ProductTableTableCreateCompanionBuilder =
@@ -29687,6 +30448,412 @@ typedef $$RouteContainerLoadTableTableProcessedTableManager =
       RouteContainerLoadTableData,
       PrefetchHooks Function({bool routeId})
     >;
+typedef $$ScheduledVisitTableTableCreateCompanionBuilder =
+    ScheduledVisitTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> scheduledVisitId,
+      required String rescheduledFromStopId,
+      required DateTime date,
+      Value<String?> scheduledTime,
+      Value<int> rowid,
+    });
+typedef $$ScheduledVisitTableTableUpdateCompanionBuilder =
+    ScheduledVisitTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> scheduledVisitId,
+      Value<String> rescheduledFromStopId,
+      Value<DateTime> date,
+      Value<String?> scheduledTime,
+      Value<int> rowid,
+    });
+
+final class $$ScheduledVisitTableTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ScheduledVisitTableTable,
+          ScheduledVisitTableData
+        > {
+  $$ScheduledVisitTableTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $RouteStopTableTable _rescheduledFromStopIdTable(_$AppDatabase db) =>
+      db.routeStopTable.createAlias(
+        $_aliasNameGenerator(
+          db.scheduledVisitTable.rescheduledFromStopId,
+          db.routeStopTable.routeStopId,
+        ),
+      );
+
+  $$RouteStopTableTableProcessedTableManager get rescheduledFromStopId {
+    final $_column = $_itemColumn<String>('rescheduled_from_stop_id')!;
+
+    final manager = $$RouteStopTableTableTableManager(
+      $_db,
+      $_db.routeStopTable,
+    ).filter((f) => f.routeStopId.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(
+      _rescheduledFromStopIdTable($_db),
+    );
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ScheduledVisitTableTableFilterComposer
+    extends Composer<_$AppDatabase, $ScheduledVisitTableTable> {
+  $$ScheduledVisitTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scheduledVisitId => $composableBuilder(
+    column: $table.scheduledVisitId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scheduledTime => $composableBuilder(
+    column: $table.scheduledTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$RouteStopTableTableFilterComposer get rescheduledFromStopId {
+    final $$RouteStopTableTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.rescheduledFromStopId,
+      referencedTable: $db.routeStopTable,
+      getReferencedColumn: (t) => t.routeStopId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RouteStopTableTableFilterComposer(
+            $db: $db,
+            $table: $db.routeStopTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledVisitTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $ScheduledVisitTableTable> {
+  $$ScheduledVisitTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scheduledVisitId => $composableBuilder(
+    column: $table.scheduledVisitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scheduledTime => $composableBuilder(
+    column: $table.scheduledTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$RouteStopTableTableOrderingComposer get rescheduledFromStopId {
+    final $$RouteStopTableTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.rescheduledFromStopId,
+      referencedTable: $db.routeStopTable,
+      getReferencedColumn: (t) => t.routeStopId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RouteStopTableTableOrderingComposer(
+            $db: $db,
+            $table: $db.routeStopTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledVisitTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ScheduledVisitTableTable> {
+  $$ScheduledVisitTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<int> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get scheduledVisitId => $composableBuilder(
+    column: $table.scheduledVisitId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get scheduledTime => $composableBuilder(
+    column: $table.scheduledTime,
+    builder: (column) => column,
+  );
+
+  $$RouteStopTableTableAnnotationComposer get rescheduledFromStopId {
+    final $$RouteStopTableTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.rescheduledFromStopId,
+      referencedTable: $db.routeStopTable,
+      getReferencedColumn: (t) => t.routeStopId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RouteStopTableTableAnnotationComposer(
+            $db: $db,
+            $table: $db.routeStopTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledVisitTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ScheduledVisitTableTable,
+          ScheduledVisitTableData,
+          $$ScheduledVisitTableTableFilterComposer,
+          $$ScheduledVisitTableTableOrderingComposer,
+          $$ScheduledVisitTableTableAnnotationComposer,
+          $$ScheduledVisitTableTableCreateCompanionBuilder,
+          $$ScheduledVisitTableTableUpdateCompanionBuilder,
+          (ScheduledVisitTableData, $$ScheduledVisitTableTableReferences),
+          ScheduledVisitTableData,
+          PrefetchHooks Function({bool rescheduledFromStopId})
+        > {
+  $$ScheduledVisitTableTableTableManager(
+    _$AppDatabase db,
+    $ScheduledVisitTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ScheduledVisitTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ScheduledVisitTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ScheduledVisitTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> scheduledVisitId = const Value.absent(),
+                Value<String> rescheduledFromStopId = const Value.absent(),
+                Value<DateTime> date = const Value.absent(),
+                Value<String?> scheduledTime = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ScheduledVisitTableCompanion(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                scheduledVisitId: scheduledVisitId,
+                rescheduledFromStopId: rescheduledFromStopId,
+                date: date,
+                scheduledTime: scheduledTime,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> scheduledVisitId = const Value.absent(),
+                required String rescheduledFromStopId,
+                required DateTime date,
+                Value<String?> scheduledTime = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ScheduledVisitTableCompanion.insert(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                scheduledVisitId: scheduledVisitId,
+                rescheduledFromStopId: rescheduledFromStopId,
+                date: date,
+                scheduledTime: scheduledTime,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$ScheduledVisitTableTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({rescheduledFromStopId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (rescheduledFromStopId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.rescheduledFromStopId,
+                                referencedTable:
+                                    $$ScheduledVisitTableTableReferences
+                                        ._rescheduledFromStopIdTable(db),
+                                referencedColumn:
+                                    $$ScheduledVisitTableTableReferences
+                                        ._rescheduledFromStopIdTable(db)
+                                        .routeStopId,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ScheduledVisitTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ScheduledVisitTableTable,
+      ScheduledVisitTableData,
+      $$ScheduledVisitTableTableFilterComposer,
+      $$ScheduledVisitTableTableOrderingComposer,
+      $$ScheduledVisitTableTableAnnotationComposer,
+      $$ScheduledVisitTableTableCreateCompanionBuilder,
+      $$ScheduledVisitTableTableUpdateCompanionBuilder,
+      (ScheduledVisitTableData, $$ScheduledVisitTableTableReferences),
+      ScheduledVisitTableData,
+      PrefetchHooks Function({bool rescheduledFromStopId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -29766,4 +30933,6 @@ class $AppDatabaseManager {
         _db,
         _db.routeContainerLoadTable,
       );
+  $$ScheduledVisitTableTableTableManager get scheduledVisitTable =>
+      $$ScheduledVisitTableTableTableManager(_db, _db.scheduledVisitTable);
 }

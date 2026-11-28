@@ -10,6 +10,7 @@ import '../../features/customers/data/database/neighborhood.table.dart';
 import 'package:app/features/route/data/database/route.stop.table.dart';
 import 'package:app/features/route/data/database/route.inventory.table.dart';
 import 'package:app/features/route/data/database/route.table.dart';
+import 'package:app/features/route/data/database/scheduled_visit.table.dart';
 import 'package:app/features/products/data/database/product.table.dart';
 import 'package:app/features/visits/data/database/visit.table.dart';
 import 'package:app/features/sales/data/database/sales.table.dart';
@@ -56,6 +57,7 @@ part 'database.helper.g.dart';
     NeighborhoodTable,
     BalanceCorrectionTable,
     RouteContainerLoadTable,
+    ScheduledVisitTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -64,9 +66,10 @@ class AppDatabase extends _$AppDatabase {
   /// 18 is the development baseline. 19 adds `balance_corrections` with its
   /// own upgrade step, so devices on 18 keep their unsent changes; anything
   /// older is still rebuilt empty. 20 adds `route_stops.position`, 21 adds
-  /// `route_container_loads`, 22 drops the unique rule on `customers.phone`.
+  /// `route_container_loads`, 22 drops the unique rule on `customers.phone`,
+  /// 23 adds `scheduled_visits` and `route_stops.rescheduled_from_date`.
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -76,15 +79,20 @@ class AppDatabase extends _$AppDatabase {
     // Any older development schema is rebuilt empty; unsent local data is
     // lost, the same as reinstalling the app.
     onUpgrade: (m, from, to) async {
-      if (from >= 18 && from <= 21) {
+      if (from >= 18 && from <= 22) {
         if (from == 18) await m.createTable(balanceCorrectionTable);
         if (from <= 19) {
           await m.addColumn(routeStopTable, routeStopTable.position);
         }
         if (from <= 20) await m.createTable(routeContainerLoadTable);
-        // Rebuilds the table without the unique phone rule, keeping its rows.
-        // Foreign keys are never enforced, so dependents are left untouched.
-        await m.alterTable(TableMigration(customerTable));
+        if (from <= 21) {
+          // Rebuilds the table without the unique phone rule, keeping its
+          // rows. Foreign keys are never enforced, so dependents are left
+          // untouched.
+          await m.alterTable(TableMigration(customerTable));
+        }
+        await m.createTable(scheduledVisitTable);
+        await m.addColumn(routeStopTable, routeStopTable.rescheduledFromDate);
         return;
       }
       // Reverse declaration order drops dependents before what they reference.

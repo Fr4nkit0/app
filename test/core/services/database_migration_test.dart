@@ -50,6 +50,15 @@ Future<int> _userVersion(AppDatabase db) async =>
       'user_version',
     );
 
+/// Takes a database built at the current schema back to version 22: no
+/// `scheduled_visits` and no `route_stops.rescheduled_from_date`.
+Future<void> _dropV23Additions(AppDatabase db) async {
+  await db.customStatement('DROP TABLE scheduled_visits');
+  await db.customStatement(
+    'ALTER TABLE route_stops DROP COLUMN rescheduled_from_date',
+  );
+}
+
 Future<Set<String>> _columns(AppDatabase db, String table) async => {
   for (final row in await db.customSelect('PRAGMA table_info($table)').get())
     row.read<String>('name'),
@@ -66,11 +75,54 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('the schema version is 22', () {
+  test('the schema version is 23', () {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 22);
+    expect(db.schemaVersion, 23);
+  });
+
+  test('a version 22 database gains scheduled_visits and '
+      'route_stops.rescheduled_from_date and keeps its stops and unsent '
+      'changes', () async {
+    final v22 = AppDatabase(NativeDatabase(file));
+    await _dropV23Additions(v22);
+    await v22.customStatement(
+      "INSERT INTO customers (customer_id, name) VALUES ('c-1', 'Ana')",
+    );
+    await v22.customStatement(
+      "INSERT INTO routes (route_id, route_date) VALUES ('r-1', '2026-11-25')",
+    );
+    await v22.customStatement(
+      'INSERT INTO route_stops (route_stop_id, route_id, customer_id, '
+      "sequence, scheduled_at, status) VALUES ('s-1', 'r-1', 'c-1', 2, 0, "
+      "'rescheduled')",
+    );
+    await v22.customStatement(
+      'INSERT INTO pending_changes (entity, entity_id, action) '
+      "VALUES ('route_stop', 's-1', 'insert')",
+    );
+    await v22.customStatement('PRAGMA user_version = 22');
+    await v22.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await _userVersion(db), 23);
+    expect(
+      (await db.select(db.routeStopTable).get()).map(
+        (s) => (s.routeStopId, s.sequence, s.status, s.rescheduledFromDate),
+      ),
+      [('s-1', 2, 'rescheduled', null)],
+    );
+    expect(
+      (await db.select(db.pendingChangeTable).get()).map((c) => c.entityId),
+      ['s-1'],
+    );
+    expect(await _columns(db, 'scheduled_visits'), {
+      for (final c in db.scheduledVisitTable.$columns) c.name,
+    });
+    expect(await db.select(db.scheduledVisitTable).get(), isEmpty);
   });
 
   test('a version 21 database drops the unique phone rule and keeps its '
@@ -103,13 +155,14 @@ void main() {
       'INSERT INTO pending_changes (entity, entity_id, action) '
       "VALUES ('customer', 'c-2', 'insert')",
     );
+    await _dropV23Additions(v21);
     await v21.customStatement('PRAGMA user_version = 21');
     await v21.close();
 
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 22);
+    expect(await _userVersion(db), 23);
     expect(
       (await db.select(db.customerTable).get()).map(
         (c) => (c.customerId, c.name, c.phone, c.serverId, c.isCover),
@@ -197,6 +250,7 @@ void main() {
           'INSERT INTO pending_changes (entity, entity_id, action) '
           "VALUES ('customer', 'c-2', 'insert')",
         );
+        await _dropV23Additions(old);
         await old.customStatement('PRAGMA user_version = $from');
         Future<List<Map<String, Object?>>> customers(AppDatabase d) async => [
           for (final r
@@ -218,7 +272,7 @@ void main() {
         );
         addTearDown(db.close);
 
-        expect(await _userVersion(db), 22);
+        expect(await _userVersion(db), 23);
         expect(await customers(db), before);
         expect(
           (await db
@@ -284,13 +338,14 @@ void main() {
       'INSERT INTO route_stops (route_stop_id, route_id, customer_id, '
       "sequence, scheduled_at) VALUES ('s-1', 'r-1', 'c-1', 3, 0)",
     );
+    await _dropV23Additions(v18);
     await v18.customStatement('PRAGMA user_version = 18');
     await v18.close();
 
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 22);
+    expect(await _userVersion(db), 23);
     expect((await db.select(db.customerTable).get()).map((c) => c.customerId), [
       'c-1',
     ]);
@@ -331,13 +386,14 @@ void main() {
       'INSERT INTO pending_changes (entity, entity_id, action) '
       "VALUES ('route_stop', 's-1', 'update')",
     );
+    await _dropV23Additions(v19);
     await v19.customStatement('PRAGMA user_version = 19');
     await v19.close();
 
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 22);
+    expect(await _userVersion(db), 23);
     final stops = await db.select(db.routeStopTable).get();
     expect(stops.map((s) => (s.routeStopId, s.sequence, s.position)), [
       ('s-1', 3, null),
@@ -370,13 +426,14 @@ void main() {
       'INSERT INTO pending_changes (entity, entity_id, action) '
       "VALUES ('route_stop', 's-1', 'update')",
     );
+    await _dropV23Additions(v20);
     await v20.customStatement('PRAGMA user_version = 20');
     await v20.close();
 
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 22);
+    expect(await _userVersion(db), 23);
     expect(
       (await db.select(db.routeStopTable).get()).map(
         (s) => (s.routeStopId, s.sequence, s.position),
@@ -399,7 +456,7 @@ void main() {
       final db = AppDatabase(NativeDatabase(file));
       addTearDown(db.close);
 
-      expect(await _userVersion(db), 22);
+      expect(await _userVersion(db), 23);
       for (final table in db.allTables) {
         expect(await _columns(db, table.actualTableName), {
           for (final c in table.$columns) c.name,
@@ -430,7 +487,7 @@ void main() {
         for (final c in table.$columns) c.name,
       }, reason: table.actualTableName);
     }
-    expect(await _userVersion(db), 22);
+    expect(await _userVersion(db), 23);
   });
 
   test('reopening a rebuilt database keeps the data written after the '
@@ -448,6 +505,6 @@ void main() {
 
     final customers = await second.select(second.customerTable).get();
     expect(customers.map((c) => c.customerId), ['c-2']);
-    expect(await _userVersion(second), 22);
+    expect(await _userVersion(second), 23);
   });
 }

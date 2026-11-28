@@ -9,6 +9,7 @@ import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
+import 'package:app/features/visits/domain/reschedule_time.dart';
 
 void main() {
   late AppDatabase db;
@@ -816,6 +817,80 @@ void main() {
 
       expect(stop.rescheduledFromStopId, isNull);
       expect(stop.rescheduledFromAt, isNull);
+    });
+  });
+
+  group('rescheduleStopToDay', () {
+    late DateTime now;
+
+    setUp(() async {
+      await insertRoute('route-today', todayStr);
+      now = DateTime.now();
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-today',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(now.year, now.month, now.day, 9, 0),
+      );
+    });
+
+    test('marks the stop rescheduled, stores the day and time it goes to '
+        'and queues it, without adding a stop to today\'s route', () async {
+      final day = DateTime(now.year, now.month, now.day + 2);
+
+      final id = await sut.rescheduleStopToDay(
+        'stop-1',
+        DayReschedule(day, hour: 10, minute: 15),
+      );
+
+      final row = await (db.select(
+        db.scheduledVisitTable,
+      )..where((t) => t.scheduledVisitId.equals(id))).getSingle();
+      expect(row.rescheduledFromStopId, 'stop-1');
+      expect(row.date, day);
+      expect(row.scheduledTime, '10:15:00');
+      final queued = await (db.select(
+        db.pendingChangeTable,
+      )..where((t) => t.entity.equals('scheduled_visit'))).get();
+      expect(queued.map((c) => (c.entityId, c.action)), [(id, 'insert')]);
+
+      final stops = await sut.watchDayStops().first;
+      expect(stops.map((s) => s.id), ['stop-1']);
+      final origin = stops.single;
+      expect(origin.status, StopStatus.rescheduled);
+      expect(origin.rescheduledToAt, isNull);
+      expect(origin.rescheduledToDay?.day, day);
+      expect(origin.rescheduledToDay?.hour, 10);
+      expect(origin.rescheduledToDay?.minute, 15);
+    });
+
+    test('keeps the day without a time when none was chosen', () async {
+      final day = DateTime(now.year, now.month, now.day + 1, 18, 40);
+
+      final id = await sut.rescheduleStopToDay('stop-1', DayReschedule(day));
+
+      final row = await (db.select(
+        db.scheduledVisitTable,
+      )..where((t) => t.scheduledVisitId.equals(id))).getSingle();
+      expect(row.date, DateTime(day.year, day.month, day.day));
+      expect(row.scheduledTime, isNull);
+      final origin = (await sut.watchDayStops().first).single;
+      expect(origin.rescheduledToDay?.hasTime, isFalse);
+    });
+
+    test('a stop that came from another day carries that day', () async {
+      final monday = DateTime(now.year, now.month, now.day - 2);
+      await (db.update(
+        db.routeStopTable,
+      )..where((t) => t.routeStopId.equals('stop-1'))).write(
+        RouteStopTableCompanion(rescheduledFromDate: drift.Value(monday)),
+      );
+
+      final stop = (await sut.watchDayStops().first).single;
+
+      expect(stop.rescheduledFromDate, monday);
+      expect(stop.rescheduledFromStopId, isNull);
+      expect(stop.rescheduledToDay, isNull);
     });
   });
 
