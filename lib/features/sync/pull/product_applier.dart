@@ -5,9 +5,17 @@ import 'pull_applier.dart';
 
 /// Products, matched by server id.
 class ProductApplier implements PullApplier {
-  ProductApplier(this._db);
+  ProductApplier(this._db, {this.readsRental = false});
 
   final AppDatabase _db;
+
+  /// Whether `is_rental` is stored (S14); off, every product stays a
+  /// regular one.
+  final bool readsRental;
+
+  Value<bool> _isRental(Json p) => readsRental && p.containsKey('is_rental')
+      ? Value(p['is_rental'] == true)
+      : const Value.absent();
 
   /// The pull carries the list price but no truck stock: the stock keeps its
   /// local value, and a row without a price keeps the stored one. Recorded
@@ -27,6 +35,7 @@ class ProductApplier implements PullApplier {
             ? const Value.absent()
             : Value(toPesos(p['price'])),
         containerTypeId: Value(p['container_type_id'] as int?),
+        isRental: _isRental(p),
         enabled: enabledOf(p),
         serverId: Value(serverId),
       );
@@ -73,6 +82,7 @@ class ProductApplier implements PullApplier {
                 price: p['price'] == null ? 0 : toPesos(p['price']),
                 stock: Value(stock),
                 containerTypeId: Value(p['container_type_id'] as int?),
+                isRental: _isRental(p),
                 serverId: Value(serverId),
               ),
             );
@@ -91,6 +101,7 @@ class ProductApplier implements PullApplier {
                 ? const Value.absent()
                 : Value(stock),
             containerTypeId: Value(p['container_type_id'] as int?),
+            isRental: _isRental(p),
           ),
         );
         context.ids.recordProduct(serverId, existing.productId);

@@ -1,4 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
+import 'package:app/features/rentals/domain/models/units_in_favor.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/inventory/domain/custody.dart';
 import 'package:uuid/uuid.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
@@ -14,6 +17,11 @@ class SaleDraft extends Notifier<SaleDraftState> {
   /// Keeps [SaleDraftState.customerBalance] on the selected customer's
   /// account; null while no customer is followed.
   ProviderSubscription<AsyncValue<int>>? _balance;
+
+  /// Keeps [SaleDraftState.unitsInFavor] on the selected customer's units;
+  /// null while none are followed (always with the rental subscription
+  /// off).
+  ProviderSubscription<AsyncValue<List<UnitsInFavor>>>? _units;
 
   @override
   SaleDraftState build() => const SaleDraftState();
@@ -32,6 +40,54 @@ class SaleDraft extends Notifier<SaleDraftState> {
       customerBalance: same ? null : customer.debtAmount,
     );
     if (!same || _balance == null) _followBalance(customer.id);
+    if (!same || _units == null) _followUnits(customer.id);
+  }
+
+  /// Follows the customer's units in favor, taken automatically by the
+  /// lines of their products (S13); only with the rental subscription on.
+  void _followUnits(String customerId) {
+    _stopFollowingUnits();
+    if (!ref.read(rentalSubscriptionEnabledProvider)) return;
+    _units = ref.listen<AsyncValue<List<UnitsInFavor>>>(
+      customerUnitsInFavorProvider(customerId),
+      (_, next) {
+        final units = next.value;
+        if (units == null || state.customer?.id != customerId) return;
+        _setAndRestartAmounts(
+          state.copyWith(
+            unitsInFavor: {for (final u in units) u.productId: u.units},
+          ),
+        );
+      },
+      fireImmediately: true,
+    );
+  }
+
+  void _stopFollowingUnits() {
+    _units?.close();
+    _units = null;
+  }
+
+  /// Sets [next], whose amount due may differ: a cash or transfer amount
+  /// starts again at it.
+  void _setAndRestartAmounts(SaleDraftState next) {
+    if (next.amountDue == state.amountDue) {
+      state = next;
+      return;
+    }
+    final singleMethod =
+        next.paymentMethod == PaymentMethod.cash ||
+        next.paymentMethod == PaymentMethod.transfer;
+    state = next.copyWith(
+      clearCashAmount: singleMethod,
+      clearTransferAmount: singleMethod,
+    );
+  }
+
+  /// Whether this sale takes the customer's units in favor; on by default.
+  void setUseUnitsInFavor(bool use) {
+    if (state.useUnitsInFavor == use) return;
+    _setAndRestartAmounts(state.copyWith(useUnitsInFavor: use));
   }
 
   void _followBalance(String customerId) {
@@ -56,6 +112,7 @@ class SaleDraft extends Notifier<SaleDraftState> {
   /// with it, and so does its balance.
   void clearCustomer() {
     _stopFollowingBalance();
+    _stopFollowingUnits();
     state = state.copyWith(
       clearCustomer: true,
       clearRouteStopId: true,
@@ -64,6 +121,8 @@ class SaleDraft extends Notifier<SaleDraftState> {
       skeletonDelivered: 0,
       skeletonReturned: 0,
       customerBalance: 0,
+      unitsInFavor: const {},
+      useUnitsInFavor: true,
     );
   }
 
@@ -217,7 +276,8 @@ class SaleDraft extends Notifier<SaleDraftState> {
     final sale = Sale(
       id: const Uuid().v4(),
       customer: draft.customer!,
-      items: draft.items,
+      // With the units each line takes from the customer's units in favor.
+      items: draft.lines,
       total: draft.total,
       paymentMethod: method,
       date: DateTime.now(),
@@ -249,6 +309,7 @@ class SaleDraft extends Notifier<SaleDraftState> {
     // (see CustomerAccount); nothing to update here.
 
     _stopFollowingBalance();
+    _stopFollowingUnits();
     state = const SaleDraftState();
   }
 
@@ -257,6 +318,7 @@ class SaleDraft extends Notifier<SaleDraftState> {
   void reset() {
     if (!ref.mounted) return;
     _stopFollowingBalance();
+    _stopFollowingUnits();
     state = const SaleDraftState();
   }
 }

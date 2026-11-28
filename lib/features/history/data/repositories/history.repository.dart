@@ -452,12 +452,20 @@ class DriftHistoryRepository implements HistoryRepository {
         PendingEntity.customerPreference => await _preferences(ids),
         PendingEntity.balanceCorrection => await _balanceCorrections(ids),
         PendingEntity.routeStopOrder => const <String, _Detail>{},
+        PendingEntity.customerRentalEnding => await _rentalEndings(ids),
       };
       for (final MapEntry(:key, :value) in found.entries) {
         details[_key(entity, key)] = value;
       }
     }
     return details;
+  }
+
+  Future<Map<String, _Detail>> _rentalEndings(Set<String> ids) async {
+    final rows = await (_db.select(
+      _db.customerRentalTable,
+    )..where((t) => t.rentalId.isIn(ids))).get();
+    return {for (final r in rows) r.rentalId: _Detail(customerId: r.customerId)};
   }
 
   Future<Map<String, _Detail>> _routeStops(Set<String> ids) async {
@@ -629,7 +637,8 @@ class DriftHistoryRepository implements HistoryRepository {
     PendingEntity.customerAgreement => HistoryEntryType.agreement,
     PendingEntity.customerAddress ||
     PendingEntity.customerPreference ||
-    PendingEntity.balanceCorrection => HistoryEntryType.customer,
+    PendingEntity.balanceCorrection ||
+    PendingEntity.customerRentalEnding => HistoryEntryType.customer,
   };
 
   static String _describe(PendingEntity entity, PendingAction action) =>
@@ -655,6 +664,7 @@ class DriftHistoryRepository implements HistoryRepository {
         (PendingEntity.customerPreference, _) => 'Preferencia actualizada',
         (PendingEntity.balanceCorrection, _) => 'Saldo corregido',
         (PendingEntity.routeStopOrder, _) => 'Orden de paradas cambiado',
+        (PendingEntity.customerRentalEnding, _) => 'Abono dado de baja',
       };
 }
 

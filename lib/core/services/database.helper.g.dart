@@ -3992,6 +3992,21 @@ class $ProductTableTable extends ProductTable
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isRentalMeta = const VerificationMeta(
+    'isRental',
+  );
+  @override
+  late final GeneratedColumn<bool> isRental = GeneratedColumn<bool>(
+    'is_rental',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_rental" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -4004,6 +4019,7 @@ class $ProductTableTable extends ProductTable
     price,
     stock,
     containerTypeId,
+    isRental,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4090,6 +4106,12 @@ class $ProductTableTable extends ProductTable
         ),
       );
     }
+    if (data.containsKey('is_rental')) {
+      context.handle(
+        _isRentalMeta,
+        isRental.isAcceptableOrUnknown(data['is_rental']!, _isRentalMeta),
+      );
+    }
     return context;
   }
 
@@ -4139,6 +4161,10 @@ class $ProductTableTable extends ProductTable
         DriftSqlType.int,
         data['${effectivePrefix}container_type_id'],
       ),
+      isRental: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_rental'],
+      )!,
     );
   }
 
@@ -4165,6 +4191,10 @@ class ProductTableData extends DataClass
   /// Server id of the product's container type (catalog `container_types`);
   /// null when the product has none or the server did not send it.
   final int? containerTypeId;
+
+  /// A rental charge (the monthly subscription): no truck stock, and the
+  /// app does not sell it (S12).
+  final bool isRental;
   const ProductTableData({
     required this.createdAt,
     required this.lastModifiedDate,
@@ -4176,6 +4206,7 @@ class ProductTableData extends DataClass
     required this.price,
     required this.stock,
     this.containerTypeId,
+    required this.isRental,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4196,6 +4227,7 @@ class ProductTableData extends DataClass
     if (!nullToAbsent || containerTypeId != null) {
       map['container_type_id'] = Variable<int>(containerTypeId);
     }
+    map['is_rental'] = Variable<bool>(isRental);
     return map;
   }
 
@@ -4217,6 +4249,7 @@ class ProductTableData extends DataClass
       containerTypeId: containerTypeId == null && nullToAbsent
           ? const Value.absent()
           : Value(containerTypeId),
+      isRental: Value(isRental),
     );
   }
 
@@ -4236,6 +4269,7 @@ class ProductTableData extends DataClass
       price: serializer.fromJson<int>(json['price']),
       stock: serializer.fromJson<int>(json['stock']),
       containerTypeId: serializer.fromJson<int?>(json['containerTypeId']),
+      isRental: serializer.fromJson<bool>(json['isRental']),
     );
   }
   @override
@@ -4252,6 +4286,7 @@ class ProductTableData extends DataClass
       'price': serializer.toJson<int>(price),
       'stock': serializer.toJson<int>(stock),
       'containerTypeId': serializer.toJson<int?>(containerTypeId),
+      'isRental': serializer.toJson<bool>(isRental),
     };
   }
 
@@ -4266,6 +4301,7 @@ class ProductTableData extends DataClass
     int? price,
     int? stock,
     Value<int?> containerTypeId = const Value.absent(),
+    bool? isRental,
   }) => ProductTableData(
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
@@ -4279,6 +4315,7 @@ class ProductTableData extends DataClass
     containerTypeId: containerTypeId.present
         ? containerTypeId.value
         : this.containerTypeId,
+    isRental: isRental ?? this.isRental,
   );
   ProductTableData copyWithCompanion(ProductTableCompanion data) {
     return ProductTableData(
@@ -4298,6 +4335,7 @@ class ProductTableData extends DataClass
       containerTypeId: data.containerTypeId.present
           ? data.containerTypeId.value
           : this.containerTypeId,
+      isRental: data.isRental.present ? data.isRental.value : this.isRental,
     );
   }
 
@@ -4313,7 +4351,8 @@ class ProductTableData extends DataClass
           ..write('description: $description, ')
           ..write('price: $price, ')
           ..write('stock: $stock, ')
-          ..write('containerTypeId: $containerTypeId')
+          ..write('containerTypeId: $containerTypeId, ')
+          ..write('isRental: $isRental')
           ..write(')'))
         .toString();
   }
@@ -4330,6 +4369,7 @@ class ProductTableData extends DataClass
     price,
     stock,
     containerTypeId,
+    isRental,
   );
   @override
   bool operator ==(Object other) =>
@@ -4344,7 +4384,8 @@ class ProductTableData extends DataClass
           other.description == this.description &&
           other.price == this.price &&
           other.stock == this.stock &&
-          other.containerTypeId == this.containerTypeId);
+          other.containerTypeId == this.containerTypeId &&
+          other.isRental == this.isRental);
 }
 
 class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
@@ -4358,6 +4399,7 @@ class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
   final Value<int> price;
   final Value<int> stock;
   final Value<int?> containerTypeId;
+  final Value<bool> isRental;
   final Value<int> rowid;
   const ProductTableCompanion({
     this.createdAt = const Value.absent(),
@@ -4370,6 +4412,7 @@ class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
     this.price = const Value.absent(),
     this.stock = const Value.absent(),
     this.containerTypeId = const Value.absent(),
+    this.isRental = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ProductTableCompanion.insert({
@@ -4383,6 +4426,7 @@ class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
     required int price,
     this.stock = const Value.absent(),
     this.containerTypeId = const Value.absent(),
+    this.isRental = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : name = Value(name),
        price = Value(price);
@@ -4397,6 +4441,7 @@ class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
     Expression<int>? price,
     Expression<int>? stock,
     Expression<int>? containerTypeId,
+    Expression<bool>? isRental,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4410,6 +4455,7 @@ class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
       if (price != null) 'price': price,
       if (stock != null) 'stock': stock,
       if (containerTypeId != null) 'container_type_id': containerTypeId,
+      if (isRental != null) 'is_rental': isRental,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4425,6 +4471,7 @@ class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
     Value<int>? price,
     Value<int>? stock,
     Value<int?>? containerTypeId,
+    Value<bool>? isRental,
     Value<int>? rowid,
   }) {
     return ProductTableCompanion(
@@ -4438,6 +4485,7 @@ class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
       price: price ?? this.price,
       stock: stock ?? this.stock,
       containerTypeId: containerTypeId ?? this.containerTypeId,
+      isRental: isRental ?? this.isRental,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4475,6 +4523,9 @@ class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
     if (containerTypeId.present) {
       map['container_type_id'] = Variable<int>(containerTypeId.value);
     }
+    if (isRental.present) {
+      map['is_rental'] = Variable<bool>(isRental.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4494,6 +4545,7 @@ class ProductTableCompanion extends UpdateCompanion<ProductTableData> {
           ..write('price: $price, ')
           ..write('stock: $stock, ')
           ..write('containerTypeId: $containerTypeId, ')
+          ..write('isRental: $isRental, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7432,6 +7484,18 @@ class $SaleItemTableTable extends SaleItemTable
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _prepaidQuantityMeta = const VerificationMeta(
+    'prepaidQuantity',
+  );
+  @override
+  late final GeneratedColumn<int> prepaidQuantity = GeneratedColumn<int>(
+    'prepaid_quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _unitPriceMeta = const VerificationMeta(
     'unitPrice',
   );
@@ -7486,6 +7550,7 @@ class $SaleItemTableTable extends SaleItemTable
     saleId,
     productId,
     quantity,
+    prepaidQuantity,
     unitPrice,
     subtotal,
     agreementServerId,
@@ -7563,6 +7628,15 @@ class $SaleItemTableTable extends SaleItemTable
     } else if (isInserting) {
       context.missing(_quantityMeta);
     }
+    if (data.containsKey('prepaid_quantity')) {
+      context.handle(
+        _prepaidQuantityMeta,
+        prepaidQuantity.isAcceptableOrUnknown(
+          data['prepaid_quantity']!,
+          _prepaidQuantityMeta,
+        ),
+      );
+    }
     if (data.containsKey('unit_price')) {
       context.handle(
         _unitPriceMeta,
@@ -7638,6 +7712,10 @@ class $SaleItemTableTable extends SaleItemTable
         DriftSqlType.int,
         data['${effectivePrefix}quantity'],
       )!,
+      prepaidQuantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}prepaid_quantity'],
+      )!,
       unitPrice: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}unit_price'],
@@ -7674,6 +7752,10 @@ class SaleItemTableData extends DataClass
   final String productId;
   final int quantity;
 
+  /// Units of [quantity] taken from the customer's units in favor, not
+  /// charged: [subtotal] is (quantity - prepaidQuantity) * unitPrice.
+  final int prepaidQuantity;
+
   /// Whole pesos.
   final int unitPrice;
   final int subtotal;
@@ -7694,6 +7776,7 @@ class SaleItemTableData extends DataClass
     required this.saleId,
     required this.productId,
     required this.quantity,
+    required this.prepaidQuantity,
     required this.unitPrice,
     required this.subtotal,
     this.agreementServerId,
@@ -7712,6 +7795,7 @@ class SaleItemTableData extends DataClass
     map['sale_id'] = Variable<String>(saleId);
     map['product_id'] = Variable<String>(productId);
     map['quantity'] = Variable<int>(quantity);
+    map['prepaid_quantity'] = Variable<int>(prepaidQuantity);
     map['unit_price'] = Variable<int>(unitPrice);
     map['subtotal'] = Variable<int>(subtotal);
     if (!nullToAbsent || agreementServerId != null) {
@@ -7735,6 +7819,7 @@ class SaleItemTableData extends DataClass
       saleId: Value(saleId),
       productId: Value(productId),
       quantity: Value(quantity),
+      prepaidQuantity: Value(prepaidQuantity),
       unitPrice: Value(unitPrice),
       subtotal: Value(subtotal),
       agreementServerId: agreementServerId == null && nullToAbsent
@@ -7760,6 +7845,7 @@ class SaleItemTableData extends DataClass
       saleId: serializer.fromJson<String>(json['saleId']),
       productId: serializer.fromJson<String>(json['productId']),
       quantity: serializer.fromJson<int>(json['quantity']),
+      prepaidQuantity: serializer.fromJson<int>(json['prepaidQuantity']),
       unitPrice: serializer.fromJson<int>(json['unitPrice']),
       subtotal: serializer.fromJson<int>(json['subtotal']),
       agreementServerId: serializer.fromJson<int?>(json['agreementServerId']),
@@ -7778,6 +7864,7 @@ class SaleItemTableData extends DataClass
       'saleId': serializer.toJson<String>(saleId),
       'productId': serializer.toJson<String>(productId),
       'quantity': serializer.toJson<int>(quantity),
+      'prepaidQuantity': serializer.toJson<int>(prepaidQuantity),
       'unitPrice': serializer.toJson<int>(unitPrice),
       'subtotal': serializer.toJson<int>(subtotal),
       'agreementServerId': serializer.toJson<int?>(agreementServerId),
@@ -7794,6 +7881,7 @@ class SaleItemTableData extends DataClass
     String? saleId,
     String? productId,
     int? quantity,
+    int? prepaidQuantity,
     int? unitPrice,
     int? subtotal,
     Value<int?> agreementServerId = const Value.absent(),
@@ -7807,6 +7895,7 @@ class SaleItemTableData extends DataClass
     saleId: saleId ?? this.saleId,
     productId: productId ?? this.productId,
     quantity: quantity ?? this.quantity,
+    prepaidQuantity: prepaidQuantity ?? this.prepaidQuantity,
     unitPrice: unitPrice ?? this.unitPrice,
     subtotal: subtotal ?? this.subtotal,
     agreementServerId: agreementServerId.present
@@ -7830,6 +7919,9 @@ class SaleItemTableData extends DataClass
       saleId: data.saleId.present ? data.saleId.value : this.saleId,
       productId: data.productId.present ? data.productId.value : this.productId,
       quantity: data.quantity.present ? data.quantity.value : this.quantity,
+      prepaidQuantity: data.prepaidQuantity.present
+          ? data.prepaidQuantity.value
+          : this.prepaidQuantity,
       unitPrice: data.unitPrice.present ? data.unitPrice.value : this.unitPrice,
       subtotal: data.subtotal.present ? data.subtotal.value : this.subtotal,
       agreementServerId: data.agreementServerId.present
@@ -7852,6 +7944,7 @@ class SaleItemTableData extends DataClass
           ..write('saleId: $saleId, ')
           ..write('productId: $productId, ')
           ..write('quantity: $quantity, ')
+          ..write('prepaidQuantity: $prepaidQuantity, ')
           ..write('unitPrice: $unitPrice, ')
           ..write('subtotal: $subtotal, ')
           ..write('agreementServerId: $agreementServerId, ')
@@ -7870,6 +7963,7 @@ class SaleItemTableData extends DataClass
     saleId,
     productId,
     quantity,
+    prepaidQuantity,
     unitPrice,
     subtotal,
     agreementServerId,
@@ -7887,6 +7981,7 @@ class SaleItemTableData extends DataClass
           other.saleId == this.saleId &&
           other.productId == this.productId &&
           other.quantity == this.quantity &&
+          other.prepaidQuantity == this.prepaidQuantity &&
           other.unitPrice == this.unitPrice &&
           other.subtotal == this.subtotal &&
           other.agreementServerId == this.agreementServerId &&
@@ -7902,6 +7997,7 @@ class SaleItemTableCompanion extends UpdateCompanion<SaleItemTableData> {
   final Value<String> saleId;
   final Value<String> productId;
   final Value<int> quantity;
+  final Value<int> prepaidQuantity;
   final Value<int> unitPrice;
   final Value<int> subtotal;
   final Value<int?> agreementServerId;
@@ -7916,6 +8012,7 @@ class SaleItemTableCompanion extends UpdateCompanion<SaleItemTableData> {
     this.saleId = const Value.absent(),
     this.productId = const Value.absent(),
     this.quantity = const Value.absent(),
+    this.prepaidQuantity = const Value.absent(),
     this.unitPrice = const Value.absent(),
     this.subtotal = const Value.absent(),
     this.agreementServerId = const Value.absent(),
@@ -7931,6 +8028,7 @@ class SaleItemTableCompanion extends UpdateCompanion<SaleItemTableData> {
     required String saleId,
     required String productId,
     required int quantity,
+    this.prepaidQuantity = const Value.absent(),
     required int unitPrice,
     required int subtotal,
     this.agreementServerId = const Value.absent(),
@@ -7950,6 +8048,7 @@ class SaleItemTableCompanion extends UpdateCompanion<SaleItemTableData> {
     Expression<String>? saleId,
     Expression<String>? productId,
     Expression<int>? quantity,
+    Expression<int>? prepaidQuantity,
     Expression<int>? unitPrice,
     Expression<int>? subtotal,
     Expression<int>? agreementServerId,
@@ -7965,6 +8064,7 @@ class SaleItemTableCompanion extends UpdateCompanion<SaleItemTableData> {
       if (saleId != null) 'sale_id': saleId,
       if (productId != null) 'product_id': productId,
       if (quantity != null) 'quantity': quantity,
+      if (prepaidQuantity != null) 'prepaid_quantity': prepaidQuantity,
       if (unitPrice != null) 'unit_price': unitPrice,
       if (subtotal != null) 'subtotal': subtotal,
       if (agreementServerId != null) 'agreement_server_id': agreementServerId,
@@ -7982,6 +8082,7 @@ class SaleItemTableCompanion extends UpdateCompanion<SaleItemTableData> {
     Value<String>? saleId,
     Value<String>? productId,
     Value<int>? quantity,
+    Value<int>? prepaidQuantity,
     Value<int>? unitPrice,
     Value<int>? subtotal,
     Value<int?>? agreementServerId,
@@ -7997,6 +8098,7 @@ class SaleItemTableCompanion extends UpdateCompanion<SaleItemTableData> {
       saleId: saleId ?? this.saleId,
       productId: productId ?? this.productId,
       quantity: quantity ?? this.quantity,
+      prepaidQuantity: prepaidQuantity ?? this.prepaidQuantity,
       unitPrice: unitPrice ?? this.unitPrice,
       subtotal: subtotal ?? this.subtotal,
       agreementServerId: agreementServerId ?? this.agreementServerId,
@@ -8032,6 +8134,9 @@ class SaleItemTableCompanion extends UpdateCompanion<SaleItemTableData> {
     if (quantity.present) {
       map['quantity'] = Variable<int>(quantity.value);
     }
+    if (prepaidQuantity.present) {
+      map['prepaid_quantity'] = Variable<int>(prepaidQuantity.value);
+    }
     if (unitPrice.present) {
       map['unit_price'] = Variable<int>(unitPrice.value);
     }
@@ -8061,6 +8166,7 @@ class SaleItemTableCompanion extends UpdateCompanion<SaleItemTableData> {
           ..write('saleId: $saleId, ')
           ..write('productId: $productId, ')
           ..write('quantity: $quantity, ')
+          ..write('prepaidQuantity: $prepaidQuantity, ')
           ..write('unitPrice: $unitPrice, ')
           ..write('subtotal: $subtotal, ')
           ..write('agreementServerId: $agreementServerId, ')
@@ -15710,6 +15816,1831 @@ class RouteContainerLoadTableCompanion
   }
 }
 
+class $ProductInclusionTableTable extends ProductInclusionTable
+    with TableInfo<$ProductInclusionTableTable, ProductInclusionTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProductInclusionTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _lastModifiedDateMeta = const VerificationMeta(
+    'lastModifiedDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastModifiedDate =
+      GeneratedColumn<DateTime>(
+        'last_modified_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+        defaultValue: currentDateAndTime,
+      );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<int> serverId = GeneratedColumn<int>(
+    'server_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _inclusionIdMeta = const VerificationMeta(
+    'inclusionId',
+  );
+  @override
+  late final GeneratedColumn<String> inclusionId = GeneratedColumn<String>(
+    'inclusion_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: () => uuid.v4(),
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _includedProductIdMeta = const VerificationMeta(
+    'includedProductId',
+  );
+  @override
+  late final GeneratedColumn<String> includedProductId =
+      GeneratedColumn<String>(
+        'included_product_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _quantityMeta = const VerificationMeta(
+    'quantity',
+  );
+  @override
+  late final GeneratedColumn<int> quantity = GeneratedColumn<int>(
+    'quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    inclusionId,
+    productId,
+    includedProductId,
+    quantity,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'product_inclusions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ProductInclusionTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('last_modified_date')) {
+      context.handle(
+        _lastModifiedDateMeta,
+        lastModifiedDate.isAcceptableOrUnknown(
+          data['last_modified_date']!,
+          _lastModifiedDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('inclusion_id')) {
+      context.handle(
+        _inclusionIdMeta,
+        inclusionId.isAcceptableOrUnknown(
+          data['inclusion_id']!,
+          _inclusionIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('included_product_id')) {
+      context.handle(
+        _includedProductIdMeta,
+        includedProductId.isAcceptableOrUnknown(
+          data['included_product_id']!,
+          _includedProductIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_includedProductIdMeta);
+    }
+    if (data.containsKey('quantity')) {
+      context.handle(
+        _quantityMeta,
+        quantity.isAcceptableOrUnknown(data['quantity']!, _quantityMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_quantityMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {inclusionId};
+  @override
+  ProductInclusionTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ProductInclusionTableData(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      lastModifiedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_modified_date'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_id'],
+      ),
+      inclusionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inclusion_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      includedProductId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}included_product_id'],
+      )!,
+      quantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity'],
+      )!,
+    );
+  }
+
+  @override
+  $ProductInclusionTableTable createAlias(String alias) {
+    return $ProductInclusionTableTable(attachedDatabase, alias);
+  }
+}
+
+class ProductInclusionTableData extends DataClass
+    implements Insertable<ProductInclusionTableData> {
+  final DateTime createdAt;
+  final DateTime lastModifiedDate;
+  final bool enabled;
+  final int? serverId;
+  final String inclusionId;
+
+  /// Local id of the product that includes the units.
+  final String productId;
+
+  /// Local id of the product whose units it includes.
+  final String includedProductId;
+  final int quantity;
+  const ProductInclusionTableData({
+    required this.createdAt,
+    required this.lastModifiedDate,
+    required this.enabled,
+    this.serverId,
+    required this.inclusionId,
+    required this.productId,
+    required this.includedProductId,
+    required this.quantity,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['last_modified_date'] = Variable<DateTime>(lastModifiedDate);
+    map['enabled'] = Variable<bool>(enabled);
+    if (!nullToAbsent || serverId != null) {
+      map['server_id'] = Variable<int>(serverId);
+    }
+    map['inclusion_id'] = Variable<String>(inclusionId);
+    map['product_id'] = Variable<String>(productId);
+    map['included_product_id'] = Variable<String>(includedProductId);
+    map['quantity'] = Variable<int>(quantity);
+    return map;
+  }
+
+  ProductInclusionTableCompanion toCompanion(bool nullToAbsent) {
+    return ProductInclusionTableCompanion(
+      createdAt: Value(createdAt),
+      lastModifiedDate: Value(lastModifiedDate),
+      enabled: Value(enabled),
+      serverId: serverId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverId),
+      inclusionId: Value(inclusionId),
+      productId: Value(productId),
+      includedProductId: Value(includedProductId),
+      quantity: Value(quantity),
+    );
+  }
+
+  factory ProductInclusionTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ProductInclusionTableData(
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      lastModifiedDate: serializer.fromJson<DateTime>(json['lastModifiedDate']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      serverId: serializer.fromJson<int?>(json['serverId']),
+      inclusionId: serializer.fromJson<String>(json['inclusionId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      includedProductId: serializer.fromJson<String>(json['includedProductId']),
+      quantity: serializer.fromJson<int>(json['quantity']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'lastModifiedDate': serializer.toJson<DateTime>(lastModifiedDate),
+      'enabled': serializer.toJson<bool>(enabled),
+      'serverId': serializer.toJson<int?>(serverId),
+      'inclusionId': serializer.toJson<String>(inclusionId),
+      'productId': serializer.toJson<String>(productId),
+      'includedProductId': serializer.toJson<String>(includedProductId),
+      'quantity': serializer.toJson<int>(quantity),
+    };
+  }
+
+  ProductInclusionTableData copyWith({
+    DateTime? createdAt,
+    DateTime? lastModifiedDate,
+    bool? enabled,
+    Value<int?> serverId = const Value.absent(),
+    String? inclusionId,
+    String? productId,
+    String? includedProductId,
+    int? quantity,
+  }) => ProductInclusionTableData(
+    createdAt: createdAt ?? this.createdAt,
+    lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+    enabled: enabled ?? this.enabled,
+    serverId: serverId.present ? serverId.value : this.serverId,
+    inclusionId: inclusionId ?? this.inclusionId,
+    productId: productId ?? this.productId,
+    includedProductId: includedProductId ?? this.includedProductId,
+    quantity: quantity ?? this.quantity,
+  );
+  ProductInclusionTableData copyWithCompanion(
+    ProductInclusionTableCompanion data,
+  ) {
+    return ProductInclusionTableData(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      lastModifiedDate: data.lastModifiedDate.present
+          ? data.lastModifiedDate.value
+          : this.lastModifiedDate,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      inclusionId: data.inclusionId.present
+          ? data.inclusionId.value
+          : this.inclusionId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      includedProductId: data.includedProductId.present
+          ? data.includedProductId.value
+          : this.includedProductId,
+      quantity: data.quantity.present ? data.quantity.value : this.quantity,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProductInclusionTableData(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('inclusionId: $inclusionId, ')
+          ..write('productId: $productId, ')
+          ..write('includedProductId: $includedProductId, ')
+          ..write('quantity: $quantity')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    inclusionId,
+    productId,
+    includedProductId,
+    quantity,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ProductInclusionTableData &&
+          other.createdAt == this.createdAt &&
+          other.lastModifiedDate == this.lastModifiedDate &&
+          other.enabled == this.enabled &&
+          other.serverId == this.serverId &&
+          other.inclusionId == this.inclusionId &&
+          other.productId == this.productId &&
+          other.includedProductId == this.includedProductId &&
+          other.quantity == this.quantity);
+}
+
+class ProductInclusionTableCompanion
+    extends UpdateCompanion<ProductInclusionTableData> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> lastModifiedDate;
+  final Value<bool> enabled;
+  final Value<int?> serverId;
+  final Value<String> inclusionId;
+  final Value<String> productId;
+  final Value<String> includedProductId;
+  final Value<int> quantity;
+  final Value<int> rowid;
+  const ProductInclusionTableCompanion({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.inclusionId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.includedProductId = const Value.absent(),
+    this.quantity = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ProductInclusionTableCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.inclusionId = const Value.absent(),
+    required String productId,
+    required String includedProductId,
+    required int quantity,
+    this.rowid = const Value.absent(),
+  }) : productId = Value(productId),
+       includedProductId = Value(includedProductId),
+       quantity = Value(quantity);
+  static Insertable<ProductInclusionTableData> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? lastModifiedDate,
+    Expression<bool>? enabled,
+    Expression<int>? serverId,
+    Expression<String>? inclusionId,
+    Expression<String>? productId,
+    Expression<String>? includedProductId,
+    Expression<int>? quantity,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (lastModifiedDate != null) 'last_modified_date': lastModifiedDate,
+      if (enabled != null) 'enabled': enabled,
+      if (serverId != null) 'server_id': serverId,
+      if (inclusionId != null) 'inclusion_id': inclusionId,
+      if (productId != null) 'product_id': productId,
+      if (includedProductId != null) 'included_product_id': includedProductId,
+      if (quantity != null) 'quantity': quantity,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ProductInclusionTableCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? lastModifiedDate,
+    Value<bool>? enabled,
+    Value<int?>? serverId,
+    Value<String>? inclusionId,
+    Value<String>? productId,
+    Value<String>? includedProductId,
+    Value<int>? quantity,
+    Value<int>? rowid,
+  }) {
+    return ProductInclusionTableCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+      enabled: enabled ?? this.enabled,
+      serverId: serverId ?? this.serverId,
+      inclusionId: inclusionId ?? this.inclusionId,
+      productId: productId ?? this.productId,
+      includedProductId: includedProductId ?? this.includedProductId,
+      quantity: quantity ?? this.quantity,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (lastModifiedDate.present) {
+      map['last_modified_date'] = Variable<DateTime>(lastModifiedDate.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (serverId.present) {
+      map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (inclusionId.present) {
+      map['inclusion_id'] = Variable<String>(inclusionId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (includedProductId.present) {
+      map['included_product_id'] = Variable<String>(includedProductId.value);
+    }
+    if (quantity.present) {
+      map['quantity'] = Variable<int>(quantity.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProductInclusionTableCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('inclusionId: $inclusionId, ')
+          ..write('productId: $productId, ')
+          ..write('includedProductId: $includedProductId, ')
+          ..write('quantity: $quantity, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CustomerProductCreditTableTable extends CustomerProductCreditTable
+    with
+        TableInfo<
+          $CustomerProductCreditTableTable,
+          CustomerProductCreditTableData
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomerProductCreditTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _lastModifiedDateMeta = const VerificationMeta(
+    'lastModifiedDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastModifiedDate =
+      GeneratedColumn<DateTime>(
+        'last_modified_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+        defaultValue: currentDateAndTime,
+      );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<int> serverId = GeneratedColumn<int>(
+    'server_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _customerIdMeta = const VerificationMeta(
+    'customerId',
+  );
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+    'customer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _balanceMeta = const VerificationMeta(
+    'balance',
+  );
+  @override
+  late final GeneratedColumn<int> balance = GeneratedColumn<int>(
+    'balance',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _lastMovementIdMeta = const VerificationMeta(
+    'lastMovementId',
+  );
+  @override
+  late final GeneratedColumn<int> lastMovementId = GeneratedColumn<int>(
+    'last_movement_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    customerId,
+    productId,
+    balance,
+    lastMovementId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'customer_product_credits';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomerProductCreditTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('last_modified_date')) {
+      context.handle(
+        _lastModifiedDateMeta,
+        lastModifiedDate.isAcceptableOrUnknown(
+          data['last_modified_date']!,
+          _lastModifiedDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('customer_id')) {
+      context.handle(
+        _customerIdMeta,
+        customerId.isAcceptableOrUnknown(data['customer_id']!, _customerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_customerIdMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('balance')) {
+      context.handle(
+        _balanceMeta,
+        balance.isAcceptableOrUnknown(data['balance']!, _balanceMeta),
+      );
+    }
+    if (data.containsKey('last_movement_id')) {
+      context.handle(
+        _lastMovementIdMeta,
+        lastMovementId.isAcceptableOrUnknown(
+          data['last_movement_id']!,
+          _lastMovementIdMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {customerId, productId};
+  @override
+  CustomerProductCreditTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomerProductCreditTableData(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      lastModifiedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_modified_date'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_id'],
+      ),
+      customerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      balance: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}balance'],
+      )!,
+      lastMovementId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_movement_id'],
+      ),
+    );
+  }
+
+  @override
+  $CustomerProductCreditTableTable createAlias(String alias) {
+    return $CustomerProductCreditTableTable(attachedDatabase, alias);
+  }
+}
+
+class CustomerProductCreditTableData extends DataClass
+    implements Insertable<CustomerProductCreditTableData> {
+  final DateTime createdAt;
+  final DateTime lastModifiedDate;
+  final bool enabled;
+  final int? serverId;
+  final String customerId;
+
+  /// Local id of the product.
+  final String productId;
+  final int balance;
+
+  /// Server id of the last movement the server counted.
+  final int? lastMovementId;
+  const CustomerProductCreditTableData({
+    required this.createdAt,
+    required this.lastModifiedDate,
+    required this.enabled,
+    this.serverId,
+    required this.customerId,
+    required this.productId,
+    required this.balance,
+    this.lastMovementId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['last_modified_date'] = Variable<DateTime>(lastModifiedDate);
+    map['enabled'] = Variable<bool>(enabled);
+    if (!nullToAbsent || serverId != null) {
+      map['server_id'] = Variable<int>(serverId);
+    }
+    map['customer_id'] = Variable<String>(customerId);
+    map['product_id'] = Variable<String>(productId);
+    map['balance'] = Variable<int>(balance);
+    if (!nullToAbsent || lastMovementId != null) {
+      map['last_movement_id'] = Variable<int>(lastMovementId);
+    }
+    return map;
+  }
+
+  CustomerProductCreditTableCompanion toCompanion(bool nullToAbsent) {
+    return CustomerProductCreditTableCompanion(
+      createdAt: Value(createdAt),
+      lastModifiedDate: Value(lastModifiedDate),
+      enabled: Value(enabled),
+      serverId: serverId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverId),
+      customerId: Value(customerId),
+      productId: Value(productId),
+      balance: Value(balance),
+      lastMovementId: lastMovementId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastMovementId),
+    );
+  }
+
+  factory CustomerProductCreditTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomerProductCreditTableData(
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      lastModifiedDate: serializer.fromJson<DateTime>(json['lastModifiedDate']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      serverId: serializer.fromJson<int?>(json['serverId']),
+      customerId: serializer.fromJson<String>(json['customerId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      balance: serializer.fromJson<int>(json['balance']),
+      lastMovementId: serializer.fromJson<int?>(json['lastMovementId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'lastModifiedDate': serializer.toJson<DateTime>(lastModifiedDate),
+      'enabled': serializer.toJson<bool>(enabled),
+      'serverId': serializer.toJson<int?>(serverId),
+      'customerId': serializer.toJson<String>(customerId),
+      'productId': serializer.toJson<String>(productId),
+      'balance': serializer.toJson<int>(balance),
+      'lastMovementId': serializer.toJson<int?>(lastMovementId),
+    };
+  }
+
+  CustomerProductCreditTableData copyWith({
+    DateTime? createdAt,
+    DateTime? lastModifiedDate,
+    bool? enabled,
+    Value<int?> serverId = const Value.absent(),
+    String? customerId,
+    String? productId,
+    int? balance,
+    Value<int?> lastMovementId = const Value.absent(),
+  }) => CustomerProductCreditTableData(
+    createdAt: createdAt ?? this.createdAt,
+    lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+    enabled: enabled ?? this.enabled,
+    serverId: serverId.present ? serverId.value : this.serverId,
+    customerId: customerId ?? this.customerId,
+    productId: productId ?? this.productId,
+    balance: balance ?? this.balance,
+    lastMovementId: lastMovementId.present
+        ? lastMovementId.value
+        : this.lastMovementId,
+  );
+  CustomerProductCreditTableData copyWithCompanion(
+    CustomerProductCreditTableCompanion data,
+  ) {
+    return CustomerProductCreditTableData(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      lastModifiedDate: data.lastModifiedDate.present
+          ? data.lastModifiedDate.value
+          : this.lastModifiedDate,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      customerId: data.customerId.present
+          ? data.customerId.value
+          : this.customerId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      balance: data.balance.present ? data.balance.value : this.balance,
+      lastMovementId: data.lastMovementId.present
+          ? data.lastMovementId.value
+          : this.lastMovementId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerProductCreditTableData(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('customerId: $customerId, ')
+          ..write('productId: $productId, ')
+          ..write('balance: $balance, ')
+          ..write('lastMovementId: $lastMovementId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    customerId,
+    productId,
+    balance,
+    lastMovementId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomerProductCreditTableData &&
+          other.createdAt == this.createdAt &&
+          other.lastModifiedDate == this.lastModifiedDate &&
+          other.enabled == this.enabled &&
+          other.serverId == this.serverId &&
+          other.customerId == this.customerId &&
+          other.productId == this.productId &&
+          other.balance == this.balance &&
+          other.lastMovementId == this.lastMovementId);
+}
+
+class CustomerProductCreditTableCompanion
+    extends UpdateCompanion<CustomerProductCreditTableData> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> lastModifiedDate;
+  final Value<bool> enabled;
+  final Value<int?> serverId;
+  final Value<String> customerId;
+  final Value<String> productId;
+  final Value<int> balance;
+  final Value<int?> lastMovementId;
+  final Value<int> rowid;
+  const CustomerProductCreditTableCompanion({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.customerId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.balance = const Value.absent(),
+    this.lastMovementId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomerProductCreditTableCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    required String customerId,
+    required String productId,
+    this.balance = const Value.absent(),
+    this.lastMovementId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : customerId = Value(customerId),
+       productId = Value(productId);
+  static Insertable<CustomerProductCreditTableData> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? lastModifiedDate,
+    Expression<bool>? enabled,
+    Expression<int>? serverId,
+    Expression<String>? customerId,
+    Expression<String>? productId,
+    Expression<int>? balance,
+    Expression<int>? lastMovementId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (lastModifiedDate != null) 'last_modified_date': lastModifiedDate,
+      if (enabled != null) 'enabled': enabled,
+      if (serverId != null) 'server_id': serverId,
+      if (customerId != null) 'customer_id': customerId,
+      if (productId != null) 'product_id': productId,
+      if (balance != null) 'balance': balance,
+      if (lastMovementId != null) 'last_movement_id': lastMovementId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomerProductCreditTableCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? lastModifiedDate,
+    Value<bool>? enabled,
+    Value<int?>? serverId,
+    Value<String>? customerId,
+    Value<String>? productId,
+    Value<int>? balance,
+    Value<int?>? lastMovementId,
+    Value<int>? rowid,
+  }) {
+    return CustomerProductCreditTableCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+      enabled: enabled ?? this.enabled,
+      serverId: serverId ?? this.serverId,
+      customerId: customerId ?? this.customerId,
+      productId: productId ?? this.productId,
+      balance: balance ?? this.balance,
+      lastMovementId: lastMovementId ?? this.lastMovementId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (lastModifiedDate.present) {
+      map['last_modified_date'] = Variable<DateTime>(lastModifiedDate.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (serverId.present) {
+      map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (balance.present) {
+      map['balance'] = Variable<int>(balance.value);
+    }
+    if (lastMovementId.present) {
+      map['last_movement_id'] = Variable<int>(lastMovementId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerProductCreditTableCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('customerId: $customerId, ')
+          ..write('productId: $productId, ')
+          ..write('balance: $balance, ')
+          ..write('lastMovementId: $lastMovementId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CustomerRentalTableTable extends CustomerRentalTable
+    with TableInfo<$CustomerRentalTableTable, CustomerRentalTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomerRentalTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _lastModifiedDateMeta = const VerificationMeta(
+    'lastModifiedDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastModifiedDate =
+      GeneratedColumn<DateTime>(
+        'last_modified_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+        defaultValue: currentDateAndTime,
+      );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<int> serverId = GeneratedColumn<int>(
+    'server_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rentalIdMeta = const VerificationMeta(
+    'rentalId',
+  );
+  @override
+  late final GeneratedColumn<String> rentalId = GeneratedColumn<String>(
+    'rental_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: () => uuid.v4(),
+  );
+  static const VerificationMeta _customerIdMeta = const VerificationMeta(
+    'customerId',
+  );
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+    'customer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startedOnMeta = const VerificationMeta(
+    'startedOn',
+  );
+  @override
+  late final GeneratedColumn<String> startedOn = GeneratedColumn<String>(
+    'started_on',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nextChargeOnMeta = const VerificationMeta(
+    'nextChargeOn',
+  );
+  @override
+  late final GeneratedColumn<String> nextChargeOn = GeneratedColumn<String>(
+    'next_charge_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _activatedAtMeta = const VerificationMeta(
+    'activatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> activatedAt = GeneratedColumn<DateTime>(
+    'activated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _endedAtMeta = const VerificationMeta(
+    'endedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> endedAt = GeneratedColumn<DateTime>(
+    'ended_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _endReasonMeta = const VerificationMeta(
+    'endReason',
+  );
+  @override
+  late final GeneratedColumn<String> endReason = GeneratedColumn<String>(
+    'end_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    rentalId,
+    customerId,
+    productId,
+    startedOn,
+    nextChargeOn,
+    activatedAt,
+    endedAt,
+    endReason,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'customer_rentals';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomerRentalTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('last_modified_date')) {
+      context.handle(
+        _lastModifiedDateMeta,
+        lastModifiedDate.isAcceptableOrUnknown(
+          data['last_modified_date']!,
+          _lastModifiedDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('rental_id')) {
+      context.handle(
+        _rentalIdMeta,
+        rentalId.isAcceptableOrUnknown(data['rental_id']!, _rentalIdMeta),
+      );
+    }
+    if (data.containsKey('customer_id')) {
+      context.handle(
+        _customerIdMeta,
+        customerId.isAcceptableOrUnknown(data['customer_id']!, _customerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_customerIdMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('started_on')) {
+      context.handle(
+        _startedOnMeta,
+        startedOn.isAcceptableOrUnknown(data['started_on']!, _startedOnMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startedOnMeta);
+    }
+    if (data.containsKey('next_charge_on')) {
+      context.handle(
+        _nextChargeOnMeta,
+        nextChargeOn.isAcceptableOrUnknown(
+          data['next_charge_on']!,
+          _nextChargeOnMeta,
+        ),
+      );
+    }
+    if (data.containsKey('activated_at')) {
+      context.handle(
+        _activatedAtMeta,
+        activatedAt.isAcceptableOrUnknown(
+          data['activated_at']!,
+          _activatedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('ended_at')) {
+      context.handle(
+        _endedAtMeta,
+        endedAt.isAcceptableOrUnknown(data['ended_at']!, _endedAtMeta),
+      );
+    }
+    if (data.containsKey('end_reason')) {
+      context.handle(
+        _endReasonMeta,
+        endReason.isAcceptableOrUnknown(data['end_reason']!, _endReasonMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {rentalId};
+  @override
+  CustomerRentalTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomerRentalTableData(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      lastModifiedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_modified_date'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_id'],
+      ),
+      rentalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rental_id'],
+      )!,
+      customerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      startedOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}started_on'],
+      )!,
+      nextChargeOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}next_charge_on'],
+      ),
+      activatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}activated_at'],
+      ),
+      endedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}ended_at'],
+      ),
+      endReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}end_reason'],
+      ),
+    );
+  }
+
+  @override
+  $CustomerRentalTableTable createAlias(String alias) {
+    return $CustomerRentalTableTable(attachedDatabase, alias);
+  }
+}
+
+class CustomerRentalTableData extends DataClass
+    implements Insertable<CustomerRentalTableData> {
+  final DateTime createdAt;
+  final DateTime lastModifiedDate;
+  final bool enabled;
+  final int? serverId;
+  final String rentalId;
+  final String customerId;
+
+  /// Local id of the rental product.
+  final String productId;
+
+  /// 'YYYY-MM-DD'.
+  final String startedOn;
+
+  /// 'YYYY-MM-DD' of the next monthly charge; null once ended.
+  final String? nextChargeOn;
+
+  /// When it was last registered or re-activated.
+  final DateTime? activatedAt;
+  final DateTime? endedAt;
+  final String? endReason;
+  const CustomerRentalTableData({
+    required this.createdAt,
+    required this.lastModifiedDate,
+    required this.enabled,
+    this.serverId,
+    required this.rentalId,
+    required this.customerId,
+    required this.productId,
+    required this.startedOn,
+    this.nextChargeOn,
+    this.activatedAt,
+    this.endedAt,
+    this.endReason,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['last_modified_date'] = Variable<DateTime>(lastModifiedDate);
+    map['enabled'] = Variable<bool>(enabled);
+    if (!nullToAbsent || serverId != null) {
+      map['server_id'] = Variable<int>(serverId);
+    }
+    map['rental_id'] = Variable<String>(rentalId);
+    map['customer_id'] = Variable<String>(customerId);
+    map['product_id'] = Variable<String>(productId);
+    map['started_on'] = Variable<String>(startedOn);
+    if (!nullToAbsent || nextChargeOn != null) {
+      map['next_charge_on'] = Variable<String>(nextChargeOn);
+    }
+    if (!nullToAbsent || activatedAt != null) {
+      map['activated_at'] = Variable<DateTime>(activatedAt);
+    }
+    if (!nullToAbsent || endedAt != null) {
+      map['ended_at'] = Variable<DateTime>(endedAt);
+    }
+    if (!nullToAbsent || endReason != null) {
+      map['end_reason'] = Variable<String>(endReason);
+    }
+    return map;
+  }
+
+  CustomerRentalTableCompanion toCompanion(bool nullToAbsent) {
+    return CustomerRentalTableCompanion(
+      createdAt: Value(createdAt),
+      lastModifiedDate: Value(lastModifiedDate),
+      enabled: Value(enabled),
+      serverId: serverId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverId),
+      rentalId: Value(rentalId),
+      customerId: Value(customerId),
+      productId: Value(productId),
+      startedOn: Value(startedOn),
+      nextChargeOn: nextChargeOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextChargeOn),
+      activatedAt: activatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(activatedAt),
+      endedAt: endedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endedAt),
+      endReason: endReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endReason),
+    );
+  }
+
+  factory CustomerRentalTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomerRentalTableData(
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      lastModifiedDate: serializer.fromJson<DateTime>(json['lastModifiedDate']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      serverId: serializer.fromJson<int?>(json['serverId']),
+      rentalId: serializer.fromJson<String>(json['rentalId']),
+      customerId: serializer.fromJson<String>(json['customerId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      startedOn: serializer.fromJson<String>(json['startedOn']),
+      nextChargeOn: serializer.fromJson<String?>(json['nextChargeOn']),
+      activatedAt: serializer.fromJson<DateTime?>(json['activatedAt']),
+      endedAt: serializer.fromJson<DateTime?>(json['endedAt']),
+      endReason: serializer.fromJson<String?>(json['endReason']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'lastModifiedDate': serializer.toJson<DateTime>(lastModifiedDate),
+      'enabled': serializer.toJson<bool>(enabled),
+      'serverId': serializer.toJson<int?>(serverId),
+      'rentalId': serializer.toJson<String>(rentalId),
+      'customerId': serializer.toJson<String>(customerId),
+      'productId': serializer.toJson<String>(productId),
+      'startedOn': serializer.toJson<String>(startedOn),
+      'nextChargeOn': serializer.toJson<String?>(nextChargeOn),
+      'activatedAt': serializer.toJson<DateTime?>(activatedAt),
+      'endedAt': serializer.toJson<DateTime?>(endedAt),
+      'endReason': serializer.toJson<String?>(endReason),
+    };
+  }
+
+  CustomerRentalTableData copyWith({
+    DateTime? createdAt,
+    DateTime? lastModifiedDate,
+    bool? enabled,
+    Value<int?> serverId = const Value.absent(),
+    String? rentalId,
+    String? customerId,
+    String? productId,
+    String? startedOn,
+    Value<String?> nextChargeOn = const Value.absent(),
+    Value<DateTime?> activatedAt = const Value.absent(),
+    Value<DateTime?> endedAt = const Value.absent(),
+    Value<String?> endReason = const Value.absent(),
+  }) => CustomerRentalTableData(
+    createdAt: createdAt ?? this.createdAt,
+    lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+    enabled: enabled ?? this.enabled,
+    serverId: serverId.present ? serverId.value : this.serverId,
+    rentalId: rentalId ?? this.rentalId,
+    customerId: customerId ?? this.customerId,
+    productId: productId ?? this.productId,
+    startedOn: startedOn ?? this.startedOn,
+    nextChargeOn: nextChargeOn.present ? nextChargeOn.value : this.nextChargeOn,
+    activatedAt: activatedAt.present ? activatedAt.value : this.activatedAt,
+    endedAt: endedAt.present ? endedAt.value : this.endedAt,
+    endReason: endReason.present ? endReason.value : this.endReason,
+  );
+  CustomerRentalTableData copyWithCompanion(CustomerRentalTableCompanion data) {
+    return CustomerRentalTableData(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      lastModifiedDate: data.lastModifiedDate.present
+          ? data.lastModifiedDate.value
+          : this.lastModifiedDate,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      rentalId: data.rentalId.present ? data.rentalId.value : this.rentalId,
+      customerId: data.customerId.present
+          ? data.customerId.value
+          : this.customerId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      startedOn: data.startedOn.present ? data.startedOn.value : this.startedOn,
+      nextChargeOn: data.nextChargeOn.present
+          ? data.nextChargeOn.value
+          : this.nextChargeOn,
+      activatedAt: data.activatedAt.present
+          ? data.activatedAt.value
+          : this.activatedAt,
+      endedAt: data.endedAt.present ? data.endedAt.value : this.endedAt,
+      endReason: data.endReason.present ? data.endReason.value : this.endReason,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerRentalTableData(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('rentalId: $rentalId, ')
+          ..write('customerId: $customerId, ')
+          ..write('productId: $productId, ')
+          ..write('startedOn: $startedOn, ')
+          ..write('nextChargeOn: $nextChargeOn, ')
+          ..write('activatedAt: $activatedAt, ')
+          ..write('endedAt: $endedAt, ')
+          ..write('endReason: $endReason')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    rentalId,
+    customerId,
+    productId,
+    startedOn,
+    nextChargeOn,
+    activatedAt,
+    endedAt,
+    endReason,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomerRentalTableData &&
+          other.createdAt == this.createdAt &&
+          other.lastModifiedDate == this.lastModifiedDate &&
+          other.enabled == this.enabled &&
+          other.serverId == this.serverId &&
+          other.rentalId == this.rentalId &&
+          other.customerId == this.customerId &&
+          other.productId == this.productId &&
+          other.startedOn == this.startedOn &&
+          other.nextChargeOn == this.nextChargeOn &&
+          other.activatedAt == this.activatedAt &&
+          other.endedAt == this.endedAt &&
+          other.endReason == this.endReason);
+}
+
+class CustomerRentalTableCompanion
+    extends UpdateCompanion<CustomerRentalTableData> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> lastModifiedDate;
+  final Value<bool> enabled;
+  final Value<int?> serverId;
+  final Value<String> rentalId;
+  final Value<String> customerId;
+  final Value<String> productId;
+  final Value<String> startedOn;
+  final Value<String?> nextChargeOn;
+  final Value<DateTime?> activatedAt;
+  final Value<DateTime?> endedAt;
+  final Value<String?> endReason;
+  final Value<int> rowid;
+  const CustomerRentalTableCompanion({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.rentalId = const Value.absent(),
+    this.customerId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.startedOn = const Value.absent(),
+    this.nextChargeOn = const Value.absent(),
+    this.activatedAt = const Value.absent(),
+    this.endedAt = const Value.absent(),
+    this.endReason = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomerRentalTableCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.rentalId = const Value.absent(),
+    required String customerId,
+    required String productId,
+    required String startedOn,
+    this.nextChargeOn = const Value.absent(),
+    this.activatedAt = const Value.absent(),
+    this.endedAt = const Value.absent(),
+    this.endReason = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : customerId = Value(customerId),
+       productId = Value(productId),
+       startedOn = Value(startedOn);
+  static Insertable<CustomerRentalTableData> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? lastModifiedDate,
+    Expression<bool>? enabled,
+    Expression<int>? serverId,
+    Expression<String>? rentalId,
+    Expression<String>? customerId,
+    Expression<String>? productId,
+    Expression<String>? startedOn,
+    Expression<String>? nextChargeOn,
+    Expression<DateTime>? activatedAt,
+    Expression<DateTime>? endedAt,
+    Expression<String>? endReason,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (lastModifiedDate != null) 'last_modified_date': lastModifiedDate,
+      if (enabled != null) 'enabled': enabled,
+      if (serverId != null) 'server_id': serverId,
+      if (rentalId != null) 'rental_id': rentalId,
+      if (customerId != null) 'customer_id': customerId,
+      if (productId != null) 'product_id': productId,
+      if (startedOn != null) 'started_on': startedOn,
+      if (nextChargeOn != null) 'next_charge_on': nextChargeOn,
+      if (activatedAt != null) 'activated_at': activatedAt,
+      if (endedAt != null) 'ended_at': endedAt,
+      if (endReason != null) 'end_reason': endReason,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomerRentalTableCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? lastModifiedDate,
+    Value<bool>? enabled,
+    Value<int?>? serverId,
+    Value<String>? rentalId,
+    Value<String>? customerId,
+    Value<String>? productId,
+    Value<String>? startedOn,
+    Value<String?>? nextChargeOn,
+    Value<DateTime?>? activatedAt,
+    Value<DateTime?>? endedAt,
+    Value<String?>? endReason,
+    Value<int>? rowid,
+  }) {
+    return CustomerRentalTableCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+      enabled: enabled ?? this.enabled,
+      serverId: serverId ?? this.serverId,
+      rentalId: rentalId ?? this.rentalId,
+      customerId: customerId ?? this.customerId,
+      productId: productId ?? this.productId,
+      startedOn: startedOn ?? this.startedOn,
+      nextChargeOn: nextChargeOn ?? this.nextChargeOn,
+      activatedAt: activatedAt ?? this.activatedAt,
+      endedAt: endedAt ?? this.endedAt,
+      endReason: endReason ?? this.endReason,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (lastModifiedDate.present) {
+      map['last_modified_date'] = Variable<DateTime>(lastModifiedDate.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (serverId.present) {
+      map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (rentalId.present) {
+      map['rental_id'] = Variable<String>(rentalId.value);
+    }
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (startedOn.present) {
+      map['started_on'] = Variable<String>(startedOn.value);
+    }
+    if (nextChargeOn.present) {
+      map['next_charge_on'] = Variable<String>(nextChargeOn.value);
+    }
+    if (activatedAt.present) {
+      map['activated_at'] = Variable<DateTime>(activatedAt.value);
+    }
+    if (endedAt.present) {
+      map['ended_at'] = Variable<DateTime>(endedAt.value);
+    }
+    if (endReason.present) {
+      map['end_reason'] = Variable<String>(endReason.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerRentalTableCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('rentalId: $rentalId, ')
+          ..write('customerId: $customerId, ')
+          ..write('productId: $productId, ')
+          ..write('startedOn: $startedOn, ')
+          ..write('nextChargeOn: $nextChargeOn, ')
+          ..write('activatedAt: $activatedAt, ')
+          ..write('endedAt: $endedAt, ')
+          ..write('endReason: $endReason, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -15754,6 +17685,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $BalanceCorrectionTableTable(this);
   late final $RouteContainerLoadTableTable routeContainerLoadTable =
       $RouteContainerLoadTableTable(this);
+  late final $ProductInclusionTableTable productInclusionTable =
+      $ProductInclusionTableTable(this);
+  late final $CustomerProductCreditTableTable customerProductCreditTable =
+      $CustomerProductCreditTableTable(this);
+  late final $CustomerRentalTableTable customerRentalTable =
+      $CustomerRentalTableTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -15784,6 +17721,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     neighborhoodTable,
     balanceCorrectionTable,
     routeContainerLoadTable,
+    productInclusionTable,
+    customerProductCreditTable,
+    customerRentalTable,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -19783,6 +21723,7 @@ typedef $$ProductTableTableCreateCompanionBuilder =
       required int price,
       Value<int> stock,
       Value<int?> containerTypeId,
+      Value<bool> isRental,
       Value<int> rowid,
     });
 typedef $$ProductTableTableUpdateCompanionBuilder =
@@ -19797,6 +21738,7 @@ typedef $$ProductTableTableUpdateCompanionBuilder =
       Value<int> price,
       Value<int> stock,
       Value<int?> containerTypeId,
+      Value<bool> isRental,
       Value<int> rowid,
     });
 
@@ -19986,6 +21928,11 @@ class $$ProductTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get isRental => $composableBuilder(
+    column: $table.isRental,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> routeInventoryTableRefs(
     Expression<bool> Function($$RouteInventoryTableTableFilterComposer f) f,
   ) {
@@ -20147,6 +22094,11 @@ class $$ProductTableTableOrderingComposer
     column: $table.containerTypeId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isRental => $composableBuilder(
+    column: $table.isRental,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ProductTableTableAnnotationComposer
@@ -20193,6 +22145,9 @@ class $$ProductTableTableAnnotationComposer
     column: $table.containerTypeId,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get isRental =>
+      $composableBuilder(column: $table.isRental, builder: (column) => column);
 
   Expression<T> routeInventoryTableRefs<T extends Object>(
     Expression<T> Function($$RouteInventoryTableTableAnnotationComposer a) f,
@@ -20342,6 +22297,7 @@ class $$ProductTableTableTableManager
                 Value<int> price = const Value.absent(),
                 Value<int> stock = const Value.absent(),
                 Value<int?> containerTypeId = const Value.absent(),
+                Value<bool> isRental = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProductTableCompanion(
                 createdAt: createdAt,
@@ -20354,6 +22310,7 @@ class $$ProductTableTableTableManager
                 price: price,
                 stock: stock,
                 containerTypeId: containerTypeId,
+                isRental: isRental,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -20368,6 +22325,7 @@ class $$ProductTableTableTableManager
                 required int price,
                 Value<int> stock = const Value.absent(),
                 Value<int?> containerTypeId = const Value.absent(),
+                Value<bool> isRental = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProductTableCompanion.insert(
                 createdAt: createdAt,
@@ -20380,6 +22338,7 @@ class $$ProductTableTableTableManager
                 price: price,
                 stock: stock,
                 containerTypeId: containerTypeId,
+                isRental: isRental,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -23070,6 +25029,7 @@ typedef $$SaleItemTableTableCreateCompanionBuilder =
       required String saleId,
       required String productId,
       required int quantity,
+      Value<int> prepaidQuantity,
       required int unitPrice,
       required int subtotal,
       Value<int?> agreementServerId,
@@ -23086,6 +25046,7 @@ typedef $$SaleItemTableTableUpdateCompanionBuilder =
       Value<String> saleId,
       Value<String> productId,
       Value<int> quantity,
+      Value<int> prepaidQuantity,
       Value<int> unitPrice,
       Value<int> subtotal,
       Value<int?> agreementServerId,
@@ -23180,6 +25141,11 @@ class $$SaleItemTableTableFilterComposer
 
   ColumnFilters<int> get quantity => $composableBuilder(
     column: $table.quantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get prepaidQuantity => $composableBuilder(
+    column: $table.prepaidQuantity,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -23289,6 +25255,11 @@ class $$SaleItemTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get prepaidQuantity => $composableBuilder(
+    column: $table.prepaidQuantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get unitPrice => $composableBuilder(
     column: $table.unitPrice,
     builder: (column) => ColumnOrderings(column),
@@ -23386,6 +25357,11 @@ class $$SaleItemTableTableAnnotationComposer
 
   GeneratedColumn<int> get quantity =>
       $composableBuilder(column: $table.quantity, builder: (column) => column);
+
+  GeneratedColumn<int> get prepaidQuantity => $composableBuilder(
+    column: $table.prepaidQuantity,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get unitPrice =>
       $composableBuilder(column: $table.unitPrice, builder: (column) => column);
@@ -23486,6 +25462,7 @@ class $$SaleItemTableTableTableManager
                 Value<String> saleId = const Value.absent(),
                 Value<String> productId = const Value.absent(),
                 Value<int> quantity = const Value.absent(),
+                Value<int> prepaidQuantity = const Value.absent(),
                 Value<int> unitPrice = const Value.absent(),
                 Value<int> subtotal = const Value.absent(),
                 Value<int?> agreementServerId = const Value.absent(),
@@ -23500,6 +25477,7 @@ class $$SaleItemTableTableTableManager
                 saleId: saleId,
                 productId: productId,
                 quantity: quantity,
+                prepaidQuantity: prepaidQuantity,
                 unitPrice: unitPrice,
                 subtotal: subtotal,
                 agreementServerId: agreementServerId,
@@ -23516,6 +25494,7 @@ class $$SaleItemTableTableTableManager
                 required String saleId,
                 required String productId,
                 required int quantity,
+                Value<int> prepaidQuantity = const Value.absent(),
                 required int unitPrice,
                 required int subtotal,
                 Value<int?> agreementServerId = const Value.absent(),
@@ -23530,6 +25509,7 @@ class $$SaleItemTableTableTableManager
                 saleId: saleId,
                 productId: productId,
                 quantity: quantity,
+                prepaidQuantity: prepaidQuantity,
                 unitPrice: unitPrice,
                 subtotal: subtotal,
                 agreementServerId: agreementServerId,
@@ -29778,6 +31758,927 @@ typedef $$RouteContainerLoadTableTableProcessedTableManager =
       RouteContainerLoadTableData,
       PrefetchHooks Function({bool routeId})
     >;
+typedef $$ProductInclusionTableTableCreateCompanionBuilder =
+    ProductInclusionTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> inclusionId,
+      required String productId,
+      required String includedProductId,
+      required int quantity,
+      Value<int> rowid,
+    });
+typedef $$ProductInclusionTableTableUpdateCompanionBuilder =
+    ProductInclusionTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> inclusionId,
+      Value<String> productId,
+      Value<String> includedProductId,
+      Value<int> quantity,
+      Value<int> rowid,
+    });
+
+class $$ProductInclusionTableTableFilterComposer
+    extends Composer<_$AppDatabase, $ProductInclusionTableTable> {
+  $$ProductInclusionTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inclusionId => $composableBuilder(
+    column: $table.inclusionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get includedProductId => $composableBuilder(
+    column: $table.includedProductId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ProductInclusionTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $ProductInclusionTableTable> {
+  $$ProductInclusionTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inclusionId => $composableBuilder(
+    column: $table.inclusionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get includedProductId => $composableBuilder(
+    column: $table.includedProductId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ProductInclusionTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ProductInclusionTableTable> {
+  $$ProductInclusionTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<int> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get inclusionId => $composableBuilder(
+    column: $table.inclusionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get productId =>
+      $composableBuilder(column: $table.productId, builder: (column) => column);
+
+  GeneratedColumn<String> get includedProductId => $composableBuilder(
+    column: $table.includedProductId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quantity =>
+      $composableBuilder(column: $table.quantity, builder: (column) => column);
+}
+
+class $$ProductInclusionTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ProductInclusionTableTable,
+          ProductInclusionTableData,
+          $$ProductInclusionTableTableFilterComposer,
+          $$ProductInclusionTableTableOrderingComposer,
+          $$ProductInclusionTableTableAnnotationComposer,
+          $$ProductInclusionTableTableCreateCompanionBuilder,
+          $$ProductInclusionTableTableUpdateCompanionBuilder,
+          (
+            ProductInclusionTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $ProductInclusionTableTable,
+              ProductInclusionTableData
+            >,
+          ),
+          ProductInclusionTableData,
+          PrefetchHooks Function()
+        > {
+  $$ProductInclusionTableTableTableManager(
+    _$AppDatabase db,
+    $ProductInclusionTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProductInclusionTableTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ProductInclusionTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ProductInclusionTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> inclusionId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<String> includedProductId = const Value.absent(),
+                Value<int> quantity = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProductInclusionTableCompanion(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                inclusionId: inclusionId,
+                productId: productId,
+                includedProductId: includedProductId,
+                quantity: quantity,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> inclusionId = const Value.absent(),
+                required String productId,
+                required String includedProductId,
+                required int quantity,
+                Value<int> rowid = const Value.absent(),
+              }) => ProductInclusionTableCompanion.insert(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                inclusionId: inclusionId,
+                productId: productId,
+                includedProductId: includedProductId,
+                quantity: quantity,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ProductInclusionTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ProductInclusionTableTable,
+      ProductInclusionTableData,
+      $$ProductInclusionTableTableFilterComposer,
+      $$ProductInclusionTableTableOrderingComposer,
+      $$ProductInclusionTableTableAnnotationComposer,
+      $$ProductInclusionTableTableCreateCompanionBuilder,
+      $$ProductInclusionTableTableUpdateCompanionBuilder,
+      (
+        ProductInclusionTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $ProductInclusionTableTable,
+          ProductInclusionTableData
+        >,
+      ),
+      ProductInclusionTableData,
+      PrefetchHooks Function()
+    >;
+typedef $$CustomerProductCreditTableTableCreateCompanionBuilder =
+    CustomerProductCreditTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      required String customerId,
+      required String productId,
+      Value<int> balance,
+      Value<int?> lastMovementId,
+      Value<int> rowid,
+    });
+typedef $$CustomerProductCreditTableTableUpdateCompanionBuilder =
+    CustomerProductCreditTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> customerId,
+      Value<String> productId,
+      Value<int> balance,
+      Value<int?> lastMovementId,
+      Value<int> rowid,
+    });
+
+class $$CustomerProductCreditTableTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomerProductCreditTableTable> {
+  $$CustomerProductCreditTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get balance => $composableBuilder(
+    column: $table.balance,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastMovementId => $composableBuilder(
+    column: $table.lastMovementId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomerProductCreditTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomerProductCreditTableTable> {
+  $$CustomerProductCreditTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get balance => $composableBuilder(
+    column: $table.balance,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastMovementId => $composableBuilder(
+    column: $table.lastMovementId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomerProductCreditTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomerProductCreditTableTable> {
+  $$CustomerProductCreditTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<int> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get productId =>
+      $composableBuilder(column: $table.productId, builder: (column) => column);
+
+  GeneratedColumn<int> get balance =>
+      $composableBuilder(column: $table.balance, builder: (column) => column);
+
+  GeneratedColumn<int> get lastMovementId => $composableBuilder(
+    column: $table.lastMovementId,
+    builder: (column) => column,
+  );
+}
+
+class $$CustomerProductCreditTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomerProductCreditTableTable,
+          CustomerProductCreditTableData,
+          $$CustomerProductCreditTableTableFilterComposer,
+          $$CustomerProductCreditTableTableOrderingComposer,
+          $$CustomerProductCreditTableTableAnnotationComposer,
+          $$CustomerProductCreditTableTableCreateCompanionBuilder,
+          $$CustomerProductCreditTableTableUpdateCompanionBuilder,
+          (
+            CustomerProductCreditTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $CustomerProductCreditTableTable,
+              CustomerProductCreditTableData
+            >,
+          ),
+          CustomerProductCreditTableData,
+          PrefetchHooks Function()
+        > {
+  $$CustomerProductCreditTableTableTableManager(
+    _$AppDatabase db,
+    $CustomerProductCreditTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomerProductCreditTableTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$CustomerProductCreditTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CustomerProductCreditTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> customerId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<int> balance = const Value.absent(),
+                Value<int?> lastMovementId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerProductCreditTableCompanion(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                customerId: customerId,
+                productId: productId,
+                balance: balance,
+                lastMovementId: lastMovementId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                required String customerId,
+                required String productId,
+                Value<int> balance = const Value.absent(),
+                Value<int?> lastMovementId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerProductCreditTableCompanion.insert(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                customerId: customerId,
+                productId: productId,
+                balance: balance,
+                lastMovementId: lastMovementId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomerProductCreditTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomerProductCreditTableTable,
+      CustomerProductCreditTableData,
+      $$CustomerProductCreditTableTableFilterComposer,
+      $$CustomerProductCreditTableTableOrderingComposer,
+      $$CustomerProductCreditTableTableAnnotationComposer,
+      $$CustomerProductCreditTableTableCreateCompanionBuilder,
+      $$CustomerProductCreditTableTableUpdateCompanionBuilder,
+      (
+        CustomerProductCreditTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $CustomerProductCreditTableTable,
+          CustomerProductCreditTableData
+        >,
+      ),
+      CustomerProductCreditTableData,
+      PrefetchHooks Function()
+    >;
+typedef $$CustomerRentalTableTableCreateCompanionBuilder =
+    CustomerRentalTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> rentalId,
+      required String customerId,
+      required String productId,
+      required String startedOn,
+      Value<String?> nextChargeOn,
+      Value<DateTime?> activatedAt,
+      Value<DateTime?> endedAt,
+      Value<String?> endReason,
+      Value<int> rowid,
+    });
+typedef $$CustomerRentalTableTableUpdateCompanionBuilder =
+    CustomerRentalTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> rentalId,
+      Value<String> customerId,
+      Value<String> productId,
+      Value<String> startedOn,
+      Value<String?> nextChargeOn,
+      Value<DateTime?> activatedAt,
+      Value<DateTime?> endedAt,
+      Value<String?> endReason,
+      Value<int> rowid,
+    });
+
+class $$CustomerRentalTableTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomerRentalTableTable> {
+  $$CustomerRentalTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rentalId => $composableBuilder(
+    column: $table.rentalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get startedOn => $composableBuilder(
+    column: $table.startedOn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nextChargeOn => $composableBuilder(
+    column: $table.nextChargeOn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get activatedAt => $composableBuilder(
+    column: $table.activatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get endedAt => $composableBuilder(
+    column: $table.endedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get endReason => $composableBuilder(
+    column: $table.endReason,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomerRentalTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomerRentalTableTable> {
+  $$CustomerRentalTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rentalId => $composableBuilder(
+    column: $table.rentalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get startedOn => $composableBuilder(
+    column: $table.startedOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nextChargeOn => $composableBuilder(
+    column: $table.nextChargeOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get activatedAt => $composableBuilder(
+    column: $table.activatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get endedAt => $composableBuilder(
+    column: $table.endedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get endReason => $composableBuilder(
+    column: $table.endReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomerRentalTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomerRentalTableTable> {
+  $$CustomerRentalTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<int> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get rentalId =>
+      $composableBuilder(column: $table.rentalId, builder: (column) => column);
+
+  GeneratedColumn<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get productId =>
+      $composableBuilder(column: $table.productId, builder: (column) => column);
+
+  GeneratedColumn<String> get startedOn =>
+      $composableBuilder(column: $table.startedOn, builder: (column) => column);
+
+  GeneratedColumn<String> get nextChargeOn => $composableBuilder(
+    column: $table.nextChargeOn,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get activatedAt => $composableBuilder(
+    column: $table.activatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get endedAt =>
+      $composableBuilder(column: $table.endedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get endReason =>
+      $composableBuilder(column: $table.endReason, builder: (column) => column);
+}
+
+class $$CustomerRentalTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomerRentalTableTable,
+          CustomerRentalTableData,
+          $$CustomerRentalTableTableFilterComposer,
+          $$CustomerRentalTableTableOrderingComposer,
+          $$CustomerRentalTableTableAnnotationComposer,
+          $$CustomerRentalTableTableCreateCompanionBuilder,
+          $$CustomerRentalTableTableUpdateCompanionBuilder,
+          (
+            CustomerRentalTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $CustomerRentalTableTable,
+              CustomerRentalTableData
+            >,
+          ),
+          CustomerRentalTableData,
+          PrefetchHooks Function()
+        > {
+  $$CustomerRentalTableTableTableManager(
+    _$AppDatabase db,
+    $CustomerRentalTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomerRentalTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomerRentalTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CustomerRentalTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> rentalId = const Value.absent(),
+                Value<String> customerId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<String> startedOn = const Value.absent(),
+                Value<String?> nextChargeOn = const Value.absent(),
+                Value<DateTime?> activatedAt = const Value.absent(),
+                Value<DateTime?> endedAt = const Value.absent(),
+                Value<String?> endReason = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerRentalTableCompanion(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                rentalId: rentalId,
+                customerId: customerId,
+                productId: productId,
+                startedOn: startedOn,
+                nextChargeOn: nextChargeOn,
+                activatedAt: activatedAt,
+                endedAt: endedAt,
+                endReason: endReason,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> rentalId = const Value.absent(),
+                required String customerId,
+                required String productId,
+                required String startedOn,
+                Value<String?> nextChargeOn = const Value.absent(),
+                Value<DateTime?> activatedAt = const Value.absent(),
+                Value<DateTime?> endedAt = const Value.absent(),
+                Value<String?> endReason = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerRentalTableCompanion.insert(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                rentalId: rentalId,
+                customerId: customerId,
+                productId: productId,
+                startedOn: startedOn,
+                nextChargeOn: nextChargeOn,
+                activatedAt: activatedAt,
+                endedAt: endedAt,
+                endReason: endReason,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomerRentalTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomerRentalTableTable,
+      CustomerRentalTableData,
+      $$CustomerRentalTableTableFilterComposer,
+      $$CustomerRentalTableTableOrderingComposer,
+      $$CustomerRentalTableTableAnnotationComposer,
+      $$CustomerRentalTableTableCreateCompanionBuilder,
+      $$CustomerRentalTableTableUpdateCompanionBuilder,
+      (
+        CustomerRentalTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $CustomerRentalTableTable,
+          CustomerRentalTableData
+        >,
+      ),
+      CustomerRentalTableData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -29857,4 +32758,14 @@ class $AppDatabaseManager {
         _db,
         _db.routeContainerLoadTable,
       );
+  $$ProductInclusionTableTableTableManager get productInclusionTable =>
+      $$ProductInclusionTableTableTableManager(_db, _db.productInclusionTable);
+  $$CustomerProductCreditTableTableTableManager
+  get customerProductCreditTable =>
+      $$CustomerProductCreditTableTableTableManager(
+        _db,
+        _db.customerProductCreditTable,
+      );
+  $$CustomerRentalTableTableTableManager get customerRentalTable =>
+      $$CustomerRentalTableTableTableManager(_db, _db.customerRentalTable);
 }

@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../../core/config/app_config.dart';
 import '../../core/services/database.helper.dart';
 import 'covered_customer_cleanup.dart';
 import 'data/repositories/pending_change.repository.dart';
@@ -17,6 +18,7 @@ import 'push/balance_correction_pusher.dart';
 import 'push/container_movement_pusher.dart';
 import 'push/customer_address_pusher.dart';
 import 'push/customer_preference_pusher.dart';
+import 'push/customer_rental_ending_pusher.dart';
 import 'push/customer_pusher.dart';
 import 'push/entity_pusher.dart';
 import 'push/payment_cancellation_pusher.dart';
@@ -40,13 +42,20 @@ class SyncEngine {
     required SyncService sync,
     List<EntityPusher>? pushers,
     DateTime Function()? now,
+    bool rentalSubscription = rentalSubscriptionEnabled,
   }) : _dio = dio,
        _db = db,
        _sync = sync,
        _queue = DriftPendingChangeRepository(db),
        _shadow = ServerShadow(db),
        _coveredCleanup = CoveredCustomerCleanup(db, today: now),
-       _pushers = pushers ?? defaultPushers(db, today: now ?? DateTime.now),
+       _pushers =
+           pushers ??
+           defaultPushers(
+             db,
+             today: now ?? DateTime.now,
+             rentalSubscription: rentalSubscription,
+           ),
        _now = now ?? DateTime.now;
 
   static const lastCycleAtKey = 'last_cycle_at';
@@ -74,10 +83,12 @@ class SyncEngine {
     PendingEntity.customerPreference,
   };
 
-  /// Entity pushers in the server's dependency order.
+  /// Entity pushers in the server's dependency order; [rentalSubscription]
+  /// lets the sales carry their prepaid units (S14).
   static List<EntityPusher> defaultPushers(
     AppDatabase db, {
     DateTime Function()? today,
+    bool rentalSubscription = rentalSubscriptionEnabled,
   }) => [
     CustomerPusher(db),
     CustomerAddressPusher(db),
@@ -88,12 +99,15 @@ class SyncEngine {
     RouteStopOrderPusher(db),
     VisitPusher(db),
     // Before the movements, so a movement made with a sale finds it.
-    SalePusher(db, today: today),
+    SalePusher(db, today: today, rentalSubscription: rentalSubscription),
     ContainerMovementPusher(db, today: today),
     PaymentPusher(db, today: today),
     SaleCancellationPusher(db, today: today),
     PaymentCancellationPusher(db, today: today),
     BalanceCorrectionPusher(db, today: today),
+    // After the payments, last in the server's order; only the rental
+    // subscription queues them.
+    if (rentalSubscription) CustomerRentalEndingPusher(db),
   ];
 
   final Dio _dio;

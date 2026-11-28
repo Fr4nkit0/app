@@ -69,6 +69,14 @@ class RegisterSaleUseCase {
     if (sale.items.isEmpty) {
       throw const ValidationFailure('La venta no tiene productos.');
     }
+    // The server rejects prepaid units outside 0..quantity (S4).
+    if (sale.items.any(
+      (i) => i.prepaidQuantity < 0 || i.prepaidQuantity > i.quantity,
+    )) {
+      throw const ValidationFailure(
+        'Las unidades a favor superan la cantidad de la línea.',
+      );
+    }
     final itemsTotal = sale.items.fold<int>(0, (sum, i) => sum + i.subtotal);
     // The server rejects such a sale; it would stay stuck in the outbox.
     if (sale.total != itemsTotal) {

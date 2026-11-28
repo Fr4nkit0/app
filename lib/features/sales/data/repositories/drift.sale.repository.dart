@@ -4,6 +4,7 @@ import 'package:app/core/services/database.helper.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
 import 'package:app/features/products/domain/models/product.dart';
+import 'package:app/features/rentals/data/repositories/product_credits.dart';
 import 'package:app/features/sales/data/database/record_status.dart';
 import 'package:app/features/sales/data/repositories/sale.repository.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
@@ -16,11 +17,13 @@ class DriftSaleRepository implements SaleRepository {
   DriftSaleRepository(AppDatabase db)
     : _db = db,
       _queue = DriftPendingChangeRepository(db),
-      _account = CustomerAccount(db);
+      _account = CustomerAccount(db),
+      _credits = ProductCredits(db);
 
   final AppDatabase _db;
   final PendingChangeRepository _queue;
   final CustomerAccount _account;
+  final ProductCredits _credits;
 
   @override
   Stream<List<Sale>> watchVisitSales(String visitId) =>
@@ -74,6 +77,7 @@ class DriftSaleRepository implements SaleRepository {
           agreementUuid: ir.agreementUuid,
         ),
         quantity: ir.quantity,
+        prepaidQuantity: ir.prepaidQuantity,
       );
     }).toList();
 
@@ -129,6 +133,7 @@ class DriftSaleRepository implements SaleRepository {
               saleId: sale.id,
               productId: item.product.id,
               quantity: item.quantity,
+              prepaidQuantity: Value(item.prepaidQuantity),
               unitPrice: item.product.price,
               subtotal: item.subtotal,
               agreementServerId: Value(item.product.agreementId),
@@ -138,6 +143,12 @@ class DriftSaleRepository implements SaleRepository {
       // The truck stock drops locally until the next download; like the
       // server, it has no floor.
       await _moveStock(item.product.id, -item.quantity);
+      // So do the customer's units in favor, by the prepaid units.
+      await _credits.post(
+        sale.customer.id,
+        item.product.id,
+        -item.prepaidQuantity,
+      );
     }
 
     // The server books every sale on the customer's account; a sale
@@ -178,6 +189,7 @@ class DriftSaleRepository implements SaleRepository {
             {
               'productId': item.product.id,
               'quantity': item.quantity,
+              'prepaidQuantity': item.prepaidQuantity,
               'unitPrice': item.product.price,
               'agreementId': item.product.agreementId,
               'agreementUuid': item.product.agreementUuid,
@@ -206,6 +218,7 @@ class DriftSaleRepository implements SaleRepository {
       ),
     );
     await _returnStock(sale.id, 1);
+    await _credits.postSale(sale.id, 1);
 
     // Like the server: a credit note takes the whole sale back out of the
     // account; the payments that settled it are cancelled on their own.
@@ -257,6 +270,7 @@ class DriftSaleRepository implements SaleRepository {
       ),
     );
     await _returnStock(saleId, -1);
+    await _credits.postSale(saleId, -1);
     await (_db.delete(_db.customerAccountEntryTable)..where(
           (t) => t.saleId.equals(saleId) & t.entryType.equals(creditNoteEntry),
         ))

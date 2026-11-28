@@ -20,6 +20,10 @@ class SaleItemTable extends Table with Timestamps {
   )();
   late final quantity = integer()();
 
+  /// Units of [quantity] taken from the customer's units in favor, not
+  /// charged: [subtotal] is (quantity - prepaidQuantity) * unitPrice.
+  late final prepaidQuantity = integer().withDefault(const Constant(0))();
+
   /// Whole pesos.
   late final unitPrice = integer()();
   late final subtotal = integer()();

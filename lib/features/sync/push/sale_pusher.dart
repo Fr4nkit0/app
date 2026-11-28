@@ -1,7 +1,9 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/services/database.helper.dart';
+import '../../../core/config/app_config.dart';
 import '../../payments/data/repositories/customer_account.dart';
+import '../../rentals/data/repositories/product_credits.dart';
 import '../../sales/data/database/record_status.dart';
 import '../domain/models/pending_change.dart';
 import 'entity_pusher.dart';
@@ -9,9 +11,13 @@ import 'references.dart';
 
 /// Sales with their lines, each at the unit price the sale draft set.
 class SalePusher implements EntityPusher, RejectionAware {
-  SalePusher(this._db, {DateTime Function()? today})
-    : _account = CustomerAccount(_db),
-      _today = today ?? DateTime.now;
+  SalePusher(
+    this._db, {
+    DateTime Function()? today,
+    this.rentalSubscription = rentalSubscriptionEnabled,
+  }) : _account = CustomerAccount(_db),
+       _credits = ProductCredits(_db),
+       _today = today ?? DateTime.now;
 
   static const missing = 'La venta ya no existe en el dispositivo.';
   static const empty = 'La venta no tiene productos.';
@@ -21,6 +27,11 @@ class SalePusher implements EntityPusher, RejectionAware {
   final AppDatabase _db;
   final DateTime Function() _today;
   final CustomerAccount _account;
+  final ProductCredits _credits;
+
+  /// Whether the lines carry `prepaid_quantity` (S14): a server without the
+  /// rental deploy rejects it, so it is never sent with the flag off.
+  final bool rentalSubscription;
 
   @override
   PendingEntity get entity => PendingEntity.sale;
@@ -99,6 +110,10 @@ class SalePusher implements EntityPusher, RejectionAware {
                   ...await _agreementReference(l.readTable(_db.saleItemTable)),
                   'quantity': l.readTable(_db.saleItemTable).quantity,
                   'unit_price': l.readTable(_db.saleItemTable).unitPrice,
+                  if (rentalSubscription)
+                    'prepaid_quantity': l
+                        .readTable(_db.saleItemTable)
+                        .prepaidQuantity,
                 },
             ],
           },
@@ -152,5 +167,6 @@ class SalePusher implements EntityPusher, RejectionAware {
     )..where((t) => t.saleId.equals(localId))).getSingleOrNull();
     if (sale == null) return;
     await _account.post(sale.customerId, -sale.totalAmount);
+    await _credits.postSale(localId, 1);
   }
 }

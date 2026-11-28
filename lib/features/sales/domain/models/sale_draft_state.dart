@@ -36,6 +36,14 @@ class SaleDraftState {
   /// debt, negative is credit in their favor. 0 without a customer.
   final int customerBalance;
 
+  /// The [customer]'s units in favor by local product id (S13); empty
+  /// without a customer or with the rental subscription off.
+  final Map<String, int> unitsInFavor;
+
+  /// Whether the [unitsInFavor] are taken in this sale; the driver can turn
+  /// it off for the sale.
+  final bool useUnitsInFavor;
+
   const SaleDraftState({
     this.customer,
     this.visitId,
@@ -47,6 +55,8 @@ class SaleDraftState {
     this.skeletonDelivered = 0,
     this.skeletonReturned = 0,
     this.customerBalance = 0,
+    this.unitsInFavor = const {},
+    this.useUnitsInFavor = true,
   });
 
   /// The methods paid on the spot: the money handed over pays the sale and,
@@ -68,6 +78,8 @@ class SaleDraftState {
     int? skeletonDelivered,
     int? skeletonReturned,
     int? customerBalance,
+    Map<String, int>? unitsInFavor,
+    bool? useUnitsInFavor,
     bool clearCustomer = false,
     bool clearRouteStopId = false,
     bool clearPaymentMethod = false,
@@ -89,6 +101,8 @@ class SaleDraftState {
       skeletonDelivered: skeletonDelivered ?? this.skeletonDelivered,
       skeletonReturned: skeletonReturned ?? this.skeletonReturned,
       customerBalance: customerBalance ?? this.customerBalance,
+      unitsInFavor: unitsInFavor ?? this.unitsInFavor,
+      useUnitsInFavor: useUnitsInFavor ?? this.useUnitsInFavor,
     );
   }
 
@@ -99,7 +113,31 @@ class SaleDraftState {
   /// customer alone is not worth a prompt.
   bool get needsDiscardConfirmation => items.isNotEmpty;
 
-  int get total => items.fold(0, (sum, item) => sum + item.subtotal);
+  /// The [items] with the units each one takes from the [unitsInFavor]
+  /// (S4, S13): all it can up to its quantity, unless the driver turned
+  /// them off. What the sale records and charges.
+  List<SaleItem> get lines => [
+    for (final item in items) item.withPrepaid(_prepaidFor(item)),
+  ];
+
+  int _prepaidFor(SaleItem item) {
+    if (!useUnitsInFavor) return 0;
+    final units = unitsInFavor[item.product.id] ?? 0;
+    if (units <= 0) return 0;
+    return units < item.quantity ? units : item.quantity;
+  }
+
+  /// The units this sale takes from the customer's units in favor.
+  int get prepaidUnits =>
+      lines.fold(0, (sum, line) => sum + line.prepaidQuantity);
+
+  /// Whether any line could take units in favor, so the driver is offered
+  /// to turn them off (or on again).
+  bool get hasUnitsInFavorToApply =>
+      items.any((item) => (unitsInFavor[item.product.id] ?? 0) > 0);
+
+  /// What the sale charges: the units not prepaid at their unit price.
+  int get total => lines.fold(0, (sum, line) => sum + line.subtotal);
 
   int get mixedTotal => (cashAmount ?? 0) + (transferAmount ?? 0);
 

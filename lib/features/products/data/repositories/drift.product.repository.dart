@@ -25,11 +25,15 @@ class DriftProductRepository implements ProductRepository {
 
   /// Enabled products with their container type resolved from the catalog;
   /// an id the catalog lacks (e.g. a disabled type) means no container.
-  Future<List<Product>> _loadProducts() async {
+  /// [forSale] leaves out the rental products, which the app does not sell:
+  /// the server charges the subscription every month (S12).
+  Future<List<Product>> _loadProducts({bool forSale = false}) async {
     final codes = {
       for (final t in await db.select(db.containerTypeTable).get()) t.id: t.code,
     };
-    return [for (final row in await _enabled.get()) _toProduct(row, codes)];
+    final query = _enabled;
+    if (forSale) query.where((t) => t.isRental.equals(false));
+    return [for (final row in await query.get()) _toProduct(row, codes)];
   }
 
   @override
@@ -52,7 +56,7 @@ class DriftProductRepository implements ProductRepository {
       db.containerTypeTable,
     ]);
     return changes.asyncMap((_) async {
-      final products = await _loadProducts();
+      final products = await _loadProducts(forSale: true);
       final today = _dateOnly(day ?? DateTime.now());
       // Server dates may come as full timestamps; only the day counts.
       bool inForce(CustomerAgreementTableData a) =>

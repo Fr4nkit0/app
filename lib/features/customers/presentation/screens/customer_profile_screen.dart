@@ -35,6 +35,7 @@ import 'package:app/core/widgets/error_state.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/payments/presentation/register_debt_payment.dart';
+import 'package:app/features/rentals/presentation/widgets/customer_rental_section.dart';
 
 class CustomerProfileScreen extends ConsumerStatefulWidget {
   const CustomerProfileScreen({super.key, required this.customerId});
@@ -548,6 +549,8 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
               ),
             ),
           ),
+          // The rental subscription and units in favor (S12, S13).
+          CustomerRentalSection(customerId: customer.id),
         ],
       ),
     );
