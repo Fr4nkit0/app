@@ -14,7 +14,7 @@ class CustomerRentalTable extends Table with Timestamps {
   late final productId = text()();
 
   /// 'YYYY-MM-DD'.
-  late final startedOn = text()();
+  late final startedOn = text().nullable()();
 
   /// 'YYYY-MM-DD' of the next monthly charge; null once ended.
   late final nextChargeOn = text().nullable()();

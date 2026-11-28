@@ -65,7 +65,8 @@ class CustomerRentalApplier implements PullApplier {
     final fields = CustomerRentalTableCompanion(
       customerId: Value(customerId),
       productId: Value(productId),
-      startedOn: Value(_day(r['started_on'])!),
+      // Null while the admin has not set the charge day.
+      startedOn: Value(_day(r['started_on'])),
       nextChargeOn: keepsEnding
           ? const Value.absent()
           : Value(_day(r['next_charge_on'])),

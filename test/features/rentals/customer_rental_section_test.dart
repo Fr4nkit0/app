@@ -60,7 +60,7 @@ void main() {
             rentalId: const drift.Value('rent-1'),
             customerId: 'cust-1',
             productId: 'rental',
-            startedOn: '2026-11-05',
+            startedOn: const drift.Value('2026-11-05'),
             nextChargeOn: const drift.Value('2026-12-05'),
             serverId: const drift.Value(80),
           ),

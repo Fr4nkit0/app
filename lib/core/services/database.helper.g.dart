@@ -16999,9 +16999,9 @@ class $CustomerRentalTableTable extends CustomerRentalTable
   late final GeneratedColumn<String> startedOn = GeneratedColumn<String>(
     'started_on',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _nextChargeOnMeta = const VerificationMeta(
     'nextChargeOn',
@@ -17128,8 +17128,6 @@ class $CustomerRentalTableTable extends CustomerRentalTable
         _startedOnMeta,
         startedOn.isAcceptableOrUnknown(data['started_on']!, _startedOnMeta),
       );
-    } else if (isInserting) {
-      context.missing(_startedOnMeta);
     }
     if (data.containsKey('next_charge_on')) {
       context.handle(
@@ -17204,7 +17202,7 @@ class $CustomerRentalTableTable extends CustomerRentalTable
       startedOn: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}started_on'],
-      )!,
+      ),
       nextChargeOn: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}next_charge_on'],
@@ -17243,7 +17241,7 @@ class CustomerRentalTableData extends DataClass
   final String productId;
 
   /// 'YYYY-MM-DD'.
-  final String startedOn;
+  final String? startedOn;
 
   /// 'YYYY-MM-DD' of the next monthly charge; null once ended.
   final String? nextChargeOn;
@@ -17260,7 +17258,7 @@ class CustomerRentalTableData extends DataClass
     required this.rentalId,
     required this.customerId,
     required this.productId,
-    required this.startedOn,
+    this.startedOn,
     this.nextChargeOn,
     this.activatedAt,
     this.endedAt,
@@ -17278,7 +17276,9 @@ class CustomerRentalTableData extends DataClass
     map['rental_id'] = Variable<String>(rentalId);
     map['customer_id'] = Variable<String>(customerId);
     map['product_id'] = Variable<String>(productId);
-    map['started_on'] = Variable<String>(startedOn);
+    if (!nullToAbsent || startedOn != null) {
+      map['started_on'] = Variable<String>(startedOn);
+    }
     if (!nullToAbsent || nextChargeOn != null) {
       map['next_charge_on'] = Variable<String>(nextChargeOn);
     }
@@ -17305,7 +17305,9 @@ class CustomerRentalTableData extends DataClass
       rentalId: Value(rentalId),
       customerId: Value(customerId),
       productId: Value(productId),
-      startedOn: Value(startedOn),
+      startedOn: startedOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startedOn),
       nextChargeOn: nextChargeOn == null && nullToAbsent
           ? const Value.absent()
           : Value(nextChargeOn),
@@ -17334,7 +17336,7 @@ class CustomerRentalTableData extends DataClass
       rentalId: serializer.fromJson<String>(json['rentalId']),
       customerId: serializer.fromJson<String>(json['customerId']),
       productId: serializer.fromJson<String>(json['productId']),
-      startedOn: serializer.fromJson<String>(json['startedOn']),
+      startedOn: serializer.fromJson<String?>(json['startedOn']),
       nextChargeOn: serializer.fromJson<String?>(json['nextChargeOn']),
       activatedAt: serializer.fromJson<DateTime?>(json['activatedAt']),
       endedAt: serializer.fromJson<DateTime?>(json['endedAt']),
@@ -17352,7 +17354,7 @@ class CustomerRentalTableData extends DataClass
       'rentalId': serializer.toJson<String>(rentalId),
       'customerId': serializer.toJson<String>(customerId),
       'productId': serializer.toJson<String>(productId),
-      'startedOn': serializer.toJson<String>(startedOn),
+      'startedOn': serializer.toJson<String?>(startedOn),
       'nextChargeOn': serializer.toJson<String?>(nextChargeOn),
       'activatedAt': serializer.toJson<DateTime?>(activatedAt),
       'endedAt': serializer.toJson<DateTime?>(endedAt),
@@ -17368,7 +17370,7 @@ class CustomerRentalTableData extends DataClass
     String? rentalId,
     String? customerId,
     String? productId,
-    String? startedOn,
+    Value<String?> startedOn = const Value.absent(),
     Value<String?> nextChargeOn = const Value.absent(),
     Value<DateTime?> activatedAt = const Value.absent(),
     Value<DateTime?> endedAt = const Value.absent(),
@@ -17381,7 +17383,7 @@ class CustomerRentalTableData extends DataClass
     rentalId: rentalId ?? this.rentalId,
     customerId: customerId ?? this.customerId,
     productId: productId ?? this.productId,
-    startedOn: startedOn ?? this.startedOn,
+    startedOn: startedOn.present ? startedOn.value : this.startedOn,
     nextChargeOn: nextChargeOn.present ? nextChargeOn.value : this.nextChargeOn,
     activatedAt: activatedAt.present ? activatedAt.value : this.activatedAt,
     endedAt: endedAt.present ? endedAt.value : this.endedAt,
@@ -17473,7 +17475,7 @@ class CustomerRentalTableCompanion
   final Value<String> rentalId;
   final Value<String> customerId;
   final Value<String> productId;
-  final Value<String> startedOn;
+  final Value<String?> startedOn;
   final Value<String?> nextChargeOn;
   final Value<DateTime?> activatedAt;
   final Value<DateTime?> endedAt;
@@ -17502,15 +17504,14 @@ class CustomerRentalTableCompanion
     this.rentalId = const Value.absent(),
     required String customerId,
     required String productId,
-    required String startedOn,
+    this.startedOn = const Value.absent(),
     this.nextChargeOn = const Value.absent(),
     this.activatedAt = const Value.absent(),
     this.endedAt = const Value.absent(),
     this.endReason = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : customerId = Value(customerId),
-       productId = Value(productId),
-       startedOn = Value(startedOn);
+       productId = Value(productId);
   static Insertable<CustomerRentalTableData> custom({
     Expression<DateTime>? createdAt,
     Expression<DateTime>? lastModifiedDate,
@@ -17551,7 +17552,7 @@ class CustomerRentalTableCompanion
     Value<String>? rentalId,
     Value<String>? customerId,
     Value<String>? productId,
-    Value<String>? startedOn,
+    Value<String?>? startedOn,
     Value<String?>? nextChargeOn,
     Value<DateTime?>? activatedAt,
     Value<DateTime?>? endedAt,
@@ -32331,7 +32332,7 @@ typedef $$CustomerRentalTableTableCreateCompanionBuilder =
       Value<String> rentalId,
       required String customerId,
       required String productId,
-      required String startedOn,
+      Value<String?> startedOn,
       Value<String?> nextChargeOn,
       Value<DateTime?> activatedAt,
       Value<DateTime?> endedAt,
@@ -32347,7 +32348,7 @@ typedef $$CustomerRentalTableTableUpdateCompanionBuilder =
       Value<String> rentalId,
       Value<String> customerId,
       Value<String> productId,
-      Value<String> startedOn,
+      Value<String?> startedOn,
       Value<String?> nextChargeOn,
       Value<DateTime?> activatedAt,
       Value<DateTime?> endedAt,
@@ -32599,7 +32600,7 @@ class $$CustomerRentalTableTableTableManager
                 Value<String> rentalId = const Value.absent(),
                 Value<String> customerId = const Value.absent(),
                 Value<String> productId = const Value.absent(),
-                Value<String> startedOn = const Value.absent(),
+                Value<String?> startedOn = const Value.absent(),
                 Value<String?> nextChargeOn = const Value.absent(),
                 Value<DateTime?> activatedAt = const Value.absent(),
                 Value<DateTime?> endedAt = const Value.absent(),
@@ -32629,7 +32630,7 @@ class $$CustomerRentalTableTableTableManager
                 Value<String> rentalId = const Value.absent(),
                 required String customerId,
                 required String productId,
-                required String startedOn,
+                Value<String?> startedOn = const Value.absent(),
                 Value<String?> nextChargeOn = const Value.absent(),
                 Value<DateTime?> activatedAt = const Value.absent(),
                 Value<DateTime?> endedAt = const Value.absent(),

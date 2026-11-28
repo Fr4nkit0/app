@@ -128,6 +128,29 @@ void main() {
     expect(row.lastMovementId, 901);
   });
 
+  test('an active rental without a charge date is stored with null dates', () async {
+    await CustomerRentalApplier(db).applyChanges({
+      'customer_rentals': [
+        {
+          'id': 81,
+          'customer_id': 11,
+          'product_id': 3,
+          'started_on': null,
+          'next_charge_on': null,
+          'enabled': true,
+          'ended_at': null,
+          'end_reason': null,
+          'activated_at': '2026-11-28T13:00:00.000000Z',
+        },
+      ],
+    }, await pullContext(db));
+    final rental = await db.select(db.customerRentalTable).getSingle();
+    expect(rental.serverId, 81);
+    expect(rental.enabled, isTrue);
+    expect(rental.startedOn, isNull);
+    expect(rental.nextChargeOn, isNull);
+  });
+
   test('customer_rentals are stored and updated by server id', () async {
     final applier = CustomerRentalApplier(db);
     await applier.applyChanges({
@@ -272,7 +295,7 @@ void main() {
             CustomerRentalTableCompanion.insert(
               customerId: 'cust-1',
               productId: 'water',
-              startedOn: '2025-01-01',
+              startedOn: const Value('2025-01-01'),
               serverId: const Value(79),
             ),
           );

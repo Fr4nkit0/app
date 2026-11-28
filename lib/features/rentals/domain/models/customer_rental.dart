@@ -9,7 +9,7 @@ class CustomerRental {
     required this.customerId,
     required this.productId,
     required this.productName,
-    required this.startedOn,
+    this.startedOn,
     this.nextChargeOn,
   });
 
@@ -21,9 +21,13 @@ class CustomerRental {
   final String productId;
   final String productName;
 
-  /// 'YYYY-MM-DD'.
-  final String startedOn;
+  /// 'YYYY-MM-DD'; null while the admin has not set the charge day.
+  final String? startedOn;
 
-  /// 'YYYY-MM-DD' of the next charge, when the server set one.
+  /// 'YYYY-MM-DD' of the next charge; null while the admin has not set the
+  /// charge day (the server charges nothing until then).
   final String? nextChargeOn;
+
+  /// Active but without a charge day yet.
+  bool get hasChargeDate => nextChargeOn != null && nextChargeOn!.length >= 10;
 }

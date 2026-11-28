@@ -20,14 +20,19 @@ class RentalSubscriptionCard extends StatelessWidget {
   /// The driver asks to end [rental].
   final ValueChanged<CustomerRental> onEnd;
 
-  /// "Abono activo · próximo cargo 05/12"; without a next charge, only
-  /// "Abono activo".
+  /// "Abono activo · próximo cargo 05/12"; without a charge day yet (the
+  /// admin sets it on the web), "Abono activo · sin fecha de cobro".
   static String statusText(CustomerRental rental) {
-    final next = rental.nextChargeOn;
-    if (next == null || next.length < 10) return 'Abono activo';
+    if (!rental.hasChargeDate) return 'Abono activo · sin fecha de cobro';
+    final next = rental.nextChargeOn!;
     return 'Abono activo · próximo cargo '
         '${next.substring(8, 10)}/${next.substring(5, 7)}';
   }
+
+  /// What the driver should find out when the charge day is missing; null
+  /// otherwise.
+  static String? missingDateHint(CustomerRental rental) =>
+      rental.hasChargeDate ? null : 'Preguntar qué día paga el abono';
 
   /// "4 Bidón 20L a favor", or "Debe 1 Bidón 20L" below zero.
   static String unitsText(UnitsInFavor u) => u.units > 0
@@ -79,6 +84,29 @@ class RentalSubscriptionCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (missingDateHint(rental) case final hint?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 26, top: 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.help_outline_rounded,
+                        size: 16,
+                        color: scheme.tertiary,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          hint,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: scheme.tertiary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
             for (final u in shown)
               Padding(
