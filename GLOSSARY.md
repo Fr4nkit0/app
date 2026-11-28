@@ -16,6 +16,14 @@ _Avoid_: Delivery point, waypoint
 What happened at a stop: its sales, payments, container returns and outcome.
 _Avoid_: Delivery, call
 
+**Reschedule**:
+Moving a visit nobody answered to a later time today, which adds a stop to today's route, or to another working day within the next 7 days (Monday to Saturday), which the server places on that day's route (ADR 0004).
+_Avoid_: Postpone, move stop
+
+**Scheduled visit**:
+A visit planned for a day whose route does not exist yet. The admin can schedule one, or the driver can by rescheduling to another day. The server puts it on the customer's owner route of that day.
+_Avoid_: Future stop, appointment
+
 ## Containers
 
 **Container type**:
