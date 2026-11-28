@@ -63,38 +63,22 @@ part 'database.helper.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
-  /// 18 is the development baseline. 19 adds `balance_corrections` with its
-  /// own upgrade step, so devices on 18 keep their unsent changes; anything
-  /// older is still rebuilt empty. 20 adds `route_stops.position`, 21 adds
-  /// `route_container_loads`, 22 drops the unique rule on `customers.phone`,
-  /// 23 adds `scheduled_visits` and `route_stops.rescheduled_from_date`.
+  /// 23 stores every money column as whole pesos (INTEGER); 24 adds
+  /// `sales.credit_applied`; 25 adds `scheduled_visits` and
+  /// `route_stops.rescheduled_from_date`. Each release is
+  /// installed after syncing what is pending and uninstalling the previous
+  /// one, so no data is carried across versions.
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
     },
-    // Any older development schema is rebuilt empty; unsent local data is
-    // lost, the same as reinstalling the app.
+    // Any older schema is rebuilt empty; unsent local data is lost, the same
+    // as reinstalling the app.
     onUpgrade: (m, from, to) async {
-      if (from >= 18 && from <= 22) {
-        if (from == 18) await m.createTable(balanceCorrectionTable);
-        if (from <= 19) {
-          await m.addColumn(routeStopTable, routeStopTable.position);
-        }
-        if (from <= 20) await m.createTable(routeContainerLoadTable);
-        if (from <= 21) {
-          // Rebuilds the table without the unique phone rule, keeping its
-          // rows. Foreign keys are never enforced, so dependents are left
-          // untouched.
-          await m.alterTable(TableMigration(customerTable));
-        }
-        await m.createTable(scheduledVisitTable);
-        await m.addColumn(routeStopTable, routeStopTable.rescheduledFromDate);
-        return;
-      }
       // Reverse declaration order drops dependents before what they reference.
       for (final entity in allSchemaEntities.toList().reversed) {
         await m.drop(entity);
