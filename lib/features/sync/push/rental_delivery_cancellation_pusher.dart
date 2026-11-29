@@ -38,12 +38,10 @@ class RentalDeliveryCancellationPusher implements EntityPusher, RejectionAware {
 
     final records = <PushRecord>[];
     final rejections = <LocalRejection>[];
-    for (final MapEntry(key: deliveryId, value: ids)
-        in idsByDelivery.entries) {
-      final delivery =
-          await (_db.select(_db.rentalDeliveryTable)
-                ..where((t) => t.rentalDeliveryId.equals(deliveryId)))
-              .getSingleOrNull();
+    for (final MapEntry(key: deliveryId, value: ids) in idsByDelivery.entries) {
+      final delivery = await (_db.select(
+        _db.rentalDeliveryTable,
+      )..where((t) => t.rentalDeliveryId.equals(deliveryId))).getSingleOrNull();
       if (delivery == null || delivery.cancelledAt == null) {
         rejections.add(LocalRejection(ids, missing));
         continue;

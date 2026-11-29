@@ -71,9 +71,7 @@ class RentalDeliveryApplier {
           );
       context.ids.recordRentalDelivery(serverId, deliveryId);
       for (final line in jsonList(d['details'])) {
-        final productId = await context.ids.product(
-          line['product_id'] as int?,
-        );
+        final productId = await context.ids.product(line['product_id'] as int?);
         if (productId == null) continue;
         await _db
             .into(_db.rentalDeliveryLineTable)

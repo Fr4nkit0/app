@@ -43,13 +43,22 @@ void main() {
 
   group('nextChargeFrom', () {
     test('a future charge day is the next charge', () {
-      expect(nextChargeFrom('2026-12-05', DateTime(2026, 11, 28)), '2026-12-05');
+      expect(
+        nextChargeFrom('2026-12-05', DateTime(2026, 11, 28)),
+        '2026-12-05',
+      );
     });
 
     test('today or a past day is charged now: the next one is a month '
         'later, clamped', () {
-      expect(nextChargeFrom('2026-11-28', DateTime(2026, 11, 28)), '2026-12-28');
-      expect(nextChargeFrom('2026-10-31', DateTime(2026, 11, 28)), '2026-11-30');
+      expect(
+        nextChargeFrom('2026-11-28', DateTime(2026, 11, 28)),
+        '2026-12-28',
+      );
+      expect(
+        nextChargeFrom('2026-10-31', DateTime(2026, 11, 28)),
+        '2026-11-30',
+      );
     });
   });
 
@@ -77,10 +86,7 @@ void main() {
       await db
           .into(db.containerTypeTable)
           .insert(
-            ContainerTypeTableCompanion.insert(
-              id: drift.Value(id),
-              code: code,
-            ),
+            ContainerTypeTableCompanion.insert(id: drift.Value(id), code: code),
           );
     }
     for (final (id, name, serverId, rental, type, price) in [
@@ -193,10 +199,7 @@ void main() {
       expect(entities.first, PendingEntity.customerRentalStart);
       expect(
         entities,
-        containsAll([
-          PendingEntity.containerMovement,
-          PendingEntity.sale,
-        ]),
+        containsAll([PendingEntity.containerMovement, PendingEntity.sale]),
       );
     });
 
@@ -329,10 +332,9 @@ void main() {
       expect(starts, isNonNegative);
       expect(starts, lessThan(names.indexOf('sales')));
       expect(starts, lessThan(names.indexOf('container_movements')));
-      expect(
-        [for (final p in SyncEngine.defaultPushers(db)) p.wireKey],
-        isNot(contains('customer_rental_starts')),
-      );
+      expect([
+        for (final p in SyncEngine.defaultPushers(db)) p.wireKey,
+      ], isNot(contains('customer_rental_starts')));
     });
 
     Future<void> answer(String status, {int? serverId, String? error}) async {
@@ -468,27 +470,30 @@ void main() {
       now: () => now,
     );
 
-    test('an undated rental gets the charge day locally and queues it', () async {
-      await seedRental();
-      await scheduleUseCase().execute(
-        rentalId: 'rent-1',
-        chargeOn: DateTime(2026, 12, 5),
-      );
+    test(
+      'an undated rental gets the charge day locally and queues it',
+      () async {
+        await seedRental();
+        await scheduleUseCase().execute(
+          rentalId: 'rent-1',
+          chargeOn: DateTime(2026, 12, 5),
+        );
 
-      final rental = await db.select(db.customerRentalTable).getSingle();
-      expect(rental.chargeDay, 5);
-      expect(rental.nextChargeOn, '2026-12-05');
-      final change = (await pending()).single;
-      expect(change.entity, PendingEntity.customerRentalSchedule);
-      final plan = await CustomerRentalSchedulePusher(db).plan([change]);
-      final record = plan.records.single;
-      expect(record.body, {
-        'uuid': record.uuid,
-        'customer_id': 10,
-        'product_id': 3,
-        'charge_on': '2026-12-05',
-      });
-    });
+        final rental = await db.select(db.customerRentalTable).getSingle();
+        expect(rental.chargeDay, 5);
+        expect(rental.nextChargeOn, '2026-12-05');
+        final change = (await pending()).single;
+        expect(change.entity, PendingEntity.customerRentalSchedule);
+        final plan = await CustomerRentalSchedulePusher(db).plan([change]);
+        final record = plan.records.single;
+        expect(record.body, {
+          'uuid': record.uuid,
+          'customer_id': 10,
+          'product_id': 3,
+          'charge_on': '2026-12-05',
+        });
+      },
+    );
 
     test('a dated rental cannot load it', () async {
       await seedRental(next: '2026-12-05');
@@ -514,10 +519,9 @@ void main() {
           p.wireKey,
       ];
       expect(names.last, 'customer_rental_schedules');
-      expect(
-        [for (final p in SyncEngine.defaultPushers(db)) p.wireKey],
-        isNot(contains('customer_rental_schedules')),
-      );
+      expect([
+        for (final p in SyncEngine.defaultPushers(db)) p.wireKey,
+      ], isNot(contains('customer_rental_schedules')));
     });
 
     for (final (error, shown) in [
@@ -529,8 +533,14 @@ void main() {
         'El cliente no tiene un alquiler activo de ese producto.',
         'El cliente no tiene un alquiler activo de ese producto.',
       ),
-      ('El abono ya tiene fecha de cobro.', 'El alquiler ya tiene día de cobro.'),
-      ('El alquiler ya tiene día de cobro.', 'El alquiler ya tiene día de cobro.'),
+      (
+        'El abono ya tiene fecha de cobro.',
+        'El alquiler ya tiene día de cobro.',
+      ),
+      (
+        'El alquiler ya tiene día de cobro.',
+        'El alquiler ya tiene día de cobro.',
+      ),
     ]) {
       test('rejected with "$error" it rolls back and shows "$shown"', () async {
         await seedRental();

@@ -255,9 +255,9 @@ void main() {
   ];
 
   Future<int> units() async =>
-      (await (db.select(db.customerProductCreditTable)
-                ..where((t) => t.productId.equals(waterId)))
-              .getSingleOrNull())
+      (await (db.select(
+            db.customerProductCreditTable,
+          )..where((t) => t.productId.equals(waterId))).getSingleOrNull())
           ?.balance ??
       0;
 
@@ -571,10 +571,7 @@ void main() {
 
       expect(server.pushBodies.single.keys.toList(), ['container_movements']);
       for (final m in sent('container_movements')) {
-        expect(
-          m.keys.where((k) => k.startsWith('rental_delivery')),
-          isEmpty,
-        );
+        expect(m.keys.where((k) => k.startsWith('rental_delivery')), isEmpty);
         expect(m.containsKey('sale_uuid'), isFalse);
       }
       expect(

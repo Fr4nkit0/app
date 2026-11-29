@@ -102,10 +102,7 @@ class StartRentalUseCase {
     // re-sent start by that exact instant, which the queue keeps.
     final now = _now();
     final at = now.subtract(
-      Duration(
-        milliseconds: now.millisecond,
-        microseconds: now.microsecond,
-      ),
+      Duration(milliseconds: now.millisecond, microseconds: now.microsecond),
     );
     await _transaction(() async {
       await _rentals.startRental(

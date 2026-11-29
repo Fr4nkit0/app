@@ -37,8 +37,8 @@ class CancellationApplier implements PullApplier {
     DateTime Function()? now,
     this.rentalDeliveries = rentalDeliveriesEnabled,
   }) : _now = now ?? DateTime.now,
-      _queue = DriftPendingChangeRepository(_db),
-      _admin = AdminCancellations(_db);
+       _queue = DriftPendingChangeRepository(_db),
+       _admin = AdminCancellations(_db);
 
   final AppDatabase _db;
   final DateTime Function() _now;
