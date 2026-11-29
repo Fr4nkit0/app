@@ -319,6 +319,59 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('the start sheet offers to take back the containers held '
+        'before the start, not the ones the start leaves (S6 a)', (
+      tester,
+    ) async {
+      await seedCatalog();
+      await db
+          .into(db.customerContainerBalanceTable)
+          .insert(
+            CustomerContainerBalanceTableCompanion.insert(
+              customerId: 'cust-1',
+              containerType: 'BIDON_20L',
+              quantity: const drift.Value(2),
+            ),
+          );
+      await pumpProfile(tester, flag: true);
+
+      final action = find.text('Dar de alta el alquiler');
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await settle(tester);
+
+      expect(find.text('Envases que devuelve'), findsOneWidget);
+      // The dispenser the start leaves is not held yet.
+      expect(
+        find.byKey(StartRentalSheet.returnCountKey('FRIO_Y_CALOR')),
+        findsNothing,
+      );
+      final count = find.byKey(StartRentalSheet.returnCountKey('BIDON_20L'));
+      expect(tester.widget<Text>(count).data, '0');
+      final more = find.byKey(StartRentalSheet.returnMoreKey('BIDON_20L'));
+      await tester.ensureVisible(more);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(more, warnIfMissed: false);
+        await tester.pump();
+      }
+      // Capped at the 2 held before, not the 2 + 4 the start delivers.
+      expect(tester.widget<Text>(count).data, '2');
+
+      await tester.ensureVisible(find.byKey(StartRentalSheet.confirmKey));
+      await tester.tap(find.byKey(StartRentalSheet.confirmKey));
+      await settle(tester);
+
+      final bidones = (await db.select(db.containerMovementTable).get())
+          .singleWhere((m) => m.containerType == 'BIDON_20L');
+      expect((bidones.deliveredQuantity, bidones.returnedQuantity), (4, 2));
+      final custody = await (db.select(
+        db.customerContainerBalanceTable,
+      )..where((t) => t.containerType.equals('BIDON_20L'))).getSingle();
+      expect(custody.quantity, 4);
+      expect(find.text('Alquiler dado de alta'), findsOneWidget);
+      await unmount(tester);
+    });
+
     testWidgets('with the flag off there is no start action', (tester) async {
       await seedCatalog();
       await pumpProfile(tester, flag: false);

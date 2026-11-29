@@ -9,6 +9,7 @@ import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
+import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/payments/data/repositories/payment.repository.dart';
 import 'package:app/features/products/data/repositories/drift.product.repository.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental.repository.dart';
@@ -141,12 +142,14 @@ void main() {
     int bidones = 3,
     bool dispenser = true,
     String? visitId,
+    Map<String, int> returns = const {},
   }) => startUseCase().execute(
     customer: customer,
     productId: 'rental',
     dispenserDelivered: dispenser,
     bidones: bidones,
     visitId: visitId,
+    returns: returns,
   );
 
   Future<int> unitsOfWater() async =>
@@ -284,6 +287,122 @@ void main() {
       await start(bidones: 0);
       await expectLater(start(bidones: 0), throwsA(isA<ValidationFailure>()));
       expect(await db.select(db.customerRentalTable).get(), hasLength(1));
+    });
+  });
+
+  group('containers handed back at the start (S6 a)', () {
+    Future<void> holds(String code, int quantity) => db
+        .into(db.customerContainerBalanceTable)
+        .insert(
+          CustomerContainerBalanceTableCompanion.insert(
+            customerId: 'c-1',
+            containerType: code,
+            quantity: drift.Value(quantity),
+          ),
+        );
+
+    Future<int> custodyOf(String code) async =>
+        (await (db.select(db.customerContainerBalanceTable)..where(
+                  (t) =>
+                      t.customerId.equals('c-1') & t.containerType.equals(code),
+                ))
+                .getSingle())
+            .quantity;
+
+    test(
+      'a returned type the start delivers goes on its movement; another '
+      'gets its own movement with nothing delivered; custody is net',
+      () async {
+        await holds('BIDON_20L', 3);
+        await holds(ContainerType.skeletonCode, 1);
+
+        await start(
+          bidones: 4,
+          visitId: 'stop-1',
+          returns: {'BIDON_20L': 2, ContainerType.skeletonCode: 1},
+        );
+
+        final movements = await db.select(db.containerMovementTable).get();
+        expect(movements, hasLength(3));
+        final bidones = movements.singleWhere(
+          (m) => m.containerType == 'BIDON_20L',
+        );
+        expect((bidones.deliveredQuantity, bidones.returnedQuantity), (4, 2));
+        expect(bidones.visitId, 'stop-1');
+        expect(bidones.saleId, isNotNull);
+        final skeleton = movements.singleWhere(
+          (m) => m.containerType == ContainerType.skeletonCode,
+        );
+        expect((skeleton.deliveredQuantity, skeleton.returnedQuantity), (0, 1));
+        expect(skeleton.visitId, 'stop-1');
+        expect(skeleton.saleId, isNull);
+        expect(skeleton.routeId, isNull);
+        final dispenser = movements.singleWhere(
+          (m) => m.containerType == 'FRIO_Y_CALOR',
+        );
+        expect(
+          (dispenser.deliveredQuantity, dispenser.returnedQuantity),
+          (1, 0),
+        );
+
+        expect(await custodyOf('BIDON_20L'), 5);
+        expect(await custodyOf(ContainerType.skeletonCode), 0);
+        expect(await custodyOf('FRIO_Y_CALOR'), 1);
+        final queued = [
+          for (final c in await pending())
+            if (c.entity == PendingEntity.containerMovement) c.entityId,
+        ];
+        expect(
+          queued,
+          unorderedEquals([for (final m in movements) m.containerMovementId]),
+        );
+      },
+    );
+
+    test('a returned dispenser goes on the dispenser delivery, and with no '
+        'bidones left the returned bidones get their own movement', () async {
+      await holds('BIDON_20L', 2);
+      await holds('FRIO_Y_CALOR', 1);
+
+      await start(
+        bidones: 0,
+        returns: {'BIDON_20L': 2, 'FRIO_Y_CALOR': 1, 'SIFON': 0},
+      );
+
+      final movements = await db.select(db.containerMovementTable).get();
+      expect(movements, hasLength(2));
+      final dispenser = movements.singleWhere(
+        (m) => m.containerType == 'FRIO_Y_CALOR',
+      );
+      expect((dispenser.deliveredQuantity, dispenser.returnedQuantity), (1, 1));
+      final bidones = movements.singleWhere(
+        (m) => m.containerType == 'BIDON_20L',
+      );
+      expect((bidones.deliveredQuantity, bidones.returnedQuantity), (0, 2));
+      expect(await custodyOf('BIDON_20L'), 0);
+      expect(await custodyOf('FRIO_Y_CALOR'), 1);
+    });
+
+    test('a negative return is refused and writes nothing', () async {
+      await holds('BIDON_20L', 3);
+
+      await expectLater(
+        start(returns: {'BIDON_20L': -1}),
+        throwsA(
+          isA<ValidationFailure>().having(
+            (f) => f.message,
+            'message',
+            StartRentalUseCase.negativeReturn,
+          ),
+        ),
+      );
+
+      expect(await db.select(db.customerRentalTable).get(), isEmpty);
+      expect(await db.select(db.containerMovementTable).get(), isEmpty);
+      expect(await db.select(db.saleTable).get(), isEmpty);
+      expect(await db.select(db.customerProductCreditTable).get(), isEmpty);
+      expect(await custodyOf('BIDON_20L'), 3);
+      expect(await pending(), isEmpty);
     });
   });
 

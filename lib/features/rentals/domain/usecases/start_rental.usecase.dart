@@ -28,6 +28,10 @@ String _uuidV4() => const Uuid().v4();
 /// With rental deliveries on ([registerDelivery] set), those bidones are a
 /// rental delivery instead of a $0 sale (S1): they travel as their own
 /// `rental_deliveries` record, not with the start.
+///
+/// The containers the customer hands back at the start (S6 a) go as the
+/// returned quantity of the start's movement of the same type, or as a
+/// movement of their own with nothing delivered, linked to the same visit.
 class StartRentalUseCase {
   StartRentalUseCase(
     this._rentals, {
@@ -64,18 +68,32 @@ class StartRentalUseCase {
       'reintentá.';
   static String bidonesOutOfRange(int max) =>
       'Podés dejar de 0 a $max bidones.';
+  static const negativeReturn =
+      'Los envases que devuelve no pueden ser negativos.';
 
   /// Throws [ValidationFailure] when [productId] is not a rental product on
   /// the device, [customer] already holds an active rental of it,
   /// [bidones] is outside 0..its included quantity, or the dispenser or the
-  /// included product is unknown on the device.
+  /// included product is unknown on the device, or a quantity in
+  /// [returns] (containers handed back, by code) is negative.
   Future<void> execute({
     required Customer customer,
     required String productId,
     required bool dispenserDelivered,
     required int bidones,
     String? visitId,
+    Map<String, int> returns = const {},
   }) async {
+    if (returns.values.any((q) => q < 0)) {
+      throw const ValidationFailure(negativeReturn);
+    }
+    // Each one is taken by the movement it goes on; the rest go alone.
+    final returned = {
+      for (final entry in returns.entries)
+        if (entry.value > 0) entry.key: entry.value,
+    };
+    int takeReturned(String code) => returned.remove(code) ?? 0;
+
     final offer = await _rentals.findOffer(productId);
     if (offer == null) throw const ValidationFailure(unknownProduct);
     if (bidones < 0 || bidones > offer.includedQuantity) {
@@ -120,25 +138,38 @@ class StartRentalUseCase {
             customerId: customer.id,
             containerType: dispenser!,
             deliveredQuantity: 1,
-            returnedQuantity: 0,
+            returnedQuantity: takeReturned(dispenser),
+            createdAt: at,
+            visitId: visitId,
+          ),
+        );
+      }
+      final bidonesMovements = [
+        if (included?.containerType case final type?)
+          ContainerMovement(
+            id: _newId(),
+            customerId: customer.id,
+            containerType: type,
+            deliveredQuantity: bidones,
+            returnedQuantity: takeReturned(type),
+            createdAt: at,
+            visitId: visitId,
+          ),
+      ];
+      for (final MapEntry(key: code, value: quantity) in returned.entries) {
+        await _inventory.recordContainerMovement(
+          ContainerMovement(
+            id: _newId(),
+            customerId: customer.id,
+            containerType: code,
+            deliveredQuantity: 0,
+            returnedQuantity: quantity,
             createdAt: at,
             visitId: visitId,
           ),
         );
       }
       if (included == null) return;
-      final bidonesMovements = [
-        if (included.containerType case final type?)
-          ContainerMovement(
-            id: _newId(),
-            customerId: customer.id,
-            containerType: type,
-            deliveredQuantity: bidones,
-            returnedQuantity: 0,
-            createdAt: at,
-            visitId: visitId,
-          ),
-      ];
       final registerDelivery = _registerDelivery;
       if (registerDelivery != null) {
         await registerDelivery.execute(
