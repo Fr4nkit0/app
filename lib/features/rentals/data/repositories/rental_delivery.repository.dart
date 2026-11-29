@@ -13,10 +13,12 @@ abstract class RentalDeliveryRepository {
 
   /// Marks [delivery] cancelled at [at], gives its units back to the
   /// customer's units in favor and to the truck, and queues the
-  /// cancellation; run it inside the use case's unit of work.
+  /// cancellation unless [queue] is false (the server already holds it);
+  /// run it inside the use case's unit of work.
   Future<void> cancelDelivery(
     RentalDelivery delivery, {
     required DateTime at,
     String? reason,
+    bool queue = true,
   });
 }

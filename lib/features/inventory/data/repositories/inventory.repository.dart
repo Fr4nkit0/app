@@ -174,10 +174,22 @@ class DriftInventoryRepository implements InventoryRepository {
 
   /// Takes back the local reversals of the sale [saleId] when the server
   /// refused its cancellation: its containers count in custody again.
-  Future<void> undoSaleReversal(String saleId) async {
+  Future<void> undoSaleReversal(String saleId) =>
+      _undoReversal((t) => Custody.isLocalReversalOf(t, saleId));
+
+  /// Like [undoSaleReversal], for the rental delivery [rentalDeliveryId]
+  /// whose cancellation the server refused.
+  Future<void> undoRentalDeliveryReversal(String rentalDeliveryId) =>
+      _undoReversal(
+        (t) => Custody.isLocalReversalOfRentalDelivery(t, rentalDeliveryId),
+      );
+
+  Future<void> _undoReversal(
+    Expression<bool> Function($ContainerMovementTableTable t) reversal,
+  ) async {
     final reversals = await (_db.select(
       _db.containerMovementTable,
-    )..where((t) => Custody.isLocalReversalOf(t, saleId))).get();
+    )..where(reversal)).get();
     for (final reversal in reversals) {
       await _custody.post(
         reversal.customerId,
@@ -185,9 +197,7 @@ class DriftInventoryRepository implements InventoryRepository {
         reversal.returnedQuantity - reversal.deliveredQuantity,
       );
     }
-    await (_db.delete(
-      _db.containerMovementTable,
-    )..where((t) => Custody.isLocalReversalOf(t, saleId))).go();
+    await (_db.delete(_db.containerMovementTable)..where(reversal)).go();
   }
 
   @override

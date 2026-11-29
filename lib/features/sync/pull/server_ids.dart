@@ -18,6 +18,7 @@ class ServerIds {
   final _stops = <int, String>{};
   final _visits = <int, String>{};
   final _sales = <int, String>{};
+  final _rentalDeliveries = <int, String>{};
   final _movements = <int, String>{};
   Map<int, String>? _containerCodes;
 
@@ -31,6 +32,8 @@ class ServerIds {
   void recordStop(int serverId, String localId) => _stops[serverId] = localId;
   void recordVisit(int serverId, String localId) => _visits[serverId] = localId;
   void recordSale(int serverId, String localId) => _sales[serverId] = localId;
+  void recordRentalDelivery(int serverId, String localId) =>
+      _rentalDeliveries[serverId] = localId;
   void recordMovement(int serverId, String localId) =>
       _movements[serverId] = localId;
 
@@ -90,6 +93,17 @@ class ServerIds {
     (id) async => (await (_db.select(
       _db.saleTable,
     )..where((t) => t.serverId.equals(id))).getSingleOrNull())?.saleId,
+  );
+
+  Future<String?> rentalDelivery(int? serverId) => _resolve(
+    serverId,
+    _rentalDeliveries,
+    (id) async =>
+        (await (_db.select(_db.rentalDeliveryTable)
+                  ..where((t) => t.serverId.equals(id))
+                  ..limit(1))
+                .getSingleOrNull())
+            ?.rentalDeliveryId,
   );
 
   Future<String?> movement(int? serverId) => _resolve(

@@ -32,7 +32,7 @@ class ContainerMovementApplier {
 
   /// A movement already on the device (by server id, by client uuid, or as
   /// the return half of a local movement) is linked to its server id and
-  /// sale. When that row is still missing this half's quantity (a reinstalled
+  /// sale or rental delivery. When that row is still missing this half's quantity (a reinstalled
   /// device rebuilt it from the other half), the quantity is filled in; a row
   /// with unsent changes keeps its local values. One whose customer, container type or reversed movement the
   /// download did not carry is dropped.
@@ -60,6 +60,10 @@ class ContainerMovementApplier {
       if (reverses != null && reversedId == null) continue;
       final clientUuid = m['client_uuid'] as String?;
       final saleId = await context.ids.sale(m['sale_id'] as int?);
+      // Resolves only once the rental deliveries were stored (S5).
+      final rentalDeliveryId = await context.ids.rentalDelivery(
+        m['rental_delivery_id'] as int?,
+      );
 
       final existing = reversedId == null
           ? await _existing(serverId, clientUuid, customerId)
@@ -81,6 +85,11 @@ class ContainerMovementApplier {
                     : const Value.absent(),
                 saleId: existing.saleId == null && saleId != null
                     ? Value(saleId)
+                    : const Value.absent(),
+                rentalDeliveryId:
+                    existing.rentalDeliveryId == null &&
+                        rentalDeliveryId != null
+                    ? Value(rentalDeliveryId)
                     : const Value.absent(),
                 deliveredQuantity: side == _delivered && quantity != null
                     ? Value(quantity)
@@ -110,6 +119,7 @@ class ContainerMovementApplier {
               visitId: Value(stopId),
               routeId: Value(await _routeOfStop(stopId)),
               saleId: Value(saleId),
+              rentalDeliveryId: Value(rentalDeliveryId),
               reversesMovementId: Value(reversedId),
               serverId: Value(serverId),
               createdAt: Value(

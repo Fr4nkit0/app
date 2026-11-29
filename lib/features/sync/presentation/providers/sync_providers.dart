@@ -13,6 +13,7 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     db: ref.watch(databaseProvider),
     sync: ref.watch(syncServiceProvider),
     rentalSubscription: ref.watch(rentalSubscriptionEnabledProvider),
+    rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
   );
   ref.onDispose(engine.dispose);
   return engine;

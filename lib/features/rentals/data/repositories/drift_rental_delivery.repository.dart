@@ -95,6 +95,7 @@ class DriftRentalDeliveryRepository implements RentalDeliveryRepository {
     RentalDelivery delivery, {
     required DateTime at,
     String? reason,
+    bool queue = true,
   }) async {
     await (_db.update(
       _db.rentalDeliveryTable,
@@ -109,6 +110,7 @@ class DriftRentalDeliveryRepository implements RentalDeliveryRepository {
       await _move(delivery.customerId, line, 1);
     }
 
+    if (!queue) return;
     await _queue.enqueue(
       entity: PendingEntity.rentalDeliveryCancellation,
       entityId: delivery.id,
@@ -119,6 +121,37 @@ class DriftRentalDeliveryRepository implements RentalDeliveryRepository {
         'reason': reason,
       },
     );
+  }
+
+  /// Gives the units of the rental delivery [id] back to the customer's
+  /// units in favor and to the truck when the server refused it; a
+  /// cancelled delivery already gave them back. Nothing is queued.
+  Future<void> undoDelivery(String id) async {
+    final delivery = await findDelivery(id);
+    if (delivery == null || delivery.isCancelled) return;
+    for (final line in delivery.lines) {
+      await _move(delivery.customerId, line, 1);
+    }
+  }
+
+  /// Takes back the cancellation of the rental delivery [id] when the
+  /// server refused it: the delivery counts again in the customer's units
+  /// in favor and in the truck stock. Nothing is queued.
+  Future<void> undoCancellation(String id) async {
+    final delivery = await findDelivery(id);
+    if (delivery == null || !delivery.isCancelled) return;
+    await (_db.update(
+      _db.rentalDeliveryTable,
+    )..where((t) => t.rentalDeliveryId.equals(id))).write(
+      RentalDeliveryTableCompanion(
+        cancelledAt: const Value(null),
+        cancellationReason: const Value(null),
+        lastModifiedDate: Value(DateTime.now()),
+      ),
+    );
+    for (final line in delivery.lines) {
+      await _move(delivery.customerId, line, -1);
+    }
   }
 
   /// Takes the units of [line] from ([sign] -1) or gives them back to

@@ -37,6 +37,7 @@ Override leasedSyncEngineOverride({required String owner}) =>
         sync: ref.watch(syncServiceProvider),
         lease: CycleLease(db, owner: '$owner#${const Uuid().v4()}'),
         rentalSubscription: ref.watch(rentalSubscriptionEnabledProvider),
+        rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
       );
       ref.onDispose(engine.dispose);
       return engine;

@@ -49,4 +49,27 @@ class CancelRentalDeliveryUseCase {
       );
     });
   }
+
+  /// Applies a cancellation the server already holds (the office or a
+  /// previous push cancelled [rentalDeliveryId] at [at]) with the same
+  /// effects as [execute], whatever its day, and queues nothing.
+  ///
+  /// Returns false, changing nothing, when the delivery is not on the
+  /// device or is already cancelled.
+  Future<bool> applyServerCancellation(
+    String rentalDeliveryId, {
+    required DateTime at,
+    String? reason,
+  }) => _transaction(() async {
+    final delivery = await _repository.findDelivery(rentalDeliveryId);
+    if (delivery == null || delivery.isCancelled) return false;
+    await _repository.cancelDelivery(
+      delivery,
+      at: at,
+      reason: reason,
+      queue: false,
+    );
+    await _inventory.reverseRentalDeliveryMovements(rentalDeliveryId, at: at);
+    return true;
+  });
 }

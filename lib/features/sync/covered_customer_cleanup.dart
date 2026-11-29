@@ -62,6 +62,10 @@ class CoveredCustomerCleanup {
       "UNION ALL SELECT 'visit', visit_id, customer_id FROM visits "
       "UNION ALL SELECT 'sale', sale_id, customer_id FROM sales "
       "UNION ALL SELECT 'sale_cancellation', sale_id, customer_id FROM sales "
+      "UNION ALL SELECT 'rental_delivery', rental_delivery_id, customer_id "
+      'FROM rental_deliveries '
+      "UNION ALL SELECT 'rental_delivery_cancellation', rental_delivery_id, "
+      'customer_id FROM rental_deliveries '
       "UNION ALL SELECT 'payment', payment_id, customer_id FROM payments "
       "UNION ALL SELECT 'payment_cancellation', payment_id, customer_id "
       'FROM payments '
@@ -147,6 +151,11 @@ class CoveredCustomerCleanup {
       _db.saleTable.saleId,
       _db.saleTable.customerId,
     );
+    final rentalDeliveries = await idsOf(
+      _db.rentalDeliveryTable,
+      _db.rentalDeliveryTable.rentalDeliveryId,
+      _db.rentalDeliveryTable.customerId,
+    );
     final payments = await idsOf(
       _db.paymentTable,
       _db.paymentTable.paymentId,
@@ -191,6 +200,8 @@ class CoveredCustomerCleanup {
       ),
       PendingEntity.sale: sales,
       PendingEntity.saleCancellation: sales,
+      PendingEntity.rentalDelivery: rentalDeliveries,
+      PendingEntity.rentalDeliveryCancellation: rentalDeliveries,
       PendingEntity.payment: payments,
       PendingEntity.paymentCancellation: payments,
       PendingEntity.containerMovement: await idsOf(
@@ -237,6 +248,12 @@ class CoveredCustomerCleanup {
     )..where((t) => t.saleId.isIn(sales))).go();
     await (_db.delete(
       _db.saleTable,
+    )..where((t) => t.customerId.equals(customerId))).go();
+    await (_db.delete(
+      _db.rentalDeliveryLineTable,
+    )..where((t) => t.rentalDeliveryId.isIn(rentalDeliveries))).go();
+    await (_db.delete(
+      _db.rentalDeliveryTable,
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
       _db.paymentTable,

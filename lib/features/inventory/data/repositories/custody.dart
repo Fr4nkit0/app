@@ -151,6 +151,16 @@ class Custody {
       t.reversesMovementId.isNotNull() &
       t.serverId.isNull();
 
+  /// The reversals the device wrote when it cancelled the rental delivery
+  /// [rentalDeliveryId], the same as [isLocalReversalOf].
+  static Expression<bool> isLocalReversalOfRentalDelivery(
+    $ContainerMovementTableTable t,
+    String rentalDeliveryId,
+  ) =>
+      t.rentalDeliveryId.equals(rentalDeliveryId) &
+      t.reversesMovementId.isNotNull() &
+      t.serverId.isNull();
+
   static Expression<bool> _of(
     $CustomerContainerBalanceTableTable t,
     String customerId,

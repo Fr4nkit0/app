@@ -1,9 +1,12 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/services/database.helper.dart';
 import '../../inventory/data/repositories/inventory.repository.dart';
 import '../../payments/data/repositories/payment.repository.dart';
 import '../../payments/domain/usecases/cancel_payment.usecase.dart';
+import '../../rentals/data/repositories/drift_rental_delivery.repository.dart';
+import '../../rentals/domain/usecases/cancel_rental_delivery.usecase.dart';
 import '../../sales/data/repositories/drift.sale.repository.dart';
 import '../../sales/domain/usecases/cancel_sale.usecase.dart';
 import '../data/repositories/admin_cancellations.dart';
@@ -22,16 +25,24 @@ import 'pull_applier.dart';
 /// of it still queued is settled, since the server already holds it.
 /// Records not on the device are ignored.
 ///
+/// With [rentalDeliveries] on, the rental deliveries the server cancelled
+/// (`rental_delivery_cancellations`, S5) are applied the same way; off,
+/// that key is ignored.
+///
 /// Runs before the balances and the truck inventory of the same download,
 /// which already count the cancellation and replace the local values.
 class CancellationApplier implements PullApplier {
-  CancellationApplier(this._db, {DateTime Function()? now})
-    : _now = now ?? DateTime.now,
+  CancellationApplier(
+    this._db, {
+    DateTime Function()? now,
+    this.rentalDeliveries = rentalDeliveriesEnabled,
+  }) : _now = now ?? DateTime.now,
       _queue = DriftPendingChangeRepository(_db),
       _admin = AdminCancellations(_db);
 
   final AppDatabase _db;
   final DateTime Function() _now;
+  final bool rentalDeliveries;
   final PendingChangeRepository _queue;
   final AdminCancellations _admin;
 
@@ -43,6 +54,13 @@ class CancellationApplier implements PullApplier {
     paymentRepo: DriftPaymentRepository(_db),
     inventoryRepo: DriftInventoryRepository(_db),
     transaction: _inPull,
+  );
+
+  late final _rentalDeliveries = CancelRentalDeliveryUseCase(
+    repository: DriftRentalDeliveryRepository(_db),
+    inventory: DriftInventoryRepository(_db),
+    transaction: _inPull,
+    now: _now,
   );
 
   late final _payments = CancelPaymentUseCase(
@@ -77,6 +95,33 @@ class CancellationApplier implements PullApplier {
       await _settleQueued(PendingEntity.paymentCancellation, paymentId);
       await _admin.setPayment(paymentId, byAdmin: _byAdmin(event));
     }
+    if (!rentalDeliveries) return;
+    for (final event
+        in rows['rental_delivery_cancellations'] ?? const <Json>[]) {
+      final deliveryId = await _localRentalDelivery(event);
+      if (deliveryId == null) continue;
+      await _rentalDeliveries.applyServerCancellation(
+        deliveryId,
+        at: _cancelledAt(event),
+        reason: event['reason'] as String?,
+      );
+      await _settleQueued(PendingEntity.rentalDeliveryCancellation, deliveryId);
+    }
+  }
+
+  Future<String?> _localRentalDelivery(Json event) async {
+    final serverId = event['rental_delivery_id'] as int?;
+    final clientUuid = event['client_uuid'] as String?;
+    final row =
+        await (_db.select(_db.rentalDeliveryTable)
+              ..where(
+                (t) =>
+                    _matches(t.serverId, serverId) |
+                    _matches(t.rentalDeliveryId, clientUuid),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return row?.rentalDeliveryId;
   }
 
   Future<String?> _localSale(Json event) async {

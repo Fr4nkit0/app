@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/services/database.helper.dart';
 import '../domain/models/pending_change.dart';
 import 'entity_pusher.dart';
@@ -12,11 +13,16 @@ import 'references.dart';
 /// server takes one record per direction. The delivery travels under the
 /// movement's own uuid and the return under a uuid derived from it, so a
 /// retry sends the very same uuids. Both halves of a movement made with a
-/// sale reference it. The local reversal of a cancelled sale is never
-/// queued: the server writes its own.
+/// sale reference it, and those of a movement made with a rental delivery
+/// reference the delivery instead, never a sale (S5). The local reversal of
+/// a cancelled sale or rental delivery is never queued: the server writes
+/// its own.
 class ContainerMovementPusher implements EntityPusher {
-  ContainerMovementPusher(this._db, {DateTime Function()? today})
-    : _today = today ?? DateTime.now;
+  ContainerMovementPusher(
+    this._db, {
+    DateTime Function()? today,
+    this.rentalDeliveries = rentalDeliveriesEnabled,
+  }) : _today = today ?? DateTime.now;
 
   static const missing = 'El movimiento de envases ya no existe.';
   static const empty = 'El movimiento de envases no tiene cantidad.';
@@ -25,6 +31,11 @@ class ContainerMovementPusher implements EntityPusher {
 
   final AppDatabase _db;
   final DateTime Function() _today;
+
+  /// Whether a movement made with a rental delivery carries its reference:
+  /// a server without the rental delivery deploy does not know it, so it is
+  /// never sent with the flag off.
+  final bool rentalDeliveries;
 
   @override
   PendingEntity get entity => PendingEntity.containerMovement;
@@ -125,7 +136,16 @@ class ContainerMovementPusher implements EntityPusher {
               ..where((t) => t.customerId.equals(movement.customerId)))
             .getSingleOrNull();
     final visit = await resolveVisit(_db, movement.visitId);
-    final saleId = movement.saleId;
+    final rentalDeliveryId = rentalDeliveries
+        ? movement.rentalDeliveryId
+        : null;
+    final rentalDelivery = rentalDeliveryId == null
+        ? null
+        : await (_db.select(_db.rentalDeliveryTable)
+                ..where((t) => t.rentalDeliveryId.equals(rentalDeliveryId)))
+              .getSingleOrNull();
+    // A movement references a sale or a rental delivery, never both.
+    final saleId = rentalDeliveryId == null ? movement.saleId : null;
     final sale = saleId == null
         ? null
         : await (_db.select(
@@ -142,6 +162,13 @@ class ContainerMovementPusher implements EntityPusher {
       // Sales travel first, so a sale of the same request resolves.
       if (saleId != null)
         ...reference('sale', serverId: sale?.serverId, uuid: saleId),
+      // Rental deliveries travel first too.
+      if (rentalDeliveryId != null)
+        ...reference(
+          'rental_delivery',
+          serverId: rentalDelivery?.serverId,
+          uuid: rentalDeliveryId,
+        ),
       'container_type_id': typeId,
     };
   }
