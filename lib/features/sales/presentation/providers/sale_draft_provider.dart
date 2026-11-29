@@ -227,7 +227,7 @@ class SaleDraft extends Notifier<SaleDraftState> {
   }
 
   /// Skeletons taken back with this sale, from 0 to [maxQuantity]; the
-  /// customer's custody does not cap it.
+  /// screen stops it at the customer's skeleton balance.
   void setSkeletonReturned(int quantity) {
     state = state.copyWith(skeletonReturned: quantity.clamp(0, maxQuantity));
   }

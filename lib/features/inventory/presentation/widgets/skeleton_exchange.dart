@@ -5,20 +5,24 @@ import 'package:app/features/inventory/domain/models/truck_skeletons.dart';
 /// Most skeletons the driver can deliver or take back at once.
 const maxSkeletons = 999;
 
-/// Skeletons delivered and taken back, each from 0 to [maxSkeletons].
-/// Taking back is not capped by the customer's [balance]: the office
-/// corrects a balance below zero.
+/// Skeletons delivered and taken back. Delivering goes from 0 to
+/// [maxSkeletons]; taking back stops at the customer's [balance]: nobody
+/// hands back skeletons they do not hold.
 class SkeletonExchange extends StatelessWidget {
   const SkeletonExchange({
     super.key,
     required this.delivered,
     required this.returned,
+    required this.balance,
     required this.onDeliveredChanged,
     required this.onReturnedChanged,
   });
 
   final int delivered;
   final int returned;
+
+  /// The skeletons the customer holds before this exchange.
+  final int balance;
   final ValueChanged<int> onDeliveredChanged;
   final ValueChanged<int> onReturnedChanged;
 
@@ -35,6 +39,7 @@ class SkeletonExchange extends StatelessWidget {
         SkeletonCountRow(
           label: 'Retirar del cliente',
           value: returned,
+          max: balance > 0 ? balance : 0,
           onChanged: onReturnedChanged,
         ),
       ],
@@ -82,11 +87,15 @@ class SkeletonCountRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.max = maxSkeletons,
   });
 
   final String label;
   final int value;
   final ValueChanged<int> onChanged;
+
+  /// The most the count reaches.
+  final int max;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +125,7 @@ class SkeletonCountRow extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Sumar',
-            onPressed: value < maxSkeletons ? () => onChanged(value + 1) : null,
+            onPressed: value < max ? () => onChanged(value + 1) : null,
             icon: const Icon(Icons.add_circle_outline),
             color: MarilinColors.brandBlue,
           ),

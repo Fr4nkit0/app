@@ -196,6 +196,7 @@ class _SkeletonSection extends ConsumerWidget {
             SkeletonExchange(
               delivered: draft.skeletonDelivered,
               returned: draft.skeletonReturned,
+              balance: balance,
               onDeliveredChanged: notifier.setSkeletonDelivered,
               onReturnedChanged: notifier.setSkeletonReturned,
             ),
