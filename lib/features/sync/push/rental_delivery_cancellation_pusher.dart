@@ -1,5 +1,3 @@
-import 'package:drift/drift.dart';
-
 import '../../../core/services/database.helper.dart';
 import '../../inventory/data/repositories/inventory.repository.dart';
 import '../../rentals/data/repositories/drift_rental_delivery.repository.dart';
@@ -82,26 +80,8 @@ class RentalDeliveryCancellationPusher implements EntityPusher, RejectionAware {
   /// cancellation takes nothing back.
   @override
   Future<void> applyRejected(String localId, {Json? current}) async {
-    if (await _deliveryRejected(localId)) return;
+    if (await _deliveries.isRejected(localId)) return;
     await _deliveries.undoCancellation(localId);
     await _inventory.undoRentalDeliveryReversal(localId);
-  }
-
-  /// Whether the delivery [deliveryId] itself was rejected (the notice
-  /// dismissed or not).
-  Future<bool> _deliveryRejected(String deliveryId) async {
-    final row =
-        await (_db.select(_db.pendingChangeTable)
-              ..where(
-                (t) =>
-                    t.entity.equals(PendingEntity.rentalDelivery.wireName) &
-                    t.entityId.equals(deliveryId) &
-                    (t.status.equals(PendingStatus.rejected.wireName) |
-                        (t.status.equals(PendingStatus.dismissed.wireName) &
-                            t.rejectionReason.isNotNull())),
-              )
-              ..limit(1))
-            .getSingleOrNull();
-    return row != null;
   }
 }

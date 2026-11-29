@@ -11,6 +11,10 @@ abstract class RentalDeliveryRepository {
   /// exist.
   Future<RentalDelivery?> findDelivery(String id);
 
+  /// Whether the server refused the delivery [id] (the notice dismissed or
+  /// not): its units were already given back, so it counts nowhere.
+  Future<bool> isRejected(String id);
+
   /// Marks [delivery] cancelled at [at], gives its units back to the
   /// customer's units in favor and to the truck, and queues the
   /// cancellation unless [queue] is false (the server already holds it);

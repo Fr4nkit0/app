@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show BooleanExpressionOperators, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,6 +13,7 @@ import 'package:app/features/rentals/data/repositories/drift_rental_delivery.rep
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/domain/usecases/cancel_rental_delivery.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/register_rental_delivery.usecase.dart';
+import 'package:app/features/sync/domain/models/pending_change.dart';
 
 /// Rental deliveries in the customer's records and in the sync history (S1).
 void main() {
@@ -123,5 +124,39 @@ void main() {
     );
     expect(delivery.type, HistoryEntryType.delivery);
     expect(delivery.amount, isNull);
+  });
+  test('an off-route delivery the server rejected is not offered to cancel '
+      '(the notice dismissed or not)', () async {
+    await DriftRentalDeliveryRepository(db).saveDelivery(
+      RentalDelivery(
+        id: 'del-2',
+        customerId: 'cus-1',
+        date: at,
+        lines: const [RentalDeliveryLine(productId: 'p-1', quantity: 1)],
+      ),
+    );
+    Future<CustomerRecord> record() async =>
+        (await sut.watchCustomerRecords('cus-1').first).singleWhere(
+          (r) => r.id == 'del-2',
+        );
+    expect((await record()).isCancellableOn(at), isTrue);
+
+    for (final status in [PendingStatus.rejected, PendingStatus.dismissed]) {
+      await (db.update(db.pendingChangeTable)..where(
+            (t) =>
+                t.entity.equals(PendingEntity.rentalDelivery.wireName) &
+                t.entityId.equals('del-2'),
+          ))
+          .write(
+            PendingChangeTableCompanion(
+              status: Value(status.wireName),
+              rejectionReason: const Value('The customer is disabled.'),
+            ),
+          );
+
+      final rejected = await record();
+      expect(rejected.isRejected, isTrue, reason: status.wireName);
+      expect(rejected.isCancellableOn(at), isFalse, reason: status.wireName);
+    }
   });
 }

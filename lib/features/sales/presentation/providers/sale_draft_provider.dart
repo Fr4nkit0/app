@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/domain/models/units_in_favor.dart';
@@ -335,7 +336,7 @@ class SaleDraft extends Notifier<SaleDraftState> {
     final delivery = RentalDelivery(
       id: const Uuid().v4(),
       customerId: customerId,
-      date: DateTime.now(),
+      date: ref.read(clockProvider)(),
       visitId: draft.visitId,
       lines: [
         for (final line in draft.lines)

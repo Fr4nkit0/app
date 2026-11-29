@@ -91,6 +91,21 @@ class DriftRentalDeliveryRepository implements RentalDeliveryRepository {
   }
 
   @override
+  Future<bool> isRejected(String id) async {
+    final row =
+        await (_db.select(_db.pendingChangeTable)
+              ..where(
+                (t) =>
+                    t.entity.equals(PendingEntity.rentalDelivery.wireName) &
+                    t.entityId.equals(id) &
+                    DriftPendingChangeRepository.isRejection(t),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return row != null;
+  }
+
+  @override
   Future<void> cancelDelivery(
     RentalDelivery delivery, {
     required DateTime at,

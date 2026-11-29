@@ -13,6 +13,7 @@ import 'package:app/features/sales/data/database/record_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sync/data/repositories/admin_cancellations.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 
 abstract class HistoryRepository {
   /// The records in the local sync queue that [filter] lists, newest
@@ -186,6 +187,8 @@ class DriftHistoryRepository implements HistoryRepository {
         _db.containerMovementTable,
         _db.rentalDeliveryTable,
         _db.rentalDeliveryLineTable,
+        // A rejected rental delivery stops being cancellable.
+        _db.pendingChangeTable,
         _admin.watchedTable,
       ]),
     )) {
@@ -342,6 +345,21 @@ class DriftHistoryRepository implements HistoryRepository {
             deliveries.map((d) => d.rentalDeliveryId),
           ),
         );
+    final rejectedQuery = _db.selectOnly(_db.pendingChangeTable)
+      ..addColumns([_db.pendingChangeTable.entityId])
+      ..where(
+        _db.pendingChangeTable.entity.equals(
+              PendingEntity.rentalDelivery.wireName,
+            ) &
+            _db.pendingChangeTable.entityId.isIn(
+              deliveries.map((d) => d.rentalDeliveryId),
+            ) &
+            DriftPendingChangeRepository.isRejection(_db.pendingChangeTable),
+      );
+    final rejected = {
+      for (final row in await rejectedQuery.get())
+        row.read(_db.pendingChangeTable.entityId)!,
+    };
     final itemsByDelivery = <String, List<CustomerRecordItem>>{};
     for (final row in await linesQuery.get()) {
       final line = row.readTable(_db.rentalDeliveryLineTable);
@@ -361,6 +379,7 @@ class DriftHistoryRepository implements HistoryRepository {
           type: CustomerRecordType.rentalDelivery,
           date: delivery.deliveryDate,
           isCancelled: delivery.cancelledAt != null,
+          isRejected: rejected.contains(delivery.rentalDeliveryId),
           visitId: delivery.visitId,
           saleItems: itemsByDelivery[delivery.rentalDeliveryId] ?? const [],
         ),

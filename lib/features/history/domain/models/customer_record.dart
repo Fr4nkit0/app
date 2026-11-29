@@ -34,6 +34,7 @@ class CustomerRecord {
     required this.date,
     this.amount,
     this.isCancelled = false,
+    this.isRejected = false,
     this.cancelledByAdmin = false,
     this.visitId,
     this.saleId,
@@ -58,6 +59,10 @@ class CustomerRecord {
   /// A cancelled sale, payment or rental delivery, or a movement of a
   /// cancelled sale or rental delivery.
   final bool isCancelled;
+
+  /// A rental delivery the server refused: its units were already given
+  /// back, so it cannot be cancelled.
+  final bool isRejected;
 
   /// A sale or payment the office cancelled, not the driver.
   final bool cancelledByAdmin;
@@ -88,9 +93,10 @@ class CustomerRecord {
   /// An off-route sale or rental delivery, or an off-route payment that did
   /// not settle a sale, of [now]'s day that still counts: the driver can
   /// cancel it from the profile. A visit's records are cancelled from the
-  /// visit.
+  /// visit. A rental delivery the server refused is not.
   bool isCancellableOn(DateTime now) =>
       !isCancelled &&
+      !isRejected &&
       visitId == null &&
       switch (type) {
         CustomerRecordType.sale || CustomerRecordType.rentalDelivery => true,

@@ -3,11 +3,13 @@ import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
 import 'package:app/features/inventory/domain/models/container_movement.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental_delivery.repository.dart';
+import 'package:app/features/rentals/data/repositories/product_credits.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/domain/usecases/cancel_rental_delivery.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/register_rental_delivery.usecase.dart';
@@ -849,6 +851,230 @@ void main() {
       await sync.pull();
 
       expect(await stock(), 7);
+    });
+  });
+  group('verification regressions', () {
+    Future<(int, int, int)> state() async =>
+        (await units(), await stock(), await custody());
+    Json credits(int balance, int lastMovement) => {
+      'id': 55,
+      'customer_id': 12,
+      'product_id': 21,
+      'balance': balance,
+      'last_movement_id': lastMovement,
+    };
+    SyncService rentalSync() => SyncService(
+      dio,
+      db,
+      today: () => now,
+      rentalSubscription: true,
+      rentalDeliveries: true,
+    );
+
+    for (final dismissed in [false, true]) {
+      test('P1 a delivery the server rejected cannot be cancelled'
+          '${dismissed ? ' once its notice is dismissed' : ''}: its units '
+          'and stock were given back once', () async {
+        await deliver();
+        server.answer = (entity, r) =>
+            entity == 'rental_deliveries' || entity == 'container_movements'
+            ? _rejected(r, 'The visit belongs to another customer.')
+            : server.accept(entity, r);
+        await engine.push();
+        expect(await state(), (0, 10, 7));
+        if (dismissed) {
+          await (db.update(db.pendingChangeTable)..where(
+                (t) => t.entity.equals(PendingEntity.rentalDelivery.wireName),
+              ))
+              .write(
+                PendingChangeTableCompanion(
+                  status: drift.Value(PendingStatus.dismissed.wireName),
+                ),
+              );
+        }
+
+        await expectLater(
+          cancel(),
+          throwsA(
+            isA<ValidationFailure>().having(
+              (f) => f.message,
+              'message',
+              'La entrega fue rechazada por el servidor: no se puede anular.',
+            ),
+          ),
+        );
+
+        expect(await state(), (0, 10, 7));
+        expect((await deliveryRow()).cancelledAt, isNull);
+        expect(await queued(PendingEntity.rentalDeliveryCancellation), isEmpty);
+        expect(await ProductCredits(db).pendingDelta('c-1', waterId), 0);
+        server.pullRows = {
+          'customer_product_credits': [credits(0, 1)],
+        };
+        await sync.pull();
+        expect((await units(), await stock()), (0, 10));
+      });
+    }
+
+    test('P2 a bootstrap keeps the truck stock taken by a pending '
+        'delivery', () async {
+      await deliver();
+      server.day = _day(today);
+
+      await sync.bootstrap();
+
+      expect(await stock(), 7);
+    });
+
+    test('P2b a bootstrap with only an accepted delivery takes the server '
+        'stock', () async {
+      await deliver();
+      await engine.push();
+      server.day = _day(today);
+
+      await sync.bootstrap();
+
+      expect(await stock(), 10);
+    });
+
+    test('P3 the units in favor through the delivery lifecycle', () async {
+      await deliver();
+      server.pullRows = {
+        'customer_product_credits': [credits(4, 1)],
+      };
+      await rentalSync().pull();
+      final pending = await units();
+      await engine.push();
+      server.pullRows = {
+        'customer_product_credits': [credits(1, 2)],
+      };
+      await rentalSync().pull();
+      final accepted = await units();
+      await cancel();
+      server.pullRows = {
+        'customer_product_credits': [credits(1, 2)],
+      };
+      await rentalSync().pull();
+      final cancelling = await units();
+      await engine.push();
+      server.pullRows = {
+        'customer_product_credits': [credits(4, 3)],
+      };
+      await rentalSync().pull();
+      final cancelled = await units();
+
+      expect([pending, accepted, cancelling, cancelled], [1, 1, 4, 4]);
+    });
+
+    test('P3b a delivery and its cancellation both pending net zero on a '
+        'pull', () async {
+      await deliver();
+      await cancel();
+      server.pullRows = {
+        'customer_product_credits': [credits(4, 1)],
+      };
+
+      await rentalSync().pull();
+
+      expect(await units(), 4);
+      expect(await ProductCredits(db).pendingDelta('c-1', waterId), 0);
+    });
+
+    test('P4 an office cancellation in the same pull as the credits and the '
+        'route inventory reverses once', () async {
+      await deliver();
+      await engine.push();
+      server.pullRows = {
+        'rental_delivery_cancellations': [
+          {
+            'rental_delivery_id': 701,
+            'client_uuid': 'rd-1',
+            'cancelled_at': now.toUtc().toIso8601String(),
+            'reason': 'x',
+            'cancelled_by_admin': true,
+          },
+        ],
+        'customer_product_credits': [credits(4, 9)],
+        'route_inventories': [
+          {'id': 90, 'route_id': 7, 'product_id': 21, 'current_quantity': 10},
+        ],
+      };
+
+      await rentalSync().pull();
+      await rentalSync().pull();
+
+      expect(await state(), (4, 10, 5));
+      expect(await queue.countPending(), 0);
+    });
+
+    test('P5 an accepted cancellation, then a bootstrap with the server '
+        'reversals, counts custody once', () async {
+      await deliver();
+      await engine.push();
+      await cancel();
+      await engine.push();
+      expect(await queue.countPending(), 0);
+      server.day = _day(
+        today,
+        custody: 5,
+        rentalDeliveries: [
+          {
+            'id': 701,
+            'client_uuid': 'rd-1',
+            'customer_id': 12,
+            'visit_id': 72,
+            'date': now.toUtc().toIso8601String(),
+            'notes': 'Alquiler',
+            'cancelled_at': now.toUtc().toIso8601String(),
+            'details': [
+              {'product_id': 21, 'quantity': 3},
+            ],
+          },
+        ],
+        movements: [
+          _movement(
+            id: 801,
+            clientUuid: withDelivery,
+            type: 'DELIVERED',
+            quantity: 3,
+            rentalDeliveryId: 701,
+            date: today,
+          ),
+          _movement(
+            id: 802,
+            clientUuid: ContainerMovementPusher.returnUuid(withDelivery),
+            type: 'RETURNED',
+            quantity: 1,
+            rentalDeliveryId: 701,
+            date: today,
+          ),
+          _movement(
+            id: 804,
+            type: 'RETURNED',
+            quantity: 3,
+            rentalDeliveryId: 701,
+            reverses: 801,
+            date: today,
+          ),
+          _movement(
+            id: 805,
+            type: 'DELIVERED',
+            quantity: 1,
+            rentalDeliveryId: 701,
+            reverses: 802,
+            date: today,
+          ),
+        ],
+      );
+
+      await sync.bootstrap();
+      await sync.bootstrap();
+
+      final rows = await db.select(db.containerMovementTable).get();
+      expect(await custody(), 5);
+      expect(rows.fold<int>(0, (s, m) => s + m.deliveredQuantity), 0);
+      expect(rows.fold<int>(0, (s, m) => s + m.returnedQuantity), 0);
+      expect((await units(), await stock()), (0, 10));
     });
   });
 }

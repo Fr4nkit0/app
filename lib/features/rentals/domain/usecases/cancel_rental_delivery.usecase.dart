@@ -21,14 +21,19 @@ class CancelRentalDeliveryUseCase {
   final TransactionRunner _transaction;
   final DateTime Function() _now;
 
+  static const rejectedByServer =
+      'La entrega fue rechazada por el servidor: no se puede anular.';
+
   /// Cancels a rental delivery of today in one unit of work, the same as a
   /// sale cancellation: its units go back to the customer's units in favor
   /// and to the truck, the containers delivered and returned with it leave
   /// custody, and the cancellation is queued.
   ///
   /// Cancelling a cancelled delivery does nothing. Throws
-  /// [ValidationFailure] for a delivery of another day or a too long
-  /// reason, and [NotFoundFailure] when the delivery does not exist.
+  /// [ValidationFailure] for a delivery of another day, one the server
+  /// rejected (its units were already given back, so nothing is queued) or
+  /// a too long reason, and [NotFoundFailure] when the delivery does not
+  /// exist.
   Future<void> execute(String rentalDeliveryId, {String? reason}) async {
     final note = cancellationReason(reason);
     final now = _now();
@@ -40,6 +45,9 @@ class CancelRentalDeliveryUseCase {
         throw const ValidationFailure(
           'Solo se pueden anular las entregas de hoy.',
         );
+      }
+      if (await _repository.isRejected(rentalDeliveryId)) {
+        throw const ValidationFailure(rejectedByServer);
       }
 
       await _repository.cancelDelivery(delivery, at: now, reason: note);
