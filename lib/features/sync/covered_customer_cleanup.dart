@@ -56,6 +56,9 @@ class CoveredCustomerCleanup {
       'FROM customer_agreements '
       "UNION ALL SELECT 'route_stop', route_stop_id, customer_id "
       'FROM route_stops '
+      "UNION ALL SELECT 'scheduled_visit', v.scheduled_visit_id, s.customer_id "
+      'FROM scheduled_visits v JOIN route_stops s '
+      'ON s.route_stop_id = v.rescheduled_from_stop_id '
       "UNION ALL SELECT 'visit', visit_id, customer_id FROM visits "
       "UNION ALL SELECT 'sale', sale_id, customer_id FROM sales "
       "UNION ALL SELECT 'sale_cancellation', sale_id, customer_id FROM sales "
@@ -101,6 +104,7 @@ class CoveredCustomerCleanup {
           readsFrom: {
             _db.customerTable,
             _db.routeStopTable,
+            _db.scheduledVisitTable,
             _db.routeTable,
             _db.syncStateTable,
             _db.pendingChangeTable,
@@ -149,16 +153,28 @@ class CoveredCustomerCleanup {
       _db.customerAgreementTable.agreementId,
       _db.customerAgreementTable.customerId,
     );
+    final stops = await idsOf(
+      _db.routeStopTable,
+      _db.routeStopTable.routeStopId,
+      _db.routeStopTable.customerId,
+    );
+    final scheduledVisits = [
+      for (final r
+          in await (_db.selectOnly(_db.scheduledVisitTable)
+                ..addColumns([_db.scheduledVisitTable.scheduledVisitId])
+                ..where(
+                  _db.scheduledVisitTable.rescheduledFromStopId.isIn(stops),
+                ))
+              .get())
+        r.read(_db.scheduledVisitTable.scheduledVisitId)!,
+    ];
     final owned = <PendingEntity, List<String>>{
       PendingEntity.customer: [customerId],
       PendingEntity.customerAddress: addresses,
       PendingEntity.customerPreference: preferences,
       PendingEntity.customerAgreement: agreements,
-      PendingEntity.routeStop: await idsOf(
-        _db.routeStopTable,
-        _db.routeStopTable.routeStopId,
-        _db.routeStopTable.customerId,
-      ),
+      PendingEntity.routeStop: stops,
+      PendingEntity.scheduledVisit: scheduledVisits,
       PendingEntity.visit: await idsOf(
         _db.visitTable,
         _db.visitTable.visitId,
@@ -239,6 +255,9 @@ class CoveredCustomerCleanup {
     await (_db.delete(
       _db.visitTable,
     )..where((t) => t.customerId.equals(customerId))).go();
+    await (_db.delete(
+      _db.scheduledVisitTable,
+    )..where((t) => t.scheduledVisitId.isIn(scheduledVisits))).go();
     await (_db.delete(
       _db.routeStopTable,
     )..where((t) => t.customerId.equals(customerId))).go();

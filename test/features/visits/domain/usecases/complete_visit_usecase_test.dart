@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
@@ -66,6 +67,11 @@ class _FailingRescheduleRouteRepository implements RouteRepository {
 
   @override
   Future<String> rescheduleStop(String stopId, DateTime at) async {
+    throw Exception('Simulated reschedule failure');
+  }
+
+  @override
+  Future<String> rescheduleStopToDay(String stopId, DayReschedule to) async {
     throw Exception('Simulated reschedule failure');
   }
 
@@ -333,6 +339,102 @@ void main() {
       );
 
       expect((await stops()).single.status, 'absent');
+    });
+  });
+
+  group('execute — reschedule to another day', () {
+    // Monday.
+    final now = DateTime(2026, 10, 19, 8, 0);
+
+    CompleteVisitUseCase sutAt(DateTime clock, {RouteRepository? routes}) =>
+        CompleteVisitUseCase(
+          routeRepo: routes ?? routeRepo,
+          visitRepo: visitRepo,
+          transaction: driftTransactionRunner(db),
+          now: () => clock,
+        );
+
+    Future<void> reschedule(DayReschedule to, {RouteRepository? routes}) =>
+        sutAt(now, routes: routes).execute(
+          stopId: 'stop-test-1',
+          customerId: 'mock-customer-1',
+          visitType: VisitType.visit,
+          nextStatus: StopStatus.absent,
+          outcomeId: 2,
+          rescheduleToDay: to,
+        );
+
+    test('records the visit, marks the stop rescheduled and keeps the visit '
+        'for Wednesday without a new stop today', () async {
+      await reschedule(
+        DayReschedule(DateTime(2026, 10, 21), hour: 10, minute: 0),
+      );
+
+      final stops = await db.select(db.routeStopTable).get();
+      expect(stops.map((s) => (s.routeStopId, s.status)), [
+        ('stop-test-1', 'rescheduled'),
+      ]);
+      final scheduled = await db.select(db.scheduledVisitTable).getSingle();
+      expect(scheduled.rescheduledFromStopId, 'stop-test-1');
+      expect(scheduled.date, DateTime(2026, 10, 21));
+      expect(scheduled.scheduledTime, '10:00:00');
+      expect(
+        (await db.select(db.visitTable).getSingle()).routeStopId,
+        'stop-test-1',
+      );
+    });
+
+    for (final (day, message) in [
+      (DateTime(2026, 10, 25), 'Los domingos no hay reparto.'),
+      (DateTime(2026, 10, 27), 'Elegí un día dentro de los próximos 7 días.'),
+      (DateTime(2026, 10, 19), 'Elegí un día dentro de los próximos 7 días.'),
+    ]) {
+      test('$day is not allowed and changes nothing', () async {
+        await expectLater(
+          reschedule(DayReschedule(day)),
+          throwsA(
+            isA<ValidationFailure>().having(
+              (e) => e.message,
+              'message',
+              message,
+            ),
+          ),
+        );
+        expect(
+          (await db.select(db.routeStopTable).getSingle()).status,
+          'pending',
+        );
+        expect(await db.select(db.scheduledVisitTable).get(), isEmpty);
+        expect(await db.select(db.visitTable).get(), isEmpty);
+        expect(await db.select(db.pendingChangeTable).get(), isEmpty);
+      });
+    }
+
+    test('when the visit for the other day cannot be saved the visit is not '
+        'recorded either', () async {
+      await expectLater(
+        reschedule(
+          DayReschedule(DateTime(2026, 10, 21)),
+          routes: _FailingRescheduleRouteRepository(routeRepo),
+        ),
+        throwsA(isA<StorageFailure>()),
+      );
+      expect(await db.select(db.visitTable).get(), isEmpty);
+      expect(await db.select(db.pendingChangeTable).get(), isEmpty);
+    });
+
+    test('a time for today and another day together are not allowed', () {
+      expect(
+        () => sutAt(now).execute(
+          stopId: 'stop-test-1',
+          customerId: 'mock-customer-1',
+          visitType: VisitType.visit,
+          nextStatus: StopStatus.absent,
+          rescheduleAt: DateTime(2026, 10, 19, 15),
+          rescheduleToDay: DayReschedule(DateTime(2026, 10, 21)),
+        ),
+        throwsArgumentError,
+      );
     });
   });
 

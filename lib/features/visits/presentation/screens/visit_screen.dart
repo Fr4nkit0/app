@@ -32,6 +32,7 @@ import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/sync/presentation/widgets/sync_badge_container.dart';
 import 'package:app/features/visits/presentation/widgets/visit_section_header.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
+import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 import 'package:app/features/visits/presentation/widgets/visit_sticky_footer.dart';
 import 'package:app/features/visits/presentation/widgets/visit_mode_selector.dart';
 import 'package:app/features/visits/presentation/widgets/visit_customer_card.dart';
@@ -39,6 +40,7 @@ import 'package:app/features/visits/presentation/widgets/visit_debt_banner.dart'
 import 'package:app/features/visits/presentation/widgets/visit_custody_banner.dart';
 import 'package:app/features/visits/presentation/widgets/visit_outcome_banner.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
+import 'package:app/features/visits/presentation/widgets/visit_reschedule_day_picker.dart';
 import 'package:app/features/visits/presentation/widgets/visit_reschedule_time_field.dart';
 import 'package:app/features/visits/presentation/providers/visit_session.dart';
 import 'package:app/features/visits/presentation/providers/edit_visit_usecase_provider.dart';
@@ -454,6 +456,14 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         toastMessage = 'Reprogramada $time · $customerName';
         toastIcon = Icons.calendar_today_outlined;
         toastColor = MarilinColors.brandBlue;
+      case VisitRescheduledToDay(:final to):
+        final time = formatDayRescheduleTime(to);
+        final when = time == null
+            ? formatWeekdayDate(to.day)
+            : '${formatWeekdayDate(to.day)} $time';
+        toastMessage = 'Reprogramada para el $when · $customerName';
+        toastIcon = Icons.calendar_today_outlined;
+        toastColor = MarilinColors.brandBlue;
       case VisitClosed():
         toastMessage = 'Visita cerrada · $customerName';
         toastIcon = Icons.check_circle_rounded;
@@ -551,7 +561,10 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     final picked = await showTimePicker(
       context: context,
       initialTime: _session.initialRescheduleTime(),
-      helpText: 'Hora de la nueva parada (hoy)',
+      helpText:
+          ref.read(visitSessionProvider(widget.stopId)).rescheduleDay == null
+          ? 'Hora de la nueva parada (hoy)'
+          : 'Hora de la nueva parada',
       cancelText: 'Cancelar',
       confirmText: 'Aceptar',
     );
@@ -600,8 +613,17 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
 
         // Reschedule Form Wheel
         if (session.isRescheduleSelected) ...[
+          VisitRescheduleDayPicker(
+            today: _session.currentTime(),
+            options: _session.rescheduleDayOptions,
+            selected: session.rescheduleDay,
+            error: session.rescheduleDayError,
+            onSelected: _session.selectRescheduleDay,
+          ),
+          const SizedBox(height: 16),
           VisitRescheduleTimeField(
             selected: session.rescheduleTime,
+            day: session.rescheduleDay,
             error: session.rescheduleError,
             onTap: _pickRescheduleTime,
           ),
@@ -639,7 +661,9 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Se agregará una nueva parada a la ruta de hoy a la hora elegida.',
+                    session.rescheduleDay == null
+                        ? 'Se agregará una nueva parada a la ruta de hoy a la hora elegida.'
+                        : 'Se agregará una parada a la ruta de ese día.',
                     style: TextStyle(
                       fontSize: 12,
                       color: MarilinColors.brandBlue.withValues(alpha: 0.9),

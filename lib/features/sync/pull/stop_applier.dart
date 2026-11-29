@@ -62,6 +62,7 @@ class StopApplier implements PullApplier {
         enabled: enabledOf(s),
         isRequested: _isRequested(s),
         note: _note(s),
+        rescheduledFromDate: _rescheduledFromDate(s),
         isCover: _isCover(s),
         coveredDriverName: _coveredDriverName(s),
         scheduledVisitId: s.containsKey('scheduled_visit_id')
@@ -126,6 +127,7 @@ class StopApplier implements PullApplier {
         scheduledTime: Value(time),
         isRequested: _isRequested(s),
         note: _note(s),
+        rescheduledFromDate: _rescheduledFromDate(s),
         isCover: _isCover(s),
         coveredDriverName: _coveredDriverName(s),
         serverId: Value(serverId),
@@ -183,6 +185,15 @@ class StopApplier implements PullApplier {
   static Value<bool> _isRequested(Json s) => s.containsKey('is_requested')
       ? Value(s['is_requested'] == true)
       : const Value.absent();
+
+  /// Day of the route a stop came from when it was rescheduled from another
+  /// day. A server older than reschedules to another day sends no key: the
+  /// stored day stays.
+  static Value<DateTime?> _rescheduledFromDate(Json s) {
+    if (!s.containsKey('rescheduled_from_date')) return const Value.absent();
+    final date = s['rescheduled_from_date'] as String?;
+    return Value(date == null ? null : DateTime.parse(date));
+  }
 
   static Value<String?> _note(Json s) => s.containsKey('note')
       ? Value(s['note'] as String?)

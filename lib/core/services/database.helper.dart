@@ -10,6 +10,7 @@ import '../../features/customers/data/database/neighborhood.table.dart';
 import 'package:app/features/route/data/database/route.stop.table.dart';
 import 'package:app/features/route/data/database/route.inventory.table.dart';
 import 'package:app/features/route/data/database/route.table.dart';
+import 'package:app/features/route/data/database/scheduled_visit.table.dart';
 import 'package:app/features/products/data/database/product.table.dart';
 import 'package:app/features/visits/data/database/visit.table.dart';
 import 'package:app/features/sales/data/database/sales.table.dart';
@@ -59,6 +60,7 @@ part 'database.helper.g.dart';
     NeighborhoodTable,
     BalanceCorrectionTable,
     RouteContainerLoadTable,
+    ScheduledVisitTable,
     ProductInclusionTable,
     CustomerProductCreditTable,
     CustomerRentalTable,
@@ -68,14 +70,15 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   /// 23 stores every money column as whole pesos (INTEGER); 24 adds
-  /// `sales.credit_applied`; 25 adds `products.is_rental`,
+  /// `sales.credit_applied`; 25 adds `scheduled_visits` and
+  /// `route_stops.rescheduled_from_date`; 26 adds `products.is_rental`,
   /// `sale_items.prepaid_quantity` and the rental tables
   /// (`product_inclusions`, `customer_product_credits`, `customer_rentals`).
   /// Each release is
   /// installed after syncing what is pending and uninstalling the previous
   /// one, so no data is carried across versions.
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => 26;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
