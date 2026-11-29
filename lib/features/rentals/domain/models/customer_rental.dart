@@ -1,7 +1,31 @@
 import 'package:flutter/foundation.dart';
 
-/// A customer's monthly subscription to a rental product (the dispenser),
-/// charged by the server on [nextChargeOn]. Only active ones are shown.
+/// One monthly charge of a rental, as the server lists it (S17 c).
+@immutable
+class RentalCharge {
+  const RentalCharge({required this.periodStart, required this.amount});
+
+  /// 'YYYY-MM-DD' of the month it charges.
+  final String periodStart;
+
+  /// Whole pesos.
+  final int amount;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RentalCharge &&
+      other.periodStart == periodStart &&
+      other.amount == amount;
+
+  @override
+  int get hashCode => Object.hash(periodStart, amount);
+
+  @override
+  String toString() => 'RentalCharge($periodStart, $amount)';
+}
+
+/// A customer's monthly rental of a product (the dispenser), charged by the
+/// server on [nextChargeOn]. Only active ones are shown.
 @immutable
 class CustomerRental {
   const CustomerRental({
@@ -11,6 +35,9 @@ class CustomerRental {
     required this.productName,
     this.startedOn,
     this.nextChargeOn,
+    this.fee,
+    this.chargeDay,
+    this.lastCharges = const [],
   });
 
   /// Local id.
@@ -27,6 +54,15 @@ class CustomerRental {
   /// 'YYYY-MM-DD' of the next charge; null while the admin has not set the
   /// charge day (the server charges nothing until then).
   final String? nextChargeOn;
+
+  /// Monthly fee in whole pesos; null when the server did not send it.
+  final int? fee;
+
+  /// Day of the month it is charged; null while undated.
+  final int? chargeDay;
+
+  /// The last charges, newest first as the server sends them (max 3).
+  final List<RentalCharge> lastCharges;
 
   /// Active but without a charge day yet.
   bool get hasChargeDate => nextChargeOn != null && nextChargeOn!.length >= 10;

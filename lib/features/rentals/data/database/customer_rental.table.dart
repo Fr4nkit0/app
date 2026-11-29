@@ -24,6 +24,17 @@ class CustomerRentalTable extends Table with Timestamps {
   late final endedAt = dateTime().nullable()();
   late final endReason = text().nullable()();
 
+  /// Monthly fee in whole pesos, as the server charges it; null from a
+  /// server that does not send it.
+  late final fee = integer().nullable()();
+
+  /// Day of the month it is charged; null while undated.
+  late final chargeDay = integer().nullable()();
+
+  /// The last charges (max 3) as a JSON list of
+  /// `{"period_start": "YYYY-MM-DD", "amount": <whole pesos>}`.
+  late final lastCharges = text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {rentalId};
 }

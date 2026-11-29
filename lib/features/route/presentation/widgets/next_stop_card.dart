@@ -7,6 +7,7 @@ import 'package:app/core/utils/address_formatter.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/presentation/widgets/stop_cover_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_requested_label.dart';
+import 'package:app/features/rentals/presentation/widgets/rental_summary_label.dart';
 import 'package:app/core/widgets/top_toast.dart';
 
 BoxDecoration _heroDecoration(BuildContext context) => BoxDecoration(
@@ -22,9 +23,14 @@ class NextStopCard extends StatelessWidget {
     required this.stop,
     required this.custodyCount,
     required this.onTap,
+    this.rentalSummary,
   });
 
   final RouteStop stop;
+
+  /// The customer's rental summary, which carries the debt too; null for a
+  /// customer without an active rental or with the rental flag off.
+  final String? rentalSummary;
 
   /// Containers at the customer's location; the item is hidden at 0.
   final int custodyCount;
@@ -38,6 +44,7 @@ class NextStopCard extends StatelessWidget {
     final address = customer.addresses.isEmpty
         ? null
         : customer.addresses.first;
+    final showsDebt = rentalSummary == null && customer.debtAmount > 0;
     final time = stop.scheduledAt;
     final timeLabel =
         '${time.hour.toString().padLeft(2, '0')}:'
@@ -97,6 +104,8 @@ class NextStopCard extends StatelessWidget {
                 ),
                 StopCoverLabel(stop: stop, fontSize: 14),
                 StopRequestedLabel(stop: stop, fontSize: 14),
+                if (rentalSummary case final summary?)
+                  RentalSummaryLabel(text: summary, fontSize: 14),
                 if (stop.hasScheduledTime) ...[
                   const SizedBox(height: 8),
                   Text(
@@ -107,13 +116,13 @@ class NextStopCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (customer.debtAmount > 0 || custodyCount > 0) ...[
+                if (showsDebt || custodyCount > 0) ...[
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 12,
                     runSpacing: 4,
                     children: [
-                      if (customer.debtAmount > 0)
+                      if (showsDebt)
                         Text(
                           'Debe ${formatMoney(customer.debtAmount)}',
                           style: TextStyle(

@@ -70,6 +70,10 @@ class CoveredCustomerCleanup {
       "UNION ALL SELECT 'balance_correction', correction_id, customer_id "
       'FROM balance_corrections '
       "UNION ALL SELECT 'customer_rental_ending', rental_id, customer_id "
+      'FROM customer_rentals '
+      "UNION ALL SELECT 'customer_rental_start', rental_id, customer_id "
+      'FROM customer_rentals '
+      "UNION ALL SELECT 'customer_rental_schedule', rental_id, customer_id "
       'FROM customer_rentals)';
 
   /// Forgets every covered customer that is done with; returns their ids.
@@ -168,6 +172,11 @@ class CoveredCustomerCleanup {
               .get())
         r.read(_db.scheduledVisitTable.scheduledVisitId)!,
     ];
+    final rentals = await idsOf(
+      _db.customerRentalTable,
+      _db.customerRentalTable.rentalId,
+      _db.customerRentalTable.customerId,
+    );
     final owned = <PendingEntity, List<String>>{
       PendingEntity.customer: [customerId],
       PendingEntity.customerAddress: addresses,
@@ -194,11 +203,9 @@ class CoveredCustomerCleanup {
         _db.balanceCorrectionTable.correctionId,
         _db.balanceCorrectionTable.customerId,
       ),
-      PendingEntity.customerRentalEnding: await idsOf(
-        _db.customerRentalTable,
-        _db.customerRentalTable.rentalId,
-        _db.customerRentalTable.customerId,
-      ),
+      PendingEntity.customerRentalEnding: rentals,
+      PendingEntity.customerRentalStart: rentals,
+      PendingEntity.customerRentalSchedule: rentals,
     };
 
     for (final MapEntry(key: entity, value: ids) in owned.entries) {

@@ -16,6 +16,9 @@ import 'package:app/features/route/presentation/widgets/route_filter_bar.dart';
 import 'package:app/features/route/presentation/widgets/route_progress_line.dart';
 import 'package:app/features/route/presentation/widgets/route_stop_card.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
+import 'package:app/features/rentals/domain/rental_summary.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/auth/auth_controller.dart';
 import 'package:app/features/profile/profile_screen.dart';
 import 'package:app/features/profile/widgets/profile_avatar.dart';
@@ -131,6 +134,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
     final syncStatus = ref.watch(syncStatusProvider).value;
     final lastSyncResult = syncStatus?.lastResult;
     final heldStopIds = syncStatus?.heldStopIds ?? const <String>{};
+    final rentalSummary = _rentalSummaryOf(ref);
     final routeNotDownloaded =
         lastSyncResult == null || lastSyncResult == SyncCycleResult.offline;
     // A running sync is downloading it right now (e.g. the first sync).
@@ -211,7 +215,10 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                         child: nextStop != null
-                            ? _NextStopHero(stop: nextStop)
+                            ? _NextStopHero(
+                                stop: nextStop,
+                                rentalSummary: rentalSummary(nextStop),
+                              )
                             : RouteDoneCard(closedCount: allStops.length),
                       ),
                     ),
@@ -301,6 +308,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                             isLast: i == visible.length - 1 && isFullyLoaded,
                             isNext: visible[i].id == nextStop?.id,
                             holdsRecords: heldStopIds.contains(visible[i].id),
+                            rentalSummary: rentalSummary(visible[i]),
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) =>
@@ -511,9 +519,10 @@ class _RouteHeader extends ConsumerWidget {
 // ─── Next stop hero ───────────────────────────────────────────────────────────
 
 class _NextStopHero extends ConsumerWidget {
-  const _NextStopHero({required this.stop});
+  const _NextStopHero({required this.stop, this.rentalSummary});
 
   final RouteStop stop;
+  final String? rentalSummary;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -528,9 +537,22 @@ class _NextStopHero extends ConsumerWidget {
     return NextStopCard(
       stop: stop,
       custodyCount: custody,
+      rentalSummary: rentalSummary,
       onTap: () => Navigator.of(
         context,
       ).push(MaterialPageRoute(builder: (_) => VisitScreen(stopId: stop.id))),
     );
   }
+}
+
+/// The rental summary of a stop's customer (S16 a): null with the rental
+/// flag off, for a customer without an active rental or while it loads.
+/// One query serves the whole route.
+String? Function(RouteStop) _rentalSummaryOf(WidgetRef ref) {
+  if (!ref.watch(rentalSubscriptionEnabledProvider)) return (_) => null;
+  final units = ref.watch(activeRentalUnitsProvider).value ?? const {};
+  return (stop) => switch (units[stop.customer.id]) {
+    final u? => rentalSummaryText(units: u, debt: stop.customer.debtAmount),
+    null => null,
+  };
 }

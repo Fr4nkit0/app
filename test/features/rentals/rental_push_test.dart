@@ -20,6 +20,7 @@ import 'package:app/features/sales/domain/models/sale_item.dart';
 import 'package:app/features/sales/domain/usecases/register_sale.usecase.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/sync/push/container_movement_pusher.dart';
 import 'package:app/features/sync/push/customer_rental_ending_pusher.dart';
 import 'package:app/features/sync/push/entity_pusher.dart';
 import 'package:app/features/sync/push/sale_pusher.dart';
@@ -196,6 +197,18 @@ void main() {
 
   group('ending a subscription', () {
     setUp(() async {
+      // The rental lends the Frío y Calor dispenser (container type 5).
+      await db
+          .into(db.containerTypeTable)
+          .insert(
+            ContainerTypeTableCompanion.insert(
+              id: const drift.Value(5),
+              code: 'FRIO_Y_CALOR',
+            ),
+          );
+      await (db.update(db.productTable)
+            ..where((t) => t.productId.equals('rental')))
+          .write(const ProductTableCompanion(containerTypeId: drift.Value(5)));
       await db
           .into(db.customerRentalTable)
           .insert(
@@ -212,12 +225,115 @@ void main() {
 
     final endedAt = DateTime.utc(2026, 11, 28, 15, 4, 5);
 
-    Future<void> end(RentalEndReason reason, {String? other}) =>
-        EndRentalUseCase(
-          DriftRentalRepository(db),
-          transaction: driftTransactionRunner(db),
-          now: () => endedAt,
-        ).execute(rentalId: 'rent-1', reason: reason, otherText: other);
+    Future<void> end(
+      RentalEndReason reason, {
+      String? other,
+      bool dispenserReturned = false,
+      String rentalId = 'rent-1',
+    }) => EndRentalUseCase(
+      DriftRentalRepository(db),
+      inventory: DriftInventoryRepository(db),
+      transaction: driftTransactionRunner(db),
+      now: () => endedAt,
+    ).execute(
+      rentalId: rentalId,
+      reason: reason,
+      otherText: other,
+      dispenserReturned: dispenserReturned,
+    );
+
+    Future<List<ContainerMovementTableData>> movements() =>
+        db.select(db.containerMovementTable).get();
+
+    test('"¿Devolvió el dispenser?" yes records a normal return of 1 of the '
+        "rental's container type with the ending (S16 c)", () async {
+      await end(RentalEndReason.stoppedPaying, dispenserReturned: true);
+
+      final rental = await db.select(db.customerRentalTable).getSingle();
+      expect(rental.enabled, isFalse);
+      final movement = (await movements()).single;
+      expect(movement.customerId, 'c-1');
+      expect(movement.containerType, 'FRIO_Y_CALOR');
+      expect(movement.deliveredQuantity, 0);
+      expect(movement.returnedQuantity, 1);
+      expect(movement.saleId, isNull);
+      final custody = await db
+          .select(db.customerContainerBalanceTable)
+          .getSingle();
+      expect(custody.containerType, 'FRIO_Y_CALOR');
+      expect(custody.quantity, -1);
+      expect([for (final c in await pending()) c.entity], [
+        PendingEntity.customerRentalEnding,
+        PendingEntity.containerMovement,
+      ]);
+      final plan = await ContainerMovementPusher(
+        db,
+      ).plan([(await pending()).last]);
+      expect(plan.records.single.body['movement_type'], 'RETURNED');
+      expect(plan.records.single.body['container_type_id'], 5);
+      expect(plan.records.single.body['quantity'], 1);
+    });
+
+    test('"no" records no container movement', () async {
+      await end(RentalEndReason.moved);
+
+      expect(await movements(), isEmpty);
+      expect([for (final c in await pending()) c.entity], [
+        PendingEntity.customerRentalEnding,
+      ]);
+    });
+
+    test('an ending that fails records no return either (one transaction)', () async {
+      await expectLater(
+        end(
+          RentalEndReason.moved,
+          dispenserReturned: true,
+          rentalId: 'missing',
+        ),
+        throwsA(anything),
+      );
+      expect(await movements(), isEmpty);
+      expect(await pending(), isEmpty);
+    });
+
+    test('a rejected ending rolls back only the ending: the return stays', () async {
+      await end(RentalEndReason.moved, dispenserReturned: true);
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
+        ..httpClientAdapter = FakeHttpAdapter((options) {
+          final body = Map<String, dynamic>.from(options.data as Map);
+          final record = (body['customer_rental_endings'] as List).single as Map;
+          return FakeHttpAdapter.json(200, {
+            'data': {
+              'customer_rental_endings': [
+                {
+                  'uuid': record['uuid'],
+                  'status': 'rejected',
+                  'server_id': null,
+                  'error':
+                      'El cliente no tiene un alquiler activo de ese producto.',
+                },
+              ],
+            },
+          });
+        });
+      await SyncEngine(
+        dio: dio,
+        db: db,
+        sync: SyncService(dio, db),
+        pushers: <EntityPusher>[CustomerRentalEndingPusher(db)],
+      ).push();
+
+      final rental = await db.select(db.customerRentalTable).getSingle();
+      expect(rental.enabled, isTrue);
+      expect((await movements()).single.returnedQuantity, 1);
+      final movementChange = (await pending()).single;
+      expect(movementChange.entity, PendingEntity.containerMovement);
+      expect(
+        (await db.select(db.customerContainerBalanceTable).getSingle())
+            .quantity,
+        -1,
+      );
+    });
 
     test('marks the local subscription ended and queues the ending', () async {
       await end(RentalEndReason.stoppedPaying);
@@ -295,12 +411,12 @@ void main() {
       expect(change.status, PendingStatus.rejected.wireName);
       expect(
         rejectionMessage(change.rejectionReason!),
-        'El cliente no tiene un abono activo de ese producto.',
+        'El cliente no tiene un alquiler activo de ese producto.',
       );
     });
 
     test('an accepted ending keeps the subscription ended', () async {
-      await end(RentalEndReason.returnedDispenser);
+      await end(RentalEndReason.stoppedPaying);
       final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
         ..httpClientAdapter = FakeHttpAdapter((options) {
           final body = Map<String, dynamic>.from(options.data as Map);
@@ -322,7 +438,7 @@ void main() {
 
       final rental = await db.select(db.customerRentalTable).getSingle();
       expect(rental.enabled, isFalse);
-      expect(rental.endReason, 'Devolvió el dispenser');
+      expect(rental.endReason, 'Dejó de pagar');
       expect(
         (await db.select(db.pendingChangeTable).getSingle()).status,
         PendingStatus.sent.wireName,
@@ -372,7 +488,10 @@ void main() {
       names.indexOf('customer_rental_endings'),
       greaterThan(names.indexOf('payments')),
     );
-    expect(names.last, 'customer_rental_endings');
+    // Only the charge days (S17 b) go after them.
+    expect(names.sublist(names.indexOf('customer_rental_endings') + 1), [
+      'customer_rental_schedules',
+    ]);
     expect(
       [for (final p in SyncEngine.defaultPushers(db)) p.wireKey],
       isNot(contains('customer_rental_endings')),

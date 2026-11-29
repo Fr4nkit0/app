@@ -43,7 +43,18 @@ const _spanishRejections = {
   'The visit reference does not match any record.':
       'No se encontró la visita en el servidor.',
   'The customer has no active subscription of that product.':
-      'El cliente no tiene un abono activo de ese producto.',
+      'El cliente no tiene un alquiler activo de ese producto.',
+  // The rental reasons come in Spanish saying "abono" until the server
+  // renames them; both wordings show the app's "alquiler" copy.
+  'El cliente no tiene un abono activo de ese producto.':
+      'El cliente no tiene un alquiler activo de ese producto.',
+  'El cliente ya tiene un abono activo de ese producto.':
+      'El cliente ya tiene un alquiler activo de ese producto.',
+  'El cliente ya tiene un alquiler activo de ese producto.':
+      'El cliente ya tiene un alquiler activo de ese producto.',
+  'El abono ya tiene fecha de cobro.': 'El alquiler ya tiene día de cobro.',
+  'El alquiler ya tiene fecha de cobro.': 'El alquiler ya tiene día de cobro.',
+  'El alquiler ya tiene día de cobro.': 'El alquiler ya tiene día de cobro.',
 };
 
 /// The driver-facing text for a stored server rejection [reason]: the Spanish

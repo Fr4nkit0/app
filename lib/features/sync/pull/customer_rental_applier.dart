@@ -1,11 +1,16 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/services/database.helper.dart';
+import '../../rentals/data/repositories/drift_rental.repository.dart';
+import '../../rentals/domain/models/customer_rental.dart';
 import '../domain/models/pending_change.dart';
 import 'pull_applier.dart';
 
-/// Rental subscriptions, matched by server id. A subscription the driver
-/// ended and the server has not received yet keeps its local ending.
+/// Rental subscriptions, matched by server id, with their fee, charge day
+/// and last charges (S17 c; amounts are decimal strings, stored as whole
+/// pesos). A subscription the driver ended and the server has not received
+/// yet keeps its local ending; one whose charge day waits to be sent keeps
+/// its local charge day; one started on the device and not sent yet stays.
 class CustomerRentalApplier implements PullApplier {
   CustomerRentalApplier(this._db);
 
@@ -18,11 +23,11 @@ class CustomerRentalApplier implements PullApplier {
   ) async {
     final rentals = rows['customer_rentals'] ?? const <Json>[];
     if (rentals.isEmpty) return;
-    final ending = await _unsentEndings();
+    final unsent = await _unsent();
     for (final r in rentals) {
       final customerId = await context.ids.customer(r['customer_id'] as int?);
       if (customerId == null) continue;
-      await _store(customerId, r, context, ending);
+      await _store(customerId, r, context, unsent);
     }
   }
 
@@ -36,10 +41,10 @@ class CustomerRentalApplier implements PullApplier {
     PullContext context,
   ) async {
     if (rentals == null) return;
-    final ending = await _unsentEndings();
-    final kept = <String>{...ending};
+    final unsent = await _unsent();
+    final kept = <String>{...unsent.endings, ...unsent.starts};
     for (final r in rentals) {
-      final id = await _store(customerId, r, context, ending);
+      final id = await _store(customerId, r, context, unsent);
       if (id != null) kept.add(id);
     }
     await (_db.delete(_db.customerRentalTable)..where(
@@ -52,7 +57,7 @@ class CustomerRentalApplier implements PullApplier {
     String customerId,
     Json r,
     PullContext context,
-    Set<String> ending,
+    _Unsent unsent,
   ) async {
     final serverId = r['id'] as int;
     final productId = await context.ids.product(r['product_id'] as int?);
@@ -61,15 +66,27 @@ class CustomerRentalApplier implements PullApplier {
       _db.customerRentalTable,
     )..where((t) => t.serverId.equals(serverId))).getSingleOrNull();
     final keepsEnding =
-        existing != null && ending.contains(existing.rentalId);
+        existing != null && unsent.endings.contains(existing.rentalId);
+    final keepsSchedule =
+        existing != null && unsent.schedules.contains(existing.rentalId);
     final fields = CustomerRentalTableCompanion(
       customerId: Value(customerId),
       productId: Value(productId),
       // Null while the admin has not set the charge day.
       startedOn: Value(_day(r['started_on'])),
-      nextChargeOn: keepsEnding
+      nextChargeOn: keepsEnding || keepsSchedule
           ? const Value.absent()
           : Value(_day(r['next_charge_on'])),
+      // Absent from a server without them: left as they are.
+      fee: r.containsKey('fee')
+          ? Value(r['fee'] == null ? null : toPesos(r['fee']))
+          : const Value.absent(),
+      chargeDay: keepsSchedule || !r.containsKey('charge_day')
+          ? const Value.absent()
+          : Value(r['charge_day'] as int?),
+      lastCharges: r.containsKey('last_charges')
+          ? Value(_charges(r['last_charges']))
+          : const Value.absent(),
       activatedAt: r.containsKey('activated_at')
           ? Value(_time(r['activated_at']))
           : const Value.absent(),
@@ -94,17 +111,39 @@ class CustomerRentalApplier implements PullApplier {
     return existing.rentalId;
   }
 
-  /// Local subscriptions with an ending not sent yet.
-  Future<Set<String>> _unsentEndings() async => {
-    for (final c
-        in await (_db.select(_db.pendingChangeTable)..where(
-              (t) =>
-                  t.entity.equals(PendingEntity.customerRentalEnding.wireName) &
-                  t.status.equals(PendingStatus.pending.wireName),
-            ))
-            .get())
-      c.entityId,
-  };
+  /// Local rentals with an ending, a start or a charge day not sent yet.
+  Future<_Unsent> _unsent() async {
+    Future<Set<String>> of(PendingEntity entity) async => {
+      for (final c
+          in await (_db.select(_db.pendingChangeTable)..where(
+                (t) =>
+                    t.entity.equals(entity.wireName) &
+                    t.status.equals(PendingStatus.pending.wireName),
+              ))
+              .get())
+        c.entityId,
+    };
+    return (
+      endings: await of(PendingEntity.customerRentalEnding),
+      starts: await of(PendingEntity.customerRentalStart),
+      schedules: await of(PendingEntity.customerRentalSchedule),
+    );
+  }
+
+  /// The last charges as stored (whole pesos, newest first, at most 3);
+  /// null when none.
+  static String? _charges(Object? v) {
+    if (v is! List || v.isEmpty) return null;
+    return DriftRentalRepository.encodeCharges([
+      // Newest first, as sent; at most 3.
+      for (final c in v.whereType<Map<String, dynamic>>().take(3))
+        if (c['period_start'] != null)
+          RentalCharge(
+            periodStart: '${c['period_start']}'.substring(0, 10),
+            amount: toPesos(c['amount']),
+          ),
+    ]);
+  }
 
   /// The day of a server date, which may come as a full timestamp.
   static String? _day(Object? v) => v == null ? null : '$v'.substring(0, 10);
@@ -112,3 +151,9 @@ class CustomerRentalApplier implements PullApplier {
   static DateTime? _time(Object? v) =>
       v == null ? null : DateTime.parse(v as String).toUtc();
 }
+
+typedef _Unsent = ({
+  Set<String> endings,
+  Set<String> starts,
+  Set<String> schedules,
+});

@@ -17666,6 +17666,37 @@ class $CustomerRentalTableTable extends CustomerRentalTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _feeMeta = const VerificationMeta('fee');
+  @override
+  late final GeneratedColumn<int> fee = GeneratedColumn<int>(
+    'fee',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _chargeDayMeta = const VerificationMeta(
+    'chargeDay',
+  );
+  @override
+  late final GeneratedColumn<int> chargeDay = GeneratedColumn<int>(
+    'charge_day',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastChargesMeta = const VerificationMeta(
+    'lastCharges',
+  );
+  @override
+  late final GeneratedColumn<String> lastCharges = GeneratedColumn<String>(
+    'last_charges',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -17680,6 +17711,9 @@ class $CustomerRentalTableTable extends CustomerRentalTable
     activatedAt,
     endedAt,
     endReason,
+    fee,
+    chargeDay,
+    lastCharges,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -17778,6 +17812,27 @@ class $CustomerRentalTableTable extends CustomerRentalTable
         endReason.isAcceptableOrUnknown(data['end_reason']!, _endReasonMeta),
       );
     }
+    if (data.containsKey('fee')) {
+      context.handle(
+        _feeMeta,
+        fee.isAcceptableOrUnknown(data['fee']!, _feeMeta),
+      );
+    }
+    if (data.containsKey('charge_day')) {
+      context.handle(
+        _chargeDayMeta,
+        chargeDay.isAcceptableOrUnknown(data['charge_day']!, _chargeDayMeta),
+      );
+    }
+    if (data.containsKey('last_charges')) {
+      context.handle(
+        _lastChargesMeta,
+        lastCharges.isAcceptableOrUnknown(
+          data['last_charges']!,
+          _lastChargesMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -17838,6 +17893,18 @@ class $CustomerRentalTableTable extends CustomerRentalTable
         DriftSqlType.string,
         data['${effectivePrefix}end_reason'],
       ),
+      fee: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fee'],
+      ),
+      chargeDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}charge_day'],
+      ),
+      lastCharges: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_charges'],
+      ),
     );
   }
 
@@ -17869,6 +17936,17 @@ class CustomerRentalTableData extends DataClass
   final DateTime? activatedAt;
   final DateTime? endedAt;
   final String? endReason;
+
+  /// Monthly fee in whole pesos, as the server charges it; null from a
+  /// server that does not send it.
+  final int? fee;
+
+  /// Day of the month it is charged; null while undated.
+  final int? chargeDay;
+
+  /// The last charges (max 3) as a JSON list of
+  /// `{"period_start": "YYYY-MM-DD", "amount": <whole pesos>}`.
+  final String? lastCharges;
   const CustomerRentalTableData({
     required this.createdAt,
     required this.lastModifiedDate,
@@ -17882,6 +17960,9 @@ class CustomerRentalTableData extends DataClass
     this.activatedAt,
     this.endedAt,
     this.endReason,
+    this.fee,
+    this.chargeDay,
+    this.lastCharges,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -17909,6 +17990,15 @@ class CustomerRentalTableData extends DataClass
     }
     if (!nullToAbsent || endReason != null) {
       map['end_reason'] = Variable<String>(endReason);
+    }
+    if (!nullToAbsent || fee != null) {
+      map['fee'] = Variable<int>(fee);
+    }
+    if (!nullToAbsent || chargeDay != null) {
+      map['charge_day'] = Variable<int>(chargeDay);
+    }
+    if (!nullToAbsent || lastCharges != null) {
+      map['last_charges'] = Variable<String>(lastCharges);
     }
     return map;
   }
@@ -17939,6 +18029,13 @@ class CustomerRentalTableData extends DataClass
       endReason: endReason == null && nullToAbsent
           ? const Value.absent()
           : Value(endReason),
+      fee: fee == null && nullToAbsent ? const Value.absent() : Value(fee),
+      chargeDay: chargeDay == null && nullToAbsent
+          ? const Value.absent()
+          : Value(chargeDay),
+      lastCharges: lastCharges == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastCharges),
     );
   }
 
@@ -17960,6 +18057,9 @@ class CustomerRentalTableData extends DataClass
       activatedAt: serializer.fromJson<DateTime?>(json['activatedAt']),
       endedAt: serializer.fromJson<DateTime?>(json['endedAt']),
       endReason: serializer.fromJson<String?>(json['endReason']),
+      fee: serializer.fromJson<int?>(json['fee']),
+      chargeDay: serializer.fromJson<int?>(json['chargeDay']),
+      lastCharges: serializer.fromJson<String?>(json['lastCharges']),
     );
   }
   @override
@@ -17978,6 +18078,9 @@ class CustomerRentalTableData extends DataClass
       'activatedAt': serializer.toJson<DateTime?>(activatedAt),
       'endedAt': serializer.toJson<DateTime?>(endedAt),
       'endReason': serializer.toJson<String?>(endReason),
+      'fee': serializer.toJson<int?>(fee),
+      'chargeDay': serializer.toJson<int?>(chargeDay),
+      'lastCharges': serializer.toJson<String?>(lastCharges),
     };
   }
 
@@ -17994,6 +18097,9 @@ class CustomerRentalTableData extends DataClass
     Value<DateTime?> activatedAt = const Value.absent(),
     Value<DateTime?> endedAt = const Value.absent(),
     Value<String?> endReason = const Value.absent(),
+    Value<int?> fee = const Value.absent(),
+    Value<int?> chargeDay = const Value.absent(),
+    Value<String?> lastCharges = const Value.absent(),
   }) => CustomerRentalTableData(
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
@@ -18007,6 +18113,9 @@ class CustomerRentalTableData extends DataClass
     activatedAt: activatedAt.present ? activatedAt.value : this.activatedAt,
     endedAt: endedAt.present ? endedAt.value : this.endedAt,
     endReason: endReason.present ? endReason.value : this.endReason,
+    fee: fee.present ? fee.value : this.fee,
+    chargeDay: chargeDay.present ? chargeDay.value : this.chargeDay,
+    lastCharges: lastCharges.present ? lastCharges.value : this.lastCharges,
   );
   CustomerRentalTableData copyWithCompanion(CustomerRentalTableCompanion data) {
     return CustomerRentalTableData(
@@ -18030,6 +18139,11 @@ class CustomerRentalTableData extends DataClass
           : this.activatedAt,
       endedAt: data.endedAt.present ? data.endedAt.value : this.endedAt,
       endReason: data.endReason.present ? data.endReason.value : this.endReason,
+      fee: data.fee.present ? data.fee.value : this.fee,
+      chargeDay: data.chargeDay.present ? data.chargeDay.value : this.chargeDay,
+      lastCharges: data.lastCharges.present
+          ? data.lastCharges.value
+          : this.lastCharges,
     );
   }
 
@@ -18047,7 +18161,10 @@ class CustomerRentalTableData extends DataClass
           ..write('nextChargeOn: $nextChargeOn, ')
           ..write('activatedAt: $activatedAt, ')
           ..write('endedAt: $endedAt, ')
-          ..write('endReason: $endReason')
+          ..write('endReason: $endReason, ')
+          ..write('fee: $fee, ')
+          ..write('chargeDay: $chargeDay, ')
+          ..write('lastCharges: $lastCharges')
           ..write(')'))
         .toString();
   }
@@ -18066,6 +18183,9 @@ class CustomerRentalTableData extends DataClass
     activatedAt,
     endedAt,
     endReason,
+    fee,
+    chargeDay,
+    lastCharges,
   );
   @override
   bool operator ==(Object other) =>
@@ -18082,7 +18202,10 @@ class CustomerRentalTableData extends DataClass
           other.nextChargeOn == this.nextChargeOn &&
           other.activatedAt == this.activatedAt &&
           other.endedAt == this.endedAt &&
-          other.endReason == this.endReason);
+          other.endReason == this.endReason &&
+          other.fee == this.fee &&
+          other.chargeDay == this.chargeDay &&
+          other.lastCharges == this.lastCharges);
 }
 
 class CustomerRentalTableCompanion
@@ -18099,6 +18222,9 @@ class CustomerRentalTableCompanion
   final Value<DateTime?> activatedAt;
   final Value<DateTime?> endedAt;
   final Value<String?> endReason;
+  final Value<int?> fee;
+  final Value<int?> chargeDay;
+  final Value<String?> lastCharges;
   final Value<int> rowid;
   const CustomerRentalTableCompanion({
     this.createdAt = const Value.absent(),
@@ -18113,6 +18239,9 @@ class CustomerRentalTableCompanion
     this.activatedAt = const Value.absent(),
     this.endedAt = const Value.absent(),
     this.endReason = const Value.absent(),
+    this.fee = const Value.absent(),
+    this.chargeDay = const Value.absent(),
+    this.lastCharges = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CustomerRentalTableCompanion.insert({
@@ -18128,6 +18257,9 @@ class CustomerRentalTableCompanion
     this.activatedAt = const Value.absent(),
     this.endedAt = const Value.absent(),
     this.endReason = const Value.absent(),
+    this.fee = const Value.absent(),
+    this.chargeDay = const Value.absent(),
+    this.lastCharges = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : customerId = Value(customerId),
        productId = Value(productId);
@@ -18144,6 +18276,9 @@ class CustomerRentalTableCompanion
     Expression<DateTime>? activatedAt,
     Expression<DateTime>? endedAt,
     Expression<String>? endReason,
+    Expression<int>? fee,
+    Expression<int>? chargeDay,
+    Expression<String>? lastCharges,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -18159,6 +18294,9 @@ class CustomerRentalTableCompanion
       if (activatedAt != null) 'activated_at': activatedAt,
       if (endedAt != null) 'ended_at': endedAt,
       if (endReason != null) 'end_reason': endReason,
+      if (fee != null) 'fee': fee,
+      if (chargeDay != null) 'charge_day': chargeDay,
+      if (lastCharges != null) 'last_charges': lastCharges,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -18176,6 +18314,9 @@ class CustomerRentalTableCompanion
     Value<DateTime?>? activatedAt,
     Value<DateTime?>? endedAt,
     Value<String?>? endReason,
+    Value<int?>? fee,
+    Value<int?>? chargeDay,
+    Value<String?>? lastCharges,
     Value<int>? rowid,
   }) {
     return CustomerRentalTableCompanion(
@@ -18191,6 +18332,9 @@ class CustomerRentalTableCompanion
       activatedAt: activatedAt ?? this.activatedAt,
       endedAt: endedAt ?? this.endedAt,
       endReason: endReason ?? this.endReason,
+      fee: fee ?? this.fee,
+      chargeDay: chargeDay ?? this.chargeDay,
+      lastCharges: lastCharges ?? this.lastCharges,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -18234,6 +18378,15 @@ class CustomerRentalTableCompanion
     if (endReason.present) {
       map['end_reason'] = Variable<String>(endReason.value);
     }
+    if (fee.present) {
+      map['fee'] = Variable<int>(fee.value);
+    }
+    if (chargeDay.present) {
+      map['charge_day'] = Variable<int>(chargeDay.value);
+    }
+    if (lastCharges.present) {
+      map['last_charges'] = Variable<String>(lastCharges.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -18255,6 +18408,9 @@ class CustomerRentalTableCompanion
           ..write('activatedAt: $activatedAt, ')
           ..write('endedAt: $endedAt, ')
           ..write('endReason: $endReason, ')
+          ..write('fee: $fee, ')
+          ..write('chargeDay: $chargeDay, ')
+          ..write('lastCharges: $lastCharges, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -33504,6 +33660,9 @@ typedef $$CustomerRentalTableTableCreateCompanionBuilder =
       Value<DateTime?> activatedAt,
       Value<DateTime?> endedAt,
       Value<String?> endReason,
+      Value<int?> fee,
+      Value<int?> chargeDay,
+      Value<String?> lastCharges,
       Value<int> rowid,
     });
 typedef $$CustomerRentalTableTableUpdateCompanionBuilder =
@@ -33520,6 +33679,9 @@ typedef $$CustomerRentalTableTableUpdateCompanionBuilder =
       Value<DateTime?> activatedAt,
       Value<DateTime?> endedAt,
       Value<String?> endReason,
+      Value<int?> fee,
+      Value<int?> chargeDay,
+      Value<String?> lastCharges,
       Value<int> rowid,
     });
 
@@ -33589,6 +33751,21 @@ class $$CustomerRentalTableTableFilterComposer
 
   ColumnFilters<String> get endReason => $composableBuilder(
     column: $table.endReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fee => $composableBuilder(
+    column: $table.fee,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get chargeDay => $composableBuilder(
+    column: $table.chargeDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastCharges => $composableBuilder(
+    column: $table.lastCharges,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -33661,6 +33838,21 @@ class $$CustomerRentalTableTableOrderingComposer
     column: $table.endReason,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get fee => $composableBuilder(
+    column: $table.fee,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get chargeDay => $composableBuilder(
+    column: $table.chargeDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastCharges => $composableBuilder(
+    column: $table.lastCharges,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CustomerRentalTableTableAnnotationComposer
@@ -33715,6 +33907,17 @@ class $$CustomerRentalTableTableAnnotationComposer
 
   GeneratedColumn<String> get endReason =>
       $composableBuilder(column: $table.endReason, builder: (column) => column);
+
+  GeneratedColumn<int> get fee =>
+      $composableBuilder(column: $table.fee, builder: (column) => column);
+
+  GeneratedColumn<int> get chargeDay =>
+      $composableBuilder(column: $table.chargeDay, builder: (column) => column);
+
+  GeneratedColumn<String> get lastCharges => $composableBuilder(
+    column: $table.lastCharges,
+    builder: (column) => column,
+  );
 }
 
 class $$CustomerRentalTableTableTableManager
@@ -33772,6 +33975,9 @@ class $$CustomerRentalTableTableTableManager
                 Value<DateTime?> activatedAt = const Value.absent(),
                 Value<DateTime?> endedAt = const Value.absent(),
                 Value<String?> endReason = const Value.absent(),
+                Value<int?> fee = const Value.absent(),
+                Value<int?> chargeDay = const Value.absent(),
+                Value<String?> lastCharges = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomerRentalTableCompanion(
                 createdAt: createdAt,
@@ -33786,6 +33992,9 @@ class $$CustomerRentalTableTableTableManager
                 activatedAt: activatedAt,
                 endedAt: endedAt,
                 endReason: endReason,
+                fee: fee,
+                chargeDay: chargeDay,
+                lastCharges: lastCharges,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -33802,6 +34011,9 @@ class $$CustomerRentalTableTableTableManager
                 Value<DateTime?> activatedAt = const Value.absent(),
                 Value<DateTime?> endedAt = const Value.absent(),
                 Value<String?> endReason = const Value.absent(),
+                Value<int?> fee = const Value.absent(),
+                Value<int?> chargeDay = const Value.absent(),
+                Value<String?> lastCharges = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomerRentalTableCompanion.insert(
                 createdAt: createdAt,
@@ -33816,6 +34028,9 @@ class $$CustomerRentalTableTableTableManager
                 activatedAt: activatedAt,
                 endedAt: endedAt,
                 endReason: endReason,
+                fee: fee,
+                chargeDay: chargeDay,
+                lastCharges: lastCharges,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
