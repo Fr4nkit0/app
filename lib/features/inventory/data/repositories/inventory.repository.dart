@@ -240,9 +240,14 @@ class DriftInventoryRepository implements InventoryRepository {
                 ..where((t) => t.enabled.equals(true))
                 ..orderBy([(t) => OrderingTerm.asc(t.id)]))
               .get();
+      // A rental is the monthly charge, not the container it lends (the
+      // dispenser): it never names the type.
       final products =
           await (_db.select(_db.productTable)..where(
-                (t) => t.enabled.equals(true) & t.containerTypeId.isNotNull(),
+                (t) =>
+                    t.enabled.equals(true) &
+                    t.containerTypeId.isNotNull() &
+                    t.isRental.equals(false),
               ))
               .get();
       final productNames = <int, List<String>>{};
