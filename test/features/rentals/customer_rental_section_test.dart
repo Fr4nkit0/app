@@ -78,7 +78,11 @@ void main() {
   });
   tearDown(() => db.close());
 
-  Future<void> pumpProfile(WidgetTester tester, {required bool flag}) async {
+  Future<void> pumpProfile(
+    WidgetTester tester, {
+    required bool flag,
+    bool openRentalTab = true,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2600);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -95,6 +99,11 @@ void main() {
       ),
     );
     await settle(tester);
+    if (flag && openRentalTab) {
+      await tester.ensureVisible(find.text('Alquiler'));
+      await tester.tap(find.text('Alquiler'));
+      await settle(tester);
+    }
   }
 
   Future<void> unmount(WidgetTester tester) async {
@@ -111,6 +120,25 @@ void main() {
     expect(find.text('4 bidones a favor'), findsOneWidget);
     expect(find.text('Dar de baja el alquiler'), findsOneWidget);
     expect(find.textContaining('bono'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('the rental lives in its own "Alquiler" tab, not above the '
+      'tabs', (tester) async {
+    await pumpProfile(tester, flag: true, openRentalTab: false);
+
+    expect(find.text('Alquiler'), findsOneWidget);
+    expect(find.text('Alquiler del dispenser'), findsNothing);
+    expect(find.text('4 bidones a favor'), findsNothing);
+    expect(find.text('Dar de baja el alquiler'), findsNothing);
+
+    await tester.ensureVisible(find.text('Alquiler'));
+    await tester.tap(find.text('Alquiler'));
+    await settle(tester);
+
+    expect(find.text('Alquiler del dispenser'), findsOneWidget);
+    expect(find.text('4 bidones a favor'), findsOneWidget);
+    expect(find.text('Dar de baja el alquiler'), findsOneWidget);
     await unmount(tester);
   });
 
@@ -213,14 +241,14 @@ void main() {
       await (db.update(db.productTable)
             ..where((t) => t.productId.equals('rental')))
           .write(const ProductTableCompanion(containerTypeId: drift.Value(5)));
-      await (db.update(db.productTable)
-            ..where((t) => t.productId.equals('water')))
-          .write(
-            const ProductTableCompanion(
-              containerTypeId: drift.Value(1),
-              stock: drift.Value(10),
-            ),
-          );
+      await (db.update(
+        db.productTable,
+      )..where((t) => t.productId.equals('water'))).write(
+        const ProductTableCompanion(
+          containerTypeId: drift.Value(1),
+          stock: drift.Value(10),
+        ),
+      );
       await db
           .into(db.productInclusionTable)
           .insert(
@@ -248,17 +276,13 @@ void main() {
       expect(find.text('Entregó el dispenser'), findsOneWidget);
       expect(find.byKey(StartRentalSheet.bidonesCountKey), findsOneWidget);
       expect(
-        tester
-            .widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey))
-            .data,
+        tester.widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey)).data,
         '4',
       );
       await tester.tap(find.byKey(StartRentalSheet.fewerKey));
       await tester.pump();
       expect(
-        tester
-            .widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey))
-            .data,
+        tester.widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey)).data,
         '3',
       );
       // Never above the included quantity.
@@ -266,9 +290,7 @@ void main() {
       await tester.tap(find.byKey(StartRentalSheet.moreKey));
       await tester.pump();
       expect(
-        tester
-            .widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey))
-            .data,
+        tester.widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey)).data,
         '4',
       );
       await tester.tap(find.byKey(StartRentalSheet.fewerKey));
@@ -282,7 +304,9 @@ void main() {
       expect(rental.startedOn, isNotNull);
       final movements = await db.select(db.containerMovementTable).get();
       expect(
-        movements.where((m) => m.containerType == 'FRIO_Y_CALOR').single
+        movements
+            .where((m) => m.containerType == 'FRIO_Y_CALOR')
+            .single
             .deliveredQuantity,
         1,
       );
@@ -305,15 +329,15 @@ void main() {
 
     testWidgets('an active rental shows no start action; an undated one '
         'offers to load the charge day', (tester) async {
-      await (db.update(db.customerRentalTable)
-            ..where((t) => t.rentalId.equals('rent-1')))
-          .write(
-            const CustomerRentalTableCompanion(
-              startedOn: drift.Value(null),
-              nextChargeOn: drift.Value(null),
-              fee: drift.Value(43000),
-            ),
-          );
+      await (db.update(
+        db.customerRentalTable,
+      )..where((t) => t.rentalId.equals('rent-1'))).write(
+        const CustomerRentalTableCompanion(
+          startedOn: drift.Value(null),
+          nextChargeOn: drift.Value(null),
+          fee: drift.Value(43000),
+        ),
+      );
       await pumpProfile(tester, flag: true);
 
       expect(find.text('Dar de alta el alquiler'), findsNothing);
@@ -337,17 +361,17 @@ void main() {
 
     testWidgets('a dated rental shows its fee, charge day and last charges '
         'and no charge-day action', (tester) async {
-      await (db.update(db.customerRentalTable)
-            ..where((t) => t.rentalId.equals('rent-1')))
-          .write(
-            const CustomerRentalTableCompanion(
-              fee: drift.Value(43000),
-              chargeDay: drift.Value(5),
-              lastCharges: drift.Value(
-                '[{"period_start":"2026-11-05","amount":43000}]',
-              ),
-            ),
-          );
+      await (db.update(
+        db.customerRentalTable,
+      )..where((t) => t.rentalId.equals('rent-1'))).write(
+        const CustomerRentalTableCompanion(
+          fee: drift.Value(43000),
+          chargeDay: drift.Value(5),
+          lastCharges: drift.Value(
+            '[{"period_start":"2026-11-05","amount":43000}]',
+          ),
+        ),
+      );
       await pumpProfile(tester, flag: true);
 
       expect(find.text('Cuota \$43.000'), findsOneWidget);

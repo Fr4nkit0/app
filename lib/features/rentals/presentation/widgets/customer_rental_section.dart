@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/presentation/failure_message.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/providers/feature_flags_provider.dart';
+import 'package:app/core/widgets/empty_state.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
@@ -14,8 +15,9 @@ import 'package:app/features/rentals/presentation/widgets/end_rental_sheet.dart'
 import 'package:app/features/rentals/presentation/widgets/rental_subscription_card.dart';
 
 /// The customer's rental and units in favor on their card, with the actions
-/// to end it, load its charge day, or start one when there is none;
-/// nothing with the rental subscription off.
+/// to end it, load its charge day, or start one when there is none; an
+/// empty state when there is nothing of it, nothing with the rental
+/// subscription off. The content of the profile's "Alquiler" tab.
 class CustomerRentalSection extends ConsumerWidget {
   const CustomerRentalSection({super.key, required this.customerId});
 
@@ -96,12 +98,18 @@ class CustomerRentalSection extends ConsumerWidget {
     final offers =
         ref.watch(rentalOffersProvider).value ?? const <RentalOffer>[];
     final customer = ref.watch(customerByIdProvider(customerId)).value;
-    final canStart =
-        rentals.isEmpty && offers.isNotEmpty && customer != null;
+    final canStart = rentals.isEmpty && offers.isNotEmpty && customer != null;
     final hasCard = rentals.isNotEmpty || units.any((u) => u.units != 0);
-    if (!hasCard && !canStart) return const SizedBox.shrink();
+    if (!hasCard && !canStart) {
+      return const EmptyState(
+        icon: Icons.autorenew,
+        title: 'Sin alquiler',
+        message:
+            'Este cliente no tiene un alquiler activo ni unidades a favor.',
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -115,12 +123,8 @@ class CustomerRentalSection extends ConsumerWidget {
           if (canStart) ...[
             if (hasCard) const SizedBox(height: 8),
             StartRentalButton(
-              onPressed: () => startRental(
-                context,
-                ref,
-                customer: customer,
-                offers: offers,
-              ),
+              onPressed: () =>
+                  startRental(context, ref, customer: customer, offers: offers),
             ),
           ],
         ],

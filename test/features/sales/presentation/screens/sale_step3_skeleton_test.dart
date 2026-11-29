@@ -157,10 +157,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(stepper('Retirar del cliente', 'Sumar'));
     await tester.pump();
-    expect(
-      button(tester, 'Retirar del cliente', 'Sumar').onPressed,
-      isNull,
-    );
+    expect(button(tester, 'Retirar del cliente', 'Sumar').onPressed, isNull);
     await tester.tap(stepper('Entregar al cliente', 'Sumar'));
     await tester.pumpAndSettle();
 
@@ -188,14 +185,8 @@ void main() {
     await tester.tap(find.text('Esqueleto'));
     await tester.pumpAndSettle();
 
-    expect(
-      button(tester, 'Retirar del cliente', 'Sumar').onPressed,
-      isNull,
-    );
-    expect(
-      button(tester, 'Entregar al cliente', 'Sumar').onPressed,
-      isNotNull,
-    );
+    expect(button(tester, 'Retirar del cliente', 'Sumar').onPressed, isNull);
+    expect(button(tester, 'Entregar al cliente', 'Sumar').onPressed, isNotNull);
   });
 
   testWidgets('Restar does not go below 0', (tester) async {

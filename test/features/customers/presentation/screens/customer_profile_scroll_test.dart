@@ -299,7 +299,8 @@ void main() {
 
   group('Nueva Venta never covers an options menu on a Moto G6', () {
     /// The menus fully inside the scroll viewport, and those of them a tap
-    /// at their center reaches.
+    /// at their center reaches. A menu cut by the viewport edge counts in
+    /// neither: only a fully shown one can be covered by Nueva Venta.
     (int, int) visibleAndReachable(WidgetTester tester, String tooltip) {
       final viewport = tester.getRect(
         find
@@ -311,14 +312,17 @@ void main() {
       );
       final menus = find.byTooltip(tooltip);
       var visible = 0;
+      var reachable = 0;
       for (var i = 0; i < menus.evaluate().length; i++) {
-        final rect = tester.getRect(menus.at(i));
+        final menu = menus.at(i);
+        final rect = tester.getRect(menu);
         if (viewport.contains(rect.topLeft) &&
             viewport.contains(rect.bottomRight)) {
           visible++;
+          if (menu.hitTestable().evaluate().isNotEmpty) reachable++;
         }
       }
-      return (visible, menus.hitTestable().evaluate().length);
+      return (visible, reachable);
     }
 
     for (final (tab, tooltip) in [
