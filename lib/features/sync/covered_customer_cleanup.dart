@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'package:app/features/inventory/data/repositories/custody.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
+import 'package:app/features/rentals/data/repositories/product_credits.dart';
 
 import '../../core/services/database.helper.dart';
 import 'data/repositories/removed_customers.dart';
@@ -67,7 +68,9 @@ class CoveredCustomerCleanup {
       "UNION ALL SELECT 'container_movement', container_movement_id, "
       'customer_id FROM container_movements '
       "UNION ALL SELECT 'balance_correction', correction_id, customer_id "
-      'FROM balance_corrections)';
+      'FROM balance_corrections '
+      "UNION ALL SELECT 'customer_rental_ending', rental_id, customer_id "
+      'FROM customer_rentals)';
 
   /// Forgets every covered customer that is done with; returns their ids.
   /// Runs in one transaction: a failure leaves every row in place.
@@ -191,6 +194,11 @@ class CoveredCustomerCleanup {
         _db.balanceCorrectionTable.correctionId,
         _db.balanceCorrectionTable.customerId,
       ),
+      PendingEntity.customerRentalEnding: await idsOf(
+        _db.customerRentalTable,
+        _db.customerRentalTable.rentalId,
+        _db.customerRentalTable.customerId,
+      ),
     };
 
     for (final MapEntry(key: entity, value: ids) in owned.entries) {
@@ -240,6 +248,10 @@ class CoveredCustomerCleanup {
     await (_db.delete(
       _db.customerAgreementTable,
     )..where((t) => t.customerId.equals(customerId))).go();
+    await (_db.delete(
+      _db.customerRentalTable,
+    )..where((t) => t.customerId.equals(customerId))).go();
+    await ProductCredits(_db).forget(customerId);
     await (_db.delete(
       _db.visitTable,
     )..where((t) => t.customerId.equals(customerId))).go();

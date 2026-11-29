@@ -42,6 +42,8 @@ const _spanishRejections = {
       'El registro del servidor pertenece a otro registro de la app.',
   'The visit reference does not match any record.':
       'No se encontró la visita en el servidor.',
+  'The customer has no active subscription of that product.':
+      'El cliente no tiene un abono activo de ese producto.',
 };
 
 /// The driver-facing text for a stored server rejection [reason]: the Spanish

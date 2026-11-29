@@ -31,6 +31,10 @@ enum PendingEntity {
   /// is the route's id and its payload holds the snapshot.
   routeStopOrder('route_stop_order'),
 
+  /// The driver ended a customer's rental subscription; its entity id is
+  /// the subscription's local id and its payload holds the ending.
+  customerRentalEnding('customer_rental_ending'),
+
   /// A visit the driver rescheduled to another day; its entity id is the
   /// scheduled visit's id.
   scheduledVisit('scheduled_visit');

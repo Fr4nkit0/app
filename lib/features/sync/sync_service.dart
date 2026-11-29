@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/providers/feature_flags_provider.dart';
 import '../../core/providers/clock_provider.dart';
 import '../../core/services/database.helper.dart';
 import 'pull/address_applier.dart';
@@ -11,9 +13,12 @@ import 'pull/cancellation_applier.dart';
 import 'pull/catalogs_applier.dart';
 import 'pull/container_movement_applier.dart';
 import 'pull/customer_applier.dart';
+import 'pull/customer_rental_applier.dart';
 import 'pull/payment_applier.dart';
 import 'pull/preference_applier.dart';
 import 'pull/product_applier.dart';
+import 'pull/product_credit_applier.dart';
+import 'pull/product_inclusion_applier.dart';
 import 'pull/pull_applier.dart';
 import 'pull/route_applier.dart';
 import 'pull/sale_applier.dart';
@@ -33,10 +38,17 @@ import 'pull/visit_applier.dart';
 /// Never touches `pending_changes`: unsent and rejected changes survive a
 /// bootstrap untouched.
 class SyncService {
-  SyncService(this._dio, this._db, {DateTime Function()? today})
-    : _today = today ?? DateTime.now,
+  SyncService(
+    this._dio,
+    this._db, {
+    DateTime Function()? today,
+    this.rentalSubscription = rentalSubscriptionEnabled,
+  }) : _today = today ?? DateTime.now,
       _catalogs = CatalogsApplier(_db),
-      _products = ProductApplier(_db),
+      _products = ProductApplier(_db, readsRental: rentalSubscription),
+      _inclusions = ProductInclusionApplier(_db),
+      _productCredits = ProductCreditApplier(_db),
+      _rentals = CustomerRentalApplier(_db),
       _customers = CustomerApplier(_db),
       _addresses = AddressApplier(_db),
       _preferences = PreferenceApplier(_db),
@@ -57,11 +69,20 @@ class SyncService {
 
   static const pullCursorKey = 'pull_cursor';
 
+  /// Whether the rental entities are downloaded (S14): `is_rental`,
+  /// `product_inclusions`, `customer_product_credits` and
+  /// `customer_rentals`. Off, they are ignored even when the server sends
+  /// them.
+  final bool rentalSubscription;
+
   final Dio _dio;
   final AppDatabase _db;
   final DateTime Function() _today;
   final CatalogsApplier _catalogs;
   final ProductApplier _products;
+  final ProductInclusionApplier _inclusions;
+  final ProductCreditApplier _productCredits;
+  final CustomerRentalApplier _rentals;
   final CustomerApplier _customers;
   final AddressApplier _addresses;
   final PreferenceApplier _preferences;
@@ -90,6 +111,7 @@ class SyncService {
     _agreements,
     _cancellations,
     _balances,
+    if (rentalSubscription) ...[_inclusions, _productCredits, _rentals],
     _routes,
     _stops,
     _truckInventory,
@@ -148,6 +170,21 @@ class SyncService {
           context,
         );
         await _balances.reconcileCustomer(customerId, c);
+        if (rentalSubscription) {
+          await _rentals.replaceForCustomer(
+            customerId,
+            _listOrNull(c, 'rentals'),
+            context,
+          );
+          await _productCredits.replaceForCustomer(
+            customerId,
+            _listOrNull(c, 'product_credits'),
+            context,
+          );
+        }
+      }
+      if (rentalSubscription) {
+        await _inclusions.store(jsonList(data['product_inclusions']), context);
       }
       final route = data['route'] as Json?;
       if (route != null) {
@@ -222,6 +259,10 @@ class SyncService {
     });
   }
 
+  /// The list under [key], or null when [row] omits it (an older server).
+  static List<Json>? _listOrNull(Json row, String key) =>
+      row.containsKey(key) ? jsonList(row[key]) : null;
+
   Future<String?> _storedCursor() async => (await (_db.select(
     _db.syncStateTable,
   )..where((t) => t.key.equals(pullCursorKey))).getSingleOrNull())?.value;
@@ -238,5 +279,6 @@ final syncServiceProvider = Provider<SyncService>((ref) {
     ref.watch(dioProvider),
     ref.watch(databaseProvider),
     today: ref.watch(clockProvider),
+    rentalSubscription: ref.watch(rentalSubscriptionEnabledProvider),
   );
 });

@@ -86,6 +86,10 @@ class SaleApplier {
         if (productId == null) continue;
         final quantity = toDouble(d['quantity']).round();
         final unitPrice = toPesos(d['unit_price']);
+        // Units taken from the customer's units in favor; absent = 0.
+        final prepaid = d['prepaid_quantity'] == null
+            ? 0
+            : toDouble(d['prepaid_quantity']).round();
         await _db
             .into(_db.saleItemTable)
             .insert(
@@ -93,8 +97,9 @@ class SaleApplier {
                 saleId: saleId,
                 productId: productId,
                 quantity: quantity,
+                prepaidQuantity: Value(prepaid),
                 unitPrice: unitPrice,
-                subtotal: quantity * unitPrice,
+                subtotal: (quantity - prepaid) * unitPrice,
                 agreementServerId: Value(d['customer_agreement_id'] as int?),
                 serverId: Value(d['id'] as int?),
               ),

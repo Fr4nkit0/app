@@ -7,6 +7,7 @@ import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/models/sale_draft_state.dart';
+import 'package:app/features/sales/domain/models/sale_item.dart';
 import 'package:app/features/sales/presentation/widgets/payment_method_icon.dart';
 import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
 import 'package:app/core/widgets/core_horizontal_stepper.dart';
@@ -108,7 +109,12 @@ class SaleStep3Screen extends ConsumerWidget {
                             ),
                           ),
                           // Order detail
-                          SaleStep3ClientCard(draft: draft),
+                          SaleStep3ClientCard(
+                            draft: draft,
+                            onUseUnitsInFavorChanged: ref
+                                .read(saleDraftProvider.notifier)
+                                .setUseUnitsInFavor,
+                          ),
                           _SkeletonSection(draft: draft),
                         ],
                       ),
@@ -255,6 +261,14 @@ class _TotalBlock extends StatelessWidget {
               fontFeatures: tokens.tabularStyle.fontFeatures,
             ),
           ),
+          // The units taken from the customer's units in favor (S13).
+          for (final line in draft.lines)
+            if (line.prepaidQuantity > 0)
+              _CreditLine(
+                icon: Icons.inventory_2_outlined,
+                text: unitsInFavorAppliedText(line),
+                color: tokens.primary,
+              ),
           if (draft.creditApplied > 0) ...[
             _CreditLine(
               icon: Icons.receipt_long_rounded,
@@ -377,14 +391,30 @@ class _CollectedAmountSection extends ConsumerWidget {
 
 // ─── Client + order summary card ──────────────────────────────────────────────
 
+/// "2 Bidón 20L a favor": the units a line takes from the customer's units
+/// in favor, not charged.
+String unitsInFavorAppliedText(SaleItem line) =>
+    '${line.prepaidQuantity} ${line.product.name} a favor';
+
 class SaleStep3ClientCard extends StatelessWidget {
-  const SaleStep3ClientCard({super.key, required this.draft});
+  const SaleStep3ClientCard({
+    super.key,
+    required this.draft,
+    this.onUseUnitsInFavorChanged,
+  });
 
   final SaleDraftState draft;
+
+  /// Turns the customer's units in favor on or off for this sale; the
+  /// switch shows only when a line could take them and this is set.
+  final ValueChanged<bool>? onUseUnitsInFavorChanged;
+
+  static const useUnitsInFavorKey = Key('sale-step3-use-units-in-favor');
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<SalesTokens>()!;
+    final onToggle = onUseUnitsInFavorChanged;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(14),
@@ -396,7 +426,7 @@ class SaleStep3ClientCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ...draft.items.map(
+          ...draft.lines.map(
             (item) => Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Row(
@@ -409,7 +439,10 @@ class SaleStep3ClientCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '${item.quantity}× ${item.product.name}',
+                      item.prepaidQuantity > 0
+                          ? '${item.quantity}× ${item.product.name} '
+                                '(${item.prepaidQuantity} a favor)'
+                          : '${item.quantity}× ${item.product.name}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
@@ -424,6 +457,20 @@ class SaleStep3ClientCard extends StatelessWidget {
               ),
             ),
           ),
+          if (onToggle != null && draft.hasUnitsInFavorToApply)
+            SwitchListTile(
+              key: useUnitsInFavorKey,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Usar unidades a favor'),
+              subtitle: Text(
+                draft.useUnitsInFavor
+                    ? 'Se entregan sin cobrar'
+                    : 'Se cobran todas las unidades',
+              ),
+              value: draft.useUnitsInFavor,
+              onChanged: onToggle,
+            ),
         ],
       ),
     );

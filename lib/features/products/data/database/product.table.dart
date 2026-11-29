@@ -16,6 +16,10 @@ class ProductTable extends Table with Timestamps {
   /// Server id of the product's container type (catalog `container_types`);
   /// null when the product has none or the server did not send it.
   late final containerTypeId = integer().nullable()();
+
+  /// A rental charge (the monthly subscription): no truck stock, and the
+  /// app does not sell it (S12).
+  late final isRental = boolean().withDefault(const Constant(false))();
   // late final created_at = dateTime().withDefault(currentDateAndTime)();
 
   @override
