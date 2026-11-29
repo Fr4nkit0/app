@@ -28,6 +28,7 @@ import 'package:app/features/balance_corrections/data/database/balance_correctio
 import 'package:app/features/rentals/data/database/customer_product_credit.table.dart';
 import 'package:app/features/rentals/data/database/customer_rental.table.dart';
 import 'package:app/features/rentals/data/database/product_inclusion.table.dart';
+import 'package:app/features/rentals/data/database/rental_delivery.table.dart';
 
 import 'database_mixins.dart';
 
@@ -64,6 +65,8 @@ part 'database.helper.g.dart';
     ProductInclusionTable,
     CustomerProductCreditTable,
     CustomerRentalTable,
+    RentalDeliveryTable,
+    RentalDeliveryLineTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -74,21 +77,35 @@ class AppDatabase extends _$AppDatabase {
   /// `route_stops.rescheduled_from_date`; 26 adds `products.is_rental`,
   /// `sale_items.prepaid_quantity` and the rental tables
   /// (`product_inclusions`, `customer_product_credits`, `customer_rentals`);
-  /// 27 adds `customer_rentals.fee`, `charge_day` and `last_charges`.
-  /// Each release is
-  /// installed after syncing what is pending and uninstalling the previous
-  /// one, so no data is carried across versions.
+  /// 27 adds `customer_rentals.fee`, `charge_day` and `last_charges`;
+  /// 28 adds `rental_deliveries`, `rental_delivery_lines` and
+  /// `container_movements.rental_delivery_id`.
+  /// Up to 27 each release was installed after syncing what is pending and
+  /// uninstalling the previous one, so no data is carried across those
+  /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 27;
+  int get schemaVersion => 28;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
     },
-    // Any older schema is rebuilt empty; unsent local data is lost, the same
-    // as reinstalling the app.
+    // Any schema older than 27 is rebuilt empty; unsent local data is lost,
+    // the same as reinstalling the app.
     onUpgrade: (m, from, to) async {
+      if (from >= 27) {
+        // 27 -> 28: rental deliveries (S1).
+        if (from < 28) {
+          await m.createTable(rentalDeliveryTable);
+          await m.createTable(rentalDeliveryLineTable);
+          await m.addColumn(
+            containerMovementTable,
+            containerMovementTable.rentalDeliveryId,
+          );
+        }
+        return;
+      }
       // Reverse declaration order drops dependents before what they reference.
       for (final entity in allSchemaEntities.toList().reversed) {
         await m.drop(entity);

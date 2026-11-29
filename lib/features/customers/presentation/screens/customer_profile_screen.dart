@@ -37,6 +37,7 @@ import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/payments/presentation/register_debt_payment.dart';
 import 'package:app/features/rentals/presentation/widgets/customer_rental_section.dart';
+import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
 
 /// The tabs under the profile header, in order. [rental] shows only with the
 /// rental subscription on.
@@ -678,6 +679,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
             now: ref.watch(clockProvider)(),
             onCancelSale: _cancelSale,
             onCancelPayment: _cancelPayment,
+            onCancelRentalDelivery: _cancelRentalDelivery,
             onShowMore: records.length > limit
                 ? () => setState(() => _recordsLimit += customerRecordsPageSize)
                 : null,
@@ -728,6 +730,20 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
           .read(cancelPaymentUseCaseProvider)
           .execute(paymentId, reason: confirmation.reason),
       done: 'Cobro anulado',
+    );
+  }
+
+  /// Cancels an off-route rental delivery of today: its units in favor and
+  /// stock come back (S1).
+  Future<void> _cancelRentalDelivery(String rentalDeliveryId) async {
+    final confirmation = await confirmCancelRentalDelivery(context);
+    if (confirmation == null || !mounted) return;
+    await runCancellation(
+      context,
+      () => ref
+          .read(cancelRentalDeliveryUseCaseProvider)
+          .execute(rentalDeliveryId, reason: confirmation.reason),
+      done: 'Entrega anulada',
     );
   }
 

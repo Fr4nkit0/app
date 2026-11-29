@@ -29,8 +29,10 @@ class ContainerMovementTable extends Table with Timestamps {
     onDelete: KeyAction.setNull,
   )();
   late final saleId = text().nullable()(); // The sale it delivered with
-  late final reversesMovementId =
-      text().nullable()(); // The movement a server reversal undoes
+  // The rental delivery it delivered with; never set with [saleId].
+  late final rentalDeliveryId = text().nullable()();
+  late final reversesMovementId = text()
+      .nullable()(); // The movement a server reversal undoes
 
   @override
   Set<Column<Object>> get primaryKey => {containerMovementId};

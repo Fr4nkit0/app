@@ -18,6 +18,7 @@ class CustomerHistoryList extends StatelessWidget {
     required this.now,
     required this.onCancelSale,
     required this.onCancelPayment,
+    required this.onCancelRentalDelivery,
     this.onShowMore,
   });
 
@@ -32,6 +33,7 @@ class CustomerHistoryList extends StatelessWidget {
   /// The driver asked to cancel the sale or payment with this id.
   final ValueChanged<String> onCancelSale;
   final ValueChanged<String> onCancelPayment;
+  final ValueChanged<String> onCancelRentalDelivery;
 
   /// Asks for older records; null when every record is shown.
   final VoidCallback? onShowMore;
@@ -66,17 +68,22 @@ class CustomerHistoryList extends StatelessWidget {
     );
   }
 
-  /// Off-route sales and payments; a visit's are cancelled from the visit.
-  Widget _cancelAction(CustomerRecord record) =>
-      record.type == CustomerRecordType.payment
-      ? CancelRecordAction(
-          label: 'Anular cobro',
-          onPressed: () => onCancelPayment(record.id),
-        )
-      : CancelRecordAction(
-          label: 'Anular venta',
-          onPressed: () => onCancelSale(record.id),
-        );
+  /// Off-route sales, payments and rental deliveries; a visit's are
+  /// cancelled from the visit.
+  Widget _cancelAction(CustomerRecord record) => switch (record.type) {
+    CustomerRecordType.payment => CancelRecordAction(
+      label: 'Anular cobro',
+      onPressed: () => onCancelPayment(record.id),
+    ),
+    CustomerRecordType.rentalDelivery => CancelRecordAction(
+      label: 'Anular entrega',
+      onPressed: () => onCancelRentalDelivery(record.id),
+    ),
+    _ => CancelRecordAction(
+      label: 'Anular venta',
+      onPressed: () => onCancelSale(record.id),
+    ),
+  };
 
   static String? _statusLabel(CustomerRecord record) {
     if (!record.isCancelled) return null;
@@ -94,6 +101,7 @@ class CustomerHistoryList extends StatelessWidget {
     CustomerRecordType.sale => Icons.shopping_bag_outlined,
     CustomerRecordType.payment => Icons.payments_outlined,
     CustomerRecordType.containerMovement => Icons.inventory_2_outlined,
+    CustomerRecordType.rentalDelivery => Icons.local_shipping_outlined,
   };
 
   static String _title(CustomerRecordType type) => switch (type) {
@@ -101,6 +109,7 @@ class CustomerHistoryList extends StatelessWidget {
     CustomerRecordType.sale => 'Venta',
     CustomerRecordType.payment => 'Cobro',
     CustomerRecordType.containerMovement => 'Envases',
+    CustomerRecordType.rentalDelivery => 'Entrega de alquiler',
   };
 
   List<String> _details(CustomerRecord record) => switch (record.type) {
@@ -109,6 +118,11 @@ class CustomerHistoryList extends StatelessWidget {
       for (final item in record.saleItems)
         '${item.quantity} × ${item.productName}',
       ?record.saleMethod?.label,
+    ],
+    // Every unit from the units in favor: no amount and no method (S1).
+    CustomerRecordType.rentalDelivery => [
+      for (final item in record.saleItems)
+        '${item.quantity} × ${item.productName}',
     ],
     CustomerRecordType.payment => [
       switch (record.paymentType) {

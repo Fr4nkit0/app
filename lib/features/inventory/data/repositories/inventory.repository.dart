@@ -20,6 +20,14 @@ abstract class InventoryRepository {
   /// the use case's unit of work.
   Future<void> reverseSaleMovements(String saleId, {required DateTime at});
 
+  /// Takes the movements recorded with the rental delivery
+  /// [rentalDeliveryId] back out of custody, the same way as
+  /// [reverseSaleMovements]; run it inside the use case's unit of work.
+  Future<void> reverseRentalDeliveryMovements(
+    String rentalDeliveryId, {
+    required DateTime at,
+  });
+
   Stream<List<CustomerContainerBalance>> watchContainerBalances(
     String customerId,
   );
@@ -67,6 +75,7 @@ class DriftInventoryRepository implements InventoryRepository {
             visitId: Value(movement.visitId),
             routeId: Value(movement.routeId),
             saleId: Value(movement.saleId),
+            rentalDeliveryId: Value(movement.rentalDeliveryId),
           ),
         );
 
@@ -90,6 +99,10 @@ class DriftInventoryRepository implements InventoryRepository {
         'routeId': movement.routeId,
         'saleId': movement.saleId,
         'createdAt': movement.createdAt.toIso8601String(),
+        // Only on a rental delivery's movement, so every other payload
+        // stays as it was.
+        if (movement.rentalDeliveryId != null)
+          'rentalDeliveryId': movement.rentalDeliveryId,
       },
     );
   }
@@ -100,15 +113,30 @@ class DriftInventoryRepository implements InventoryRepository {
   /// cancellation. The bootstrap links the server's reversals to this row
   /// instead of storing them again. A movement already reversed is skipped.
   @override
-  Future<void> reverseSaleMovements(
-    String saleId, {
+  Future<void> reverseSaleMovements(String saleId, {required DateTime at}) =>
+      _reverseMovements((t) => t.saleId.equals(saleId), at: at, saleId: saleId);
+
+  /// Like [reverseSaleMovements], for the movements of a cancelled rental
+  /// delivery: its reversals point at the delivery.
+  @override
+  Future<void> reverseRentalDeliveryMovements(
+    String rentalDeliveryId, {
     required DateTime at,
+  }) => _reverseMovements(
+    (t) => t.rentalDeliveryId.equals(rentalDeliveryId),
+    at: at,
+    rentalDeliveryId: rentalDeliveryId,
+  );
+
+  Future<void> _reverseMovements(
+    Expression<bool> Function($ContainerMovementTableTable t) linked, {
+    required DateTime at,
+    String? saleId,
+    String? rentalDeliveryId,
   }) async {
-    final movements =
-        await (_db.select(_db.containerMovementTable)..where(
-              (t) => t.saleId.equals(saleId) & t.reversesMovementId.isNull(),
-            ))
-            .get();
+    final movements = await (_db.select(
+      _db.containerMovementTable,
+    )..where((t) => linked(t) & t.reversesMovementId.isNull())).get();
     for (final movement in movements) {
       final reversed =
           await (_db.select(_db.containerMovementTable)
@@ -132,6 +160,7 @@ class DriftInventoryRepository implements InventoryRepository {
               visitId: Value(movement.visitId),
               routeId: Value(movement.routeId),
               saleId: Value(saleId),
+              rentalDeliveryId: Value(rentalDeliveryId),
               reversesMovementId: Value(movement.containerMovementId),
             ),
           );
@@ -355,6 +384,7 @@ class DriftInventoryRepository implements InventoryRepository {
         visitId: row.visitId,
         routeId: row.routeId,
         saleId: row.saleId,
+        rentalDeliveryId: row.rentalDeliveryId,
       );
 
   RouteInventoryLoad _rowToLoad(RouteInventoryLoadTableData row) =>

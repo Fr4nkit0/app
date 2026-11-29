@@ -12,6 +12,7 @@ class ContainerMovement {
     this.visitId,
     this.routeId,
     this.saleId,
+    this.rentalDeliveryId,
   });
 
   final String id;
@@ -27,6 +28,10 @@ class ContainerMovement {
   /// without a sale.
   final String? saleId;
 
+  /// The rental delivery it was delivered and returned with (S1); never
+  /// set together with [saleId].
+  final String? rentalDeliveryId;
+
   /// This movement, recorded with the sale [saleId].
   ContainerMovement withSale(String saleId) => ContainerMovement(
     id: id,
@@ -39,6 +44,20 @@ class ContainerMovement {
     routeId: routeId,
     saleId: saleId,
   );
+
+  /// This movement, recorded with the rental delivery [rentalDeliveryId].
+  ContainerMovement withRentalDelivery(String rentalDeliveryId) =>
+      ContainerMovement(
+        id: id,
+        customerId: customerId,
+        containerType: containerType,
+        deliveredQuantity: deliveredQuantity,
+        returnedQuantity: returnedQuantity,
+        createdAt: createdAt,
+        visitId: visitId,
+        routeId: routeId,
+        rentalDeliveryId: rentalDeliveryId,
+      );
 
   /// Net change in containers at the customer's location.
   /// Positive = more containers delivered, negative = more returned.
