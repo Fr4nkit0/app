@@ -7,6 +7,8 @@ import 'package:app/features/inventory/data/repositories/inventory.repository.da
 import 'package:app/features/inventory/domain/models/container_movement.dart';
 import 'package:app/features/products/data/repositories/product.repository.dart';
 import 'package:app/features/rentals/data/repositories/rental.repository.dart';
+import 'package:app/features/rentals/domain/models/rental_delivery.dart';
+import 'package:app/features/rentals/domain/usecases/register_rental_delivery.usecase.dart';
 import 'package:app/features/rentals/domain/rental_dates.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/models/sale.dart';
@@ -22,18 +24,24 @@ String _uuidV4() => const Uuid().v4();
 /// the bidones left now as a normal sale whose lines are all prepaid (it
 /// charges nothing and consumes the units just credited). The first fee is
 /// charged by the server and arrives with the next pull.
+///
+/// With rental deliveries on ([registerDelivery] set), those bidones are a
+/// rental delivery instead of a $0 sale (S1): they travel as their own
+/// `rental_deliveries` record, not with the start.
 class StartRentalUseCase {
   StartRentalUseCase(
     this._rentals, {
     required InventoryRepository inventory,
     required ProductRepository products,
     required RegisterSaleUseCase registerSale,
+    RegisterRentalDeliveryUseCase? registerDelivery,
     required TransactionRunner transaction,
     DateTime Function()? now,
     String Function() newId = _uuidV4,
   }) : _inventory = inventory,
        _products = products,
        _registerSale = registerSale,
+       _registerDelivery = registerDelivery,
        _transaction = transaction,
        _now = now ?? DateTime.now,
        _newId = newId;
@@ -42,6 +50,7 @@ class StartRentalUseCase {
   final InventoryRepository _inventory;
   final ProductRepository _products;
   final RegisterSaleUseCase _registerSale;
+  final RegisterRentalDeliveryUseCase? _registerDelivery;
   final TransactionRunner _transaction;
   final DateTime Function() _now;
   final String Function() _newId;
@@ -121,6 +130,34 @@ class StartRentalUseCase {
         );
       }
       if (included == null) return;
+      final bidonesMovements = [
+        if (included.containerType case final type?)
+          ContainerMovement(
+            id: _newId(),
+            customerId: customer.id,
+            containerType: type,
+            deliveredQuantity: bidones,
+            returnedQuantity: 0,
+            createdAt: at,
+            visitId: visitId,
+          ),
+      ];
+      final registerDelivery = _registerDelivery;
+      if (registerDelivery != null) {
+        await registerDelivery.execute(
+          RentalDelivery(
+            id: _newId(),
+            customerId: customer.id,
+            date: at,
+            visitId: visitId,
+            lines: [
+              RentalDeliveryLine(productId: included.id, quantity: bidones),
+            ],
+          ),
+          containerMovements: bidonesMovements,
+        );
+        return;
+      }
       await _registerSale.execute(
         Sale(
           id: _newId(),
@@ -137,18 +174,7 @@ class StartRentalUseCase {
           date: at,
           visitId: visitId,
         ),
-        containerMovements: [
-          if (included.containerType case final type?)
-            ContainerMovement(
-              id: _newId(),
-              customerId: customer.id,
-              containerType: type,
-              deliveredQuantity: bidones,
-              returnedQuantity: 0,
-              createdAt: at,
-              visitId: visitId,
-            ),
-        ],
+        containerMovements: bidonesMovements,
       );
     });
   }

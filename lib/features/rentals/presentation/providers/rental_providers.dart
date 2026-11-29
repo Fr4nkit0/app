@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:app/core/providers/clock_provider.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
@@ -13,6 +14,7 @@ import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/usecases/end_rental.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/schedule_rental.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
+import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
 import 'package:app/features/sales/presentation/providers/register_sale_usecase_provider.dart';
 
 final rentalRepositoryProvider = Provider<RentalRepository>(
@@ -59,6 +61,11 @@ final startRentalUseCaseProvider = Provider<StartRentalUseCase>(
     inventory: ref.watch(inventoryRepositoryProvider),
     products: ref.watch(driftProductRepositoryProvider),
     registerSale: ref.watch(registerSaleUseCaseProvider),
+    // The bidones left with the start are a rental delivery, not a $0
+    // sale, only with rental deliveries on (S1).
+    registerDelivery: ref.watch(rentalDeliveriesEnabledProvider)
+        ? ref.watch(registerRentalDeliveryUseCaseProvider)
+        : null,
     transaction: ref.watch(transactionRunnerProvider),
     now: ref.watch(clockProvider),
   ),

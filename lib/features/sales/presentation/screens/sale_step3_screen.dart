@@ -130,6 +130,7 @@ class SaleStep3Screen extends ConsumerWidget {
                           // Order detail
                           SaleStep3ClientCard(
                             draft: draft,
+                            isRentalDelivery: isRentalDelivery,
                             onUseUnitsInFavorChanged: ref
                                 .read(saleDraftProvider.notifier)
                                 .setUseUnitsInFavor,
@@ -457,9 +458,14 @@ class SaleStep3ClientCard extends StatelessWidget {
     super.key,
     required this.draft,
     this.onUseUnitsInFavorChanged,
+    this.isRentalDelivery = false,
   });
 
   final SaleDraftState draft;
+
+  /// Every unit comes from the units in favor (S1): each line shows
+  /// "a favor" instead of a $0 price.
+  final bool isRentalDelivery;
 
   /// Turns the customer's units in favor on or off for this sale; the
   /// switch shows only when a line could take them and this is set.
@@ -495,7 +501,7 @@ class SaleStep3ClientCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      item.prepaidQuantity > 0
+                      item.prepaidQuantity > 0 && !isRentalDelivery
                           ? '${item.quantity}× ${item.product.name} '
                                 '(${item.prepaidQuantity} a favor)'
                           : '${item.quantity}× ${item.product.name}',
@@ -503,7 +509,7 @@ class SaleStep3ClientCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    formatMoney(item.subtotal),
+                    isRentalDelivery ? 'a favor' : formatMoney(item.subtotal),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       fontFeatures: tokens.tabularStyle.fontFeatures,

@@ -162,6 +162,40 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 6));
   });
 
+  testWidgets('the order card of a rental delivery shows "a favor" instead of '
+      '\$0 next to each line', (tester) async {
+    await pumpScreen(tester, deliveriesOn: true);
+
+    final card = find.byType(SaleStep3ClientCard);
+    expect(
+      find.descendant(of: card, matching: find.text('3× Bidón 20L')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('a favor')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: card, matching: find.text('\$0')), findsNothing);
+  });
+
+  testWidgets('with rental deliveries off the order card keeps the \$0 of a '
+      'fully prepaid line', (tester) async {
+    await pumpScreen(tester, deliveriesOn: false);
+
+    final card = find.byType(SaleStep3ClientCard);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text('3× Bidón 20L (3 a favor)'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('\$0')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('with some units charged the payment grid stays and Confirmar '
       'waits for a method', (tester) async {
     await pumpScreen(tester, deliveriesOn: true, units: 2);

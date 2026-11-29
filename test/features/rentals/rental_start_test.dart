@@ -12,6 +12,8 @@ import 'package:app/features/inventory/data/repositories/inventory.repository.da
 import 'package:app/features/payments/data/repositories/payment.repository.dart';
 import 'package:app/features/products/data/repositories/drift.product.repository.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental.repository.dart';
+import 'package:app/features/rentals/data/repositories/drift_rental_delivery.repository.dart';
+import 'package:app/features/rentals/domain/usecases/register_rental_delivery.usecase.dart';
 import 'package:app/features/rentals/domain/rental_dates.dart';
 import 'package:app/features/rentals/domain/usecases/schedule_rental.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
@@ -196,6 +198,58 @@ void main() {
           PendingEntity.sale,
         ]),
       );
+    });
+
+    test('with rental deliveries on, the bidones left are a rental delivery '
+        'instead of a \$0 sale (S1)', () async {
+      await StartRentalUseCase(
+        DriftRentalRepository(db),
+        inventory: DriftInventoryRepository(db),
+        products: DriftProductRepository(db),
+        registerSale: RegisterSaleUseCase(
+          saleRepo: DriftSaleRepository(db),
+          paymentRepo: DriftPaymentRepository(db),
+          inventoryRepo: DriftInventoryRepository(db),
+          transaction: driftTransactionRunner(db),
+        ),
+        registerDelivery: RegisterRentalDeliveryUseCase(
+          repository: DriftRentalDeliveryRepository(db),
+          inventory: DriftInventoryRepository(db),
+          transaction: driftTransactionRunner(db),
+        ),
+        transaction: driftTransactionRunner(db),
+        now: () => now,
+      ).execute(
+        customer: customer,
+        productId: 'rental',
+        dispenserDelivered: true,
+        bidones: 3,
+        visitId: 'stop-1',
+      );
+
+      expect(await db.select(db.saleTable).get(), isEmpty);
+      expect(await db.select(db.saleItemTable).get(), isEmpty);
+      final delivery = await db.select(db.rentalDeliveryTable).getSingle();
+      expect(delivery.customerId, 'c-1');
+      expect(delivery.visitId, 'stop-1');
+      expect(delivery.deliveryDate, now);
+      final line = await db.select(db.rentalDeliveryLineTable).getSingle();
+      expect((line.productId, line.quantity), ('water', 3));
+      final bidones = (await db.select(db.containerMovementTable).get())
+          .singleWhere((m) => m.containerType == 'BIDON_20L');
+      expect(bidones.deliveredQuantity, 3);
+      expect(bidones.rentalDeliveryId, delivery.rentalDeliveryId);
+      expect(bidones.saleId, isNull);
+      // 4 included first, then the delivery takes 3.
+      expect(await unitsOfWater(), 1);
+      final water = await (db.select(
+        db.productTable,
+      )..where((t) => t.productId.equals('water'))).getSingle();
+      expect(water.stock, 7);
+      final entities = [for (final c in await pending()) c.entity];
+      expect(entities.first, PendingEntity.customerRentalStart);
+      expect(entities, contains(PendingEntity.rentalDelivery));
+      expect(entities, isNot(contains(PendingEntity.sale)));
     });
 
     test('0 bidones leaves no sale and all included units in favor', () async {
