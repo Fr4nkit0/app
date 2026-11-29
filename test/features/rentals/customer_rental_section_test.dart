@@ -9,6 +9,7 @@ import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
 import 'package:app/features/rentals/presentation/widgets/end_rental_sheet.dart';
+import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 
@@ -105,37 +106,36 @@ void main() {
       'units in favor', (tester) async {
     await pumpProfile(tester, flag: true);
 
-    expect(find.text('Abono activo · próximo cargo 05/12'), findsOneWidget);
-    expect(find.text('4 Bidón 20L a favor'), findsOneWidget);
-    expect(find.text('Dar de baja el abono'), findsOneWidget);
+    expect(find.text('Alquiler del dispenser'), findsOneWidget);
+    expect(find.text('Activo · Próximo cobro 05/12'), findsOneWidget);
+    expect(find.text('4 bidones a favor'), findsOneWidget);
+    expect(find.text('Dar de baja el alquiler'), findsOneWidget);
+    expect(find.textContaining('bono'), findsNothing);
     await unmount(tester);
   });
 
   testWidgets('with the flag off nothing of it shows', (tester) async {
     await pumpProfile(tester, flag: false);
 
-    expect(find.textContaining('Abono activo'), findsNothing);
+    expect(find.textContaining('Alquiler'), findsNothing);
     expect(find.textContaining('a favor'), findsNothing);
-    expect(find.text('Dar de baja el abono'), findsNothing);
+    expect(find.text('Dar de baja el alquiler'), findsNothing);
     await unmount(tester);
   });
 
-  testWidgets('ending it asks for a reason, "Otro" needs the text, and the '
-      'ending is queued', (tester) async {
+  testWidgets('ending it asks for a reason and whether the dispenser came '
+      'back, "Otro" needs the text, and the ending is queued', (tester) async {
     await pumpProfile(tester, flag: true);
 
-    await tester.ensureVisible(find.text('Dar de baja el abono'));
-    await tester.tap(find.text('Dar de baja el abono'));
+    await tester.ensureVisible(find.text('Dar de baja el alquiler'));
+    await tester.tap(find.text('Dar de baja el alquiler'));
     await settle(tester);
 
-    for (final reason in [
-      'Dejó de pagar',
-      'Devolvió el dispenser',
-      'Se mudó',
-      'Otro',
-    ]) {
+    for (final reason in ['Dejó de pagar', 'Se mudó', 'Otro']) {
       expect(find.text(reason), findsOneWidget);
     }
+    expect(find.text('Devolvió el dispenser'), findsNothing);
+    expect(find.text('¿Devolvió el dispenser?'), findsOneWidget);
     final confirm = find.byKey(EndRentalSheet.confirmKey);
     expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
 
@@ -147,6 +147,10 @@ void main() {
       'Cerró el local',
     );
     await tester.pump();
+    // The dispenser question still needs an answer.
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.tap(find.byKey(EndRentalSheet.returnedNoKey));
+    await tester.pump();
     expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
 
     await tester.tap(confirm);
@@ -157,7 +161,201 @@ void main() {
     expect(rental.endReason, 'Cerró el local');
     final queued = await DriftPendingChangeRepository(db).getPending();
     expect(queued.single.entity, PendingEntity.customerRentalEnding);
-    expect(find.textContaining('Abono activo'), findsNothing);
+    expect(await db.select(db.containerMovementTable).get(), isEmpty);
+    expect(find.text('Alquiler del dispenser'), findsNothing);
     await unmount(tester);
+  });
+
+  testWidgets('answering "Sí" records the dispenser return with the ending', (
+    tester,
+  ) async {
+    await db
+        .into(db.containerTypeTable)
+        .insert(
+          ContainerTypeTableCompanion.insert(
+            id: const drift.Value(5),
+            code: 'FRIO_Y_CALOR',
+          ),
+        );
+    await (db.update(db.productTable)
+          ..where((t) => t.productId.equals('rental')))
+        .write(const ProductTableCompanion(containerTypeId: drift.Value(5)));
+    await pumpProfile(tester, flag: true);
+
+    await tester.ensureVisible(find.text('Dar de baja el alquiler'));
+    await tester.tap(find.text('Dar de baja el alquiler'));
+    await settle(tester);
+    await tester.tap(find.text('Dejó de pagar'));
+    await tester.tap(find.byKey(EndRentalSheet.returnedYesKey));
+    await tester.pump();
+    await tester.tap(find.byKey(EndRentalSheet.confirmKey));
+    await settle(tester);
+
+    final movement = await db.select(db.containerMovementTable).getSingle();
+    expect(movement.containerType, 'FRIO_Y_CALOR');
+    expect(movement.returnedQuantity, 1);
+    expect(find.text('Alquiler dado de baja'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  group('start and charge day (S17)', () {
+    Future<void> seedCatalog() async {
+      for (final (id, code) in [(1, 'BIDON_20L'), (5, 'FRIO_Y_CALOR')]) {
+        await db
+            .into(db.containerTypeTable)
+            .insert(
+              ContainerTypeTableCompanion.insert(
+                id: drift.Value(id),
+                code: code,
+              ),
+            );
+      }
+      await (db.update(db.productTable)
+            ..where((t) => t.productId.equals('rental')))
+          .write(const ProductTableCompanion(containerTypeId: drift.Value(5)));
+      await (db.update(db.productTable)
+            ..where((t) => t.productId.equals('water')))
+          .write(
+            const ProductTableCompanion(
+              containerTypeId: drift.Value(1),
+              stock: drift.Value(10),
+            ),
+          );
+      await db
+          .into(db.productInclusionTable)
+          .insert(
+            ProductInclusionTableCompanion.insert(
+              productId: 'rental',
+              includedProductId: 'water',
+              quantity: 4,
+            ),
+          );
+      await db.delete(db.customerRentalTable).go();
+    }
+
+    testWidgets('a customer without an active rental can start one: product, '
+        'dispenser and how many bidones to leave', (tester) async {
+      await seedCatalog();
+      await pumpProfile(tester, flag: true);
+
+      final action = find.text('Dar de alta el alquiler');
+      expect(action, findsOneWidget);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await settle(tester);
+
+      expect(find.text('Alquiler'), findsWidgets);
+      expect(find.text('Entregó el dispenser'), findsOneWidget);
+      expect(find.byKey(StartRentalSheet.bidonesCountKey), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey))
+            .data,
+        '4',
+      );
+      await tester.tap(find.byKey(StartRentalSheet.fewerKey));
+      await tester.pump();
+      expect(
+        tester
+            .widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey))
+            .data,
+        '3',
+      );
+      // Never above the included quantity.
+      await tester.tap(find.byKey(StartRentalSheet.moreKey));
+      await tester.tap(find.byKey(StartRentalSheet.moreKey));
+      await tester.pump();
+      expect(
+        tester
+            .widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey))
+            .data,
+        '4',
+      );
+      await tester.tap(find.byKey(StartRentalSheet.fewerKey));
+      await tester.pump();
+
+      await tester.tap(find.byKey(StartRentalSheet.confirmKey));
+      await settle(tester);
+
+      final rental = await db.select(db.customerRentalTable).getSingle();
+      expect(rental.enabled, isTrue);
+      expect(rental.startedOn, isNotNull);
+      final movements = await db.select(db.containerMovementTable).get();
+      expect(
+        movements.where((m) => m.containerType == 'FRIO_Y_CALOR').single
+            .deliveredQuantity,
+        1,
+      );
+      // 4 already in favor + 4 included - 3 left now.
+      expect(
+        (await db.select(db.customerProductCreditTable).getSingle()).balance,
+        5,
+      );
+      expect(find.text('Alquiler dado de alta'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('with the flag off there is no start action', (tester) async {
+      await seedCatalog();
+      await pumpProfile(tester, flag: false);
+
+      expect(find.text('Dar de alta el alquiler'), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('an active rental shows no start action; an undated one '
+        'offers to load the charge day', (tester) async {
+      await (db.update(db.customerRentalTable)
+            ..where((t) => t.rentalId.equals('rent-1')))
+          .write(
+            const CustomerRentalTableCompanion(
+              startedOn: drift.Value(null),
+              nextChargeOn: drift.Value(null),
+              fee: drift.Value(43000),
+            ),
+          );
+      await pumpProfile(tester, flag: true);
+
+      expect(find.text('Dar de alta el alquiler'), findsNothing);
+      expect(find.text('Sin día de cobro'), findsOneWidget);
+      expect(find.text('Cuota \$43.000'), findsOneWidget);
+      final load = find.text('Cargar día de cobro');
+      expect(load, findsOneWidget);
+      await tester.ensureVisible(load);
+      await tester.tap(load);
+      await settle(tester);
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+
+      final rental = await db.select(db.customerRentalTable).getSingle();
+      expect(rental.chargeDay, isNotNull);
+      expect(rental.nextChargeOn, isNotNull);
+      final queued = await DriftPendingChangeRepository(db).getPending();
+      expect(queued.single.entity, PendingEntity.customerRentalSchedule);
+      await unmount(tester);
+    });
+
+    testWidgets('a dated rental shows its fee, charge day and last charges '
+        'and no charge-day action', (tester) async {
+      await (db.update(db.customerRentalTable)
+            ..where((t) => t.rentalId.equals('rent-1')))
+          .write(
+            const CustomerRentalTableCompanion(
+              fee: drift.Value(43000),
+              chargeDay: drift.Value(5),
+              lastCharges: drift.Value(
+                '[{"period_start":"2026-11-05","amount":43000}]',
+              ),
+            ),
+          );
+      await pumpProfile(tester, flag: true);
+
+      expect(find.text('Cuota \$43.000'), findsOneWidget);
+      expect(find.text('Día de cobro 5'), findsOneWidget);
+      expect(find.text('Últimos cobros'), findsOneWidget);
+      expect(find.text('05/11/2026 · \$43.000'), findsOneWidget);
+      expect(find.text('Cargar día de cobro'), findsNothing);
+      await unmount(tester);
+    });
   });
 }

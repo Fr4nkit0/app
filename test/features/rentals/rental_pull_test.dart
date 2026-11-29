@@ -3,6 +3,8 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/services/database.helper.dart';
+import 'package:app/features/rentals/data/repositories/drift_rental.repository.dart';
+import 'package:app/features/rentals/domain/models/customer_rental.dart';
 import 'package:app/features/sync/pull/customer_rental_applier.dart';
 import 'package:app/features/sync/pull/product_applier.dart';
 import 'package:app/features/sync/pull/product_credit_applier.dart';
@@ -199,6 +201,107 @@ void main() {
     expect(rental.endReason, 'Se mudó');
   });
 
+  test('customer_rentals bring the fee, the charge day and the last charges '
+      'as whole pesos (S17 c)', () async {
+    await CustomerRentalApplier(db).applyChanges({
+      'customer_rentals': [
+        {
+          'id': 80,
+          'customer_id': 11,
+          'product_id': 3,
+          'started_on': '2026-11-05',
+          'next_charge_on': '2026-12-05',
+          'enabled': true,
+          'fee': '43000.00',
+          'charge_day': 5,
+          'last_charges': [
+            {'period_start': '2026-11-05', 'amount': '43000.00'},
+            {'period_start': '2026-10-05', 'amount': '41500.50'},
+          ],
+        },
+      ],
+    }, await pullContext(db));
+
+    final rental = (await DriftRentalRepository(
+      db,
+    ).watchActiveRentals('cust-1').first).single;
+    expect(rental.fee, 43000);
+    expect(rental.chargeDay, 5);
+    expect(rental.lastCharges, const [
+      RentalCharge(periodStart: '2026-11-05', amount: 43000),
+      RentalCharge(periodStart: '2026-10-05', amount: 41501),
+    ]);
+  });
+
+  test('an undated rental has no charge day, and an older server without '
+      'the new fields stores none', () async {
+    await CustomerRentalApplier(db).applyChanges({
+      'customer_rentals': [
+        {
+          'id': 81,
+          'customer_id': 11,
+          'product_id': 3,
+          'started_on': null,
+          'next_charge_on': null,
+          'enabled': true,
+          'fee': '43000.00',
+          'charge_day': null,
+          'last_charges': <Object>[],
+        },
+        {
+          'id': 82,
+          'customer_id': 11,
+          'product_id': 1,
+          'started_on': '2026-11-05',
+          'next_charge_on': '2026-12-05',
+          'enabled': true,
+        },
+      ],
+    }, await pullContext(db));
+
+    final rentals = await DriftRentalRepository(
+      db,
+    ).watchActiveRentals('cust-1').first;
+    final undated = rentals.singleWhere((r) => r.productId == 'rental');
+    expect(undated.fee, 43000);
+    expect(undated.chargeDay, isNull);
+    expect(undated.lastCharges, isEmpty);
+    final older = rentals.singleWhere((r) => r.productId == 'water');
+    expect(older.fee, isNull);
+    expect(older.chargeDay, isNull);
+    expect(older.lastCharges, isEmpty);
+  });
+
+  test('last_charges keep the newest 3 in the order sent', () async {
+    await CustomerRentalApplier(db).applyChanges({
+      'customer_rentals': [
+        {
+          'id': 80,
+          'customer_id': 11,
+          'product_id': 3,
+          'started_on': '2026-08-05',
+          'next_charge_on': '2026-12-05',
+          'enabled': true,
+          'last_charges': [
+            {'period_start': '2026-11-05', 'amount': '43000.00'},
+            {'period_start': '2026-10-05', 'amount': '43000.00'},
+            {'period_start': '2026-09-05', 'amount': '40000.00'},
+            {'period_start': '2026-08-05', 'amount': '40000.00'},
+          ],
+        },
+      ],
+    }, await pullContext(db));
+
+    final rental = (await DriftRentalRepository(
+      db,
+    ).watchActiveRentals('cust-1').first).single;
+    expect([for (final c in rental.lastCharges) c.periodStart], [
+      '2026-11-05',
+      '2026-10-05',
+      '2026-09-05',
+    ]);
+  });
+
   group('SyncService', () {
     Map<String, dynamic> pullData() => {
       'products': [
@@ -331,6 +434,11 @@ void main() {
                       'ended_at': null,
                       'end_reason': null,
                       'activated_at': '2026-11-05T13:00:00.000000Z',
+                      'fee': '43000.00',
+                      'charge_day': 5,
+                      'last_charges': [
+                        {'period_start': '2026-11-05', 'amount': '43000.00'},
+                      ],
                     },
                     {
                       'id': 81,
@@ -368,6 +476,14 @@ void main() {
       expect(rentals.first.productId, 'rental');
       expect(rentals.first.enabled, isTrue);
       expect(rentals.first.activatedAt!.toUtc(), DateTime.utc(2026, 11, 5, 13));
+      expect(rentals.first.fee, 43000);
+      expect(rentals.first.chargeDay, 5);
+      final shown = (await DriftRentalRepository(
+        db,
+      ).watchActiveRentals('cust-1').first).single;
+      expect(shown.lastCharges, const [
+        RentalCharge(periodStart: '2026-11-05', amount: 43000),
+      ]);
       expect(rentals.last.enabled, isFalse);
       expect(rentals.last.endedAt!.toUtc(), DateTime.utc(2026, 6, 1, 10));
       expect(rentals.last.endReason, 'Dejó de pagar');

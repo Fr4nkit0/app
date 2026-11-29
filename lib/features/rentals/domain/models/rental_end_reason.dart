@@ -1,7 +1,7 @@
-/// Why the driver ends a subscription (S13): a fixed list plus free text.
+/// Why the driver ends a rental (S13, S16 c): a fixed list plus free text.
+/// Whether the dispenser came back is asked apart.
 enum RentalEndReason {
   stoppedPaying('Dejó de pagar'),
-  returnedDispenser('Devolvió el dispenser'),
   moved('Se mudó'),
 
   /// Needs the driver's own text, which is what is sent.

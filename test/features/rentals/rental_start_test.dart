@@ -1,0 +1,522 @@
+import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' as drift;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:app/core/errors/domain_failure.dart';
+import 'package:app/core/presentation/rejection_message.dart';
+import 'package:app/core/services/database.helper.dart';
+import 'package:app/core/usecases/drift_transaction_runner.dart';
+import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
+import 'package:app/features/payments/data/repositories/payment.repository.dart';
+import 'package:app/features/products/data/repositories/drift.product.repository.dart';
+import 'package:app/features/rentals/data/repositories/drift_rental.repository.dart';
+import 'package:app/features/rentals/domain/rental_dates.dart';
+import 'package:app/features/rentals/domain/usecases/schedule_rental.usecase.dart';
+import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
+import 'package:app/features/sales/data/repositories/drift.sale.repository.dart';
+import 'package:app/features/sales/domain/usecases/register_sale.usecase.dart';
+import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
+import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/sync/push/customer_rental_schedule_pusher.dart';
+import 'package:app/features/sync/push/customer_rental_start_pusher.dart';
+import 'package:app/features/sync/push/entity_pusher.dart';
+import 'package:app/features/sync/sync_engine.dart';
+import 'package:app/features/sync/sync_service.dart';
+
+import '../../support/fake_http_adapter.dart';
+
+/// Starting a rental from the app and loading its charge day (S17 a, b).
+void main() {
+  group('sameDayNextMonth', () {
+    test('keeps the day, clamped to the end of the month', () {
+      expect(sameDayNextMonth(DateTime(2026, 11, 28)), '2026-12-28');
+      expect(sameDayNextMonth(DateTime(2026, 12, 15)), '2027-01-15');
+      expect(sameDayNextMonth(DateTime(2026, 1, 31)), '2026-02-28');
+      expect(sameDayNextMonth(DateTime(2028, 1, 31)), '2028-02-29');
+      expect(sameDayNextMonth(DateTime(2026, 3, 31)), '2026-04-30');
+    });
+  });
+
+  group('nextChargeFrom', () {
+    test('a future charge day is the next charge', () {
+      expect(nextChargeFrom('2026-12-05', DateTime(2026, 11, 28)), '2026-12-05');
+    });
+
+    test('today or a past day is charged now: the next one is a month '
+        'later, clamped', () {
+      expect(nextChargeFrom('2026-11-28', DateTime(2026, 11, 28)), '2026-12-28');
+      expect(nextChargeFrom('2026-10-31', DateTime(2026, 11, 28)), '2026-11-30');
+    });
+  });
+
+  late AppDatabase db;
+  final now = DateTime(2026, 11, 28, 10, 30);
+  final customer = Customer(
+    id: 'c-1',
+    name: 'Kiosco',
+    addresses: const [],
+    preferences: const [],
+  );
+
+  setUp(() async {
+    db = AppDatabase(NativeDatabase.memory());
+    await db
+        .into(db.customerTable)
+        .insert(
+          CustomerTableCompanion.insert(
+            customerId: const drift.Value('c-1'),
+            name: 'Kiosco',
+            serverId: const drift.Value(10),
+          ),
+        );
+    for (final (id, code) in [(1, 'BIDON_20L'), (5, 'FRIO_Y_CALOR')]) {
+      await db
+          .into(db.containerTypeTable)
+          .insert(
+            ContainerTypeTableCompanion.insert(
+              id: drift.Value(id),
+              code: code,
+            ),
+          );
+    }
+    for (final (id, name, serverId, rental, type, price) in [
+      ('water', 'Bidón 20L', 1, false, 1, 6500),
+      ('rental', 'Alquiler', 3, true, 5, 43000),
+    ]) {
+      await db
+          .into(db.productTable)
+          .insert(
+            ProductTableCompanion.insert(
+              productId: drift.Value(id),
+              name: name,
+              price: price,
+              stock: const drift.Value(10),
+              isRental: drift.Value(rental),
+              containerTypeId: drift.Value(type),
+              serverId: drift.Value(serverId),
+            ),
+          );
+    }
+    await db
+        .into(db.productInclusionTable)
+        .insert(
+          ProductInclusionTableCompanion.insert(
+            productId: 'rental',
+            includedProductId: 'water',
+            quantity: 4,
+            serverId: const drift.Value(50),
+          ),
+        );
+  });
+  tearDown(() => db.close());
+
+  Future<List<PendingChange>> pending() =>
+      DriftPendingChangeRepository(db).getPending();
+
+  StartRentalUseCase startUseCase() => StartRentalUseCase(
+    DriftRentalRepository(db),
+    inventory: DriftInventoryRepository(db),
+    products: DriftProductRepository(db),
+    registerSale: RegisterSaleUseCase(
+      saleRepo: DriftSaleRepository(db),
+      paymentRepo: DriftPaymentRepository(db),
+      inventoryRepo: DriftInventoryRepository(db),
+      transaction: driftTransactionRunner(db),
+    ),
+    transaction: driftTransactionRunner(db),
+    now: () => now,
+  );
+
+  Future<void> start({
+    int bidones = 3,
+    bool dispenser = true,
+    String? visitId,
+  }) => startUseCase().execute(
+    customer: customer,
+    productId: 'rental',
+    dispenserDelivered: dispenser,
+    bidones: bidones,
+    visitId: visitId,
+  );
+
+  Future<int> unitsOfWater() async =>
+      (await db.select(db.customerProductCreditTable).getSingle()).balance;
+
+  group('starting a rental', () {
+    test('creates the active rental, the dispenser delivery, credits the '
+        'included bidones and leaves some with a prepaid sale', () async {
+      await start();
+
+      final rental = await db.select(db.customerRentalTable).getSingle();
+      expect(rental.customerId, 'c-1');
+      expect(rental.productId, 'rental');
+      expect(rental.enabled, isTrue);
+      expect(rental.startedOn, '2026-11-28');
+      expect(rental.nextChargeOn, '2026-12-28');
+      expect(rental.serverId, isNull);
+
+      final movements = await db.select(db.containerMovementTable).get();
+      final dispenser = movements.singleWhere(
+        (m) => m.containerType == 'FRIO_Y_CALOR',
+      );
+      expect(dispenser.deliveredQuantity, 1);
+      expect(dispenser.returnedQuantity, 0);
+      expect(dispenser.saleId, isNull);
+
+      final sale = await db.select(db.saleTable).getSingle();
+      expect(sale.customerId, 'c-1');
+      expect(sale.totalAmount, 0);
+      final line = await db.select(db.saleItemTable).getSingle();
+      expect(line.productId, 'water');
+      expect(line.quantity, 3);
+      expect(line.prepaidQuantity, 3);
+      expect(line.unitPrice, 6500);
+      final bidones = movements.singleWhere(
+        (m) => m.containerType == 'BIDON_20L',
+      );
+      expect(bidones.deliveredQuantity, 3);
+      expect(bidones.saleId, sale.saleId);
+      expect(await db.select(db.paymentTable).get(), isEmpty);
+
+      // 4 included first, then the sale takes 3.
+      expect(await unitsOfWater(), 1);
+      final water = await (db.select(
+        db.productTable,
+      )..where((t) => t.productId.equals('water'))).getSingle();
+      expect(water.stock, 7);
+
+      final entities = [for (final c in await pending()) c.entity];
+      expect(entities.first, PendingEntity.customerRentalStart);
+      expect(
+        entities,
+        containsAll([
+          PendingEntity.containerMovement,
+          PendingEntity.sale,
+        ]),
+      );
+    });
+
+    test('0 bidones leaves no sale and all included units in favor', () async {
+      await start(bidones: 0);
+
+      expect(await db.select(db.saleTable).get(), isEmpty);
+      expect(await unitsOfWater(), 4);
+    });
+
+    test('without the dispenser no delivery of it is recorded', () async {
+      await start(bidones: 0, dispenser: false);
+
+      expect(await db.select(db.containerMovementTable).get(), isEmpty);
+      expect(await db.select(db.customerRentalTable).get(), hasLength(1));
+    });
+
+    test('more bidones than included is refused and writes nothing', () async {
+      await expectLater(start(bidones: 5), throwsA(isA<ValidationFailure>()));
+      await expectLater(start(bidones: -1), throwsA(isA<ValidationFailure>()));
+
+      expect(await db.select(db.customerRentalTable).get(), isEmpty);
+      expect(await db.select(db.containerMovementTable).get(), isEmpty);
+      expect(await db.select(db.customerProductCreditTable).get(), isEmpty);
+      expect(await pending(), isEmpty);
+    });
+
+    test('a customer with an active rental of the product cannot start '
+        'another', () async {
+      await start(bidones: 0);
+      await expectLater(start(bidones: 0), throwsA(isA<ValidationFailure>()));
+      expect(await db.select(db.customerRentalTable).get(), hasLength(1));
+    });
+  });
+
+  group('the start push', () {
+    test('sends customer_rental_starts with started_at in UTC', () async {
+      await start(bidones: 0);
+      final change = (await pending()).firstWhere(
+        (c) => c.entity == PendingEntity.customerRentalStart,
+      );
+      final plan = await CustomerRentalStartPusher(db).plan([change]);
+      final record = plan.records.single;
+      expect(record.body, {
+        'uuid': record.uuid,
+        'customer_id': 10,
+        'product_id': 3,
+        'started_at': now.toUtc().toIso8601String(),
+      });
+    });
+
+    test('carries the visit uuid when started in a recorded visit', () async {
+      await db
+          .into(db.visitTable)
+          .insert(
+            VisitTableCompanion.insert(
+              visitId: const drift.Value('v-1'),
+              routeStopId: 'stop-1',
+              customerId: 'c-1',
+              visitType: 'delivery',
+              arrived_at: now,
+            ),
+          );
+      await start(bidones: 0, visitId: 'v-1');
+      final change = (await pending()).firstWhere(
+        (c) => c.entity == PendingEntity.customerRentalStart,
+      );
+      final plan = await CustomerRentalStartPusher(db).plan([change]);
+      expect(plan.records.single.body['visit_uuid'], 'v-1');
+    });
+
+    test('goes before sales and container movements, only with the flag', () {
+      final names = [
+        for (final p in SyncEngine.defaultPushers(db, rentalSubscription: true))
+          p.wireKey,
+      ];
+      final starts = names.indexOf('customer_rental_starts');
+      expect(starts, isNonNegative);
+      expect(starts, lessThan(names.indexOf('sales')));
+      expect(starts, lessThan(names.indexOf('container_movements')));
+      expect(
+        [for (final p in SyncEngine.defaultPushers(db)) p.wireKey],
+        isNot(contains('customer_rental_starts')),
+      );
+    });
+
+    Future<void> answer(String status, {int? serverId, String? error}) async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
+        ..httpClientAdapter = FakeHttpAdapter((options) {
+          final body = Map<String, dynamic>.from(options.data as Map);
+          final record = (body['customer_rental_starts'] as List).single as Map;
+          return FakeHttpAdapter.json(200, {
+            'data': {
+              'customer_rental_starts': [
+                {
+                  'uuid': record['uuid'],
+                  'status': status,
+                  'server_id': serverId,
+                  'error': ?error,
+                },
+              ],
+            },
+          });
+        });
+      await SyncEngine(
+        dio: dio,
+        db: db,
+        sync: SyncService(dio, db),
+        pushers: <EntityPusher>[CustomerRentalStartPusher(db)],
+      ).push();
+    }
+
+    test('accepted, the rental keeps the server id', () async {
+      await start(bidones: 0);
+      await answer('accepted', serverId: 80);
+
+      final rental = await db.select(db.customerRentalTable).getSingle();
+      expect(rental.serverId, 80);
+      expect(rental.enabled, isTrue);
+    });
+
+    for (final (error, shown) in [
+      (
+        'El cliente ya tiene un abono activo de ese producto.',
+        'El cliente ya tiene un alquiler activo de ese producto.',
+      ),
+      (
+        'El cliente ya tiene un alquiler activo de ese producto.',
+        'El cliente ya tiene un alquiler activo de ese producto.',
+      ),
+      ('El alta tiene más de 3 días.', 'El alta tiene más de 3 días.'),
+      ('El alta tiene fecha futura.', 'El alta tiene fecha futura.'),
+    ]) {
+      test('rejected with "$error", the local rental and its included units '
+          'go away and the reason shows', () async {
+        await start(bidones: 0);
+        await answer('rejected', error: error);
+
+        expect(await db.select(db.customerRentalTable).get(), isEmpty);
+        expect(await unitsOfWater(), 0);
+        // The dispenser delivery is a normal movement and stays.
+        expect(await db.select(db.containerMovementTable).get(), hasLength(1));
+        final change = (await db.select(db.pendingChangeTable).get())
+            .singleWhere(
+              (c) => c.entity == PendingEntity.customerRentalStart.wireName,
+            );
+        expect(change.status, PendingStatus.rejected.wireName);
+        expect(rejectionMessage(change.rejectionReason!), shown);
+      });
+    }
+
+    test('rejected, the bidones left with it stay as a sale the server '
+        'reviews: the customer owes those units', () async {
+      await start(bidones: 3);
+      await answer('rejected', error: 'El alta tiene más de 3 días.');
+
+      expect(await db.select(db.saleTable).get(), hasLength(1));
+      expect(await unitsOfWater(), -3);
+    });
+
+    test('keeps the exact started_at it was created with, to the second, on '
+        'every retry', () async {
+      final later = DateTime(2026, 11, 28, 10, 30, 15, 789);
+      await StartRentalUseCase(
+        DriftRentalRepository(db),
+        inventory: DriftInventoryRepository(db),
+        products: DriftProductRepository(db),
+        registerSale: RegisterSaleUseCase(
+          saleRepo: DriftSaleRepository(db),
+          paymentRepo: DriftPaymentRepository(db),
+          inventoryRepo: DriftInventoryRepository(db),
+          transaction: driftTransactionRunner(db),
+        ),
+        transaction: driftTransactionRunner(db),
+        now: () => later,
+      ).execute(
+        customer: customer,
+        productId: 'rental',
+        dispenserDelivered: false,
+        bidones: 0,
+      );
+      final change = (await pending()).single;
+      final first = await CustomerRentalStartPusher(db).plan([change]);
+      final again = await CustomerRentalStartPusher(db).plan([change]);
+      final expected = DateTime(
+        2026,
+        11,
+        28,
+        10,
+        30,
+        15,
+      ).toUtc().toIso8601String();
+      expect(first.records.single.body['started_at'], expected);
+      expect(again.records.single.body, first.records.single.body);
+      final rental = await db.select(db.customerRentalTable).getSingle();
+      expect(rental.activatedAt!.toUtc().toIso8601String(), expected);
+    });
+  });
+
+  group('loading the charge day', () {
+    Future<void> seedRental({String? next}) => db
+        .into(db.customerRentalTable)
+        .insert(
+          CustomerRentalTableCompanion.insert(
+            rentalId: const drift.Value('rent-1'),
+            customerId: 'c-1',
+            productId: 'rental',
+            startedOn: drift.Value(next == null ? null : '2026-11-05'),
+            nextChargeOn: drift.Value(next),
+            serverId: const drift.Value(80),
+          ),
+        );
+
+    ScheduleRentalUseCase scheduleUseCase() => ScheduleRentalUseCase(
+      DriftRentalRepository(db),
+      transaction: driftTransactionRunner(db),
+      now: () => now,
+    );
+
+    test('an undated rental gets the charge day locally and queues it', () async {
+      await seedRental();
+      await scheduleUseCase().execute(
+        rentalId: 'rent-1',
+        chargeOn: DateTime(2026, 12, 5),
+      );
+
+      final rental = await db.select(db.customerRentalTable).getSingle();
+      expect(rental.chargeDay, 5);
+      expect(rental.nextChargeOn, '2026-12-05');
+      final change = (await pending()).single;
+      expect(change.entity, PendingEntity.customerRentalSchedule);
+      final plan = await CustomerRentalSchedulePusher(db).plan([change]);
+      final record = plan.records.single;
+      expect(record.body, {
+        'uuid': record.uuid,
+        'customer_id': 10,
+        'product_id': 3,
+        'charge_on': '2026-12-05',
+      });
+    });
+
+    test('a dated rental cannot load it', () async {
+      await seedRental(next: '2026-12-05');
+      await expectLater(
+        scheduleUseCase().execute(
+          rentalId: 'rent-1',
+          chargeOn: DateTime(2026, 12, 9),
+        ),
+        throwsA(
+          isA<ValidationFailure>().having(
+            (f) => f.message,
+            'message',
+            'El alquiler ya tiene día de cobro.',
+          ),
+        ),
+      );
+      expect(await pending(), isEmpty);
+    });
+
+    test('goes last in the push, only with the flag', () {
+      final names = [
+        for (final p in SyncEngine.defaultPushers(db, rentalSubscription: true))
+          p.wireKey,
+      ];
+      expect(names.last, 'customer_rental_schedules');
+      expect(
+        [for (final p in SyncEngine.defaultPushers(db)) p.wireKey],
+        isNot(contains('customer_rental_schedules')),
+      );
+    });
+
+    for (final (error, shown) in [
+      (
+        'El cliente no tiene un abono activo de ese producto.',
+        'El cliente no tiene un alquiler activo de ese producto.',
+      ),
+      (
+        'El cliente no tiene un alquiler activo de ese producto.',
+        'El cliente no tiene un alquiler activo de ese producto.',
+      ),
+      ('El abono ya tiene fecha de cobro.', 'El alquiler ya tiene día de cobro.'),
+      ('El alquiler ya tiene día de cobro.', 'El alquiler ya tiene día de cobro.'),
+    ]) {
+      test('rejected with "$error" it rolls back and shows "$shown"', () async {
+        await seedRental();
+        await scheduleUseCase().execute(
+          rentalId: 'rent-1',
+          chargeOn: DateTime(2026, 12, 5),
+        );
+        final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
+          ..httpClientAdapter = FakeHttpAdapter((options) {
+            final body = Map<String, dynamic>.from(options.data as Map);
+            final record =
+                (body['customer_rental_schedules'] as List).single as Map;
+            return FakeHttpAdapter.json(200, {
+              'data': {
+                'customer_rental_schedules': [
+                  {
+                    'uuid': record['uuid'],
+                    'status': 'rejected',
+                    'server_id': null,
+                    'error': error,
+                  },
+                ],
+              },
+            });
+          });
+        await SyncEngine(
+          dio: dio,
+          db: db,
+          sync: SyncService(dio, db),
+          pushers: <EntityPusher>[CustomerRentalSchedulePusher(db)],
+        ).push();
+
+        final rental = await db.select(db.customerRentalTable).getSingle();
+        expect(rental.chargeDay, isNull);
+        expect(rental.nextChargeOn, isNull);
+        expect(rental.enabled, isTrue);
+        final change = await db.select(db.pendingChangeTable).getSingle();
+        expect(change.status, PendingStatus.rejected.wireName);
+        expect(rejectionMessage(change.rejectionReason!), shown);
+      });
+    }
+  });
+}

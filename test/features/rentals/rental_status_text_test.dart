@@ -17,7 +17,7 @@ void main() {
     final rental = _rental(startedOn: '2026-11-05', nextChargeOn: '2026-12-05');
     expect(
       RentalSubscriptionCard.statusText(rental),
-      'Abono activo · próximo cargo 05/12',
+      'Activo · Próximo cobro 05/12',
     );
     expect(RentalSubscriptionCard.missingDateHint(rental), isNull);
   });
@@ -27,11 +27,40 @@ void main() {
     final rental = _rental();
     expect(
       RentalSubscriptionCard.statusText(rental),
-      'Abono activo · sin fecha de cobro',
+      'Sin día de cobro',
     );
     expect(
       RentalSubscriptionCard.missingDateHint(rental),
-      'Preguntar qué día paga el abono',
+      'Preguntar qué día paga el alquiler',
     );
+  });
+
+  test('the fee, the charge day and the last charges (S17 c)', () {
+    const rental = CustomerRental(
+      id: 'r1',
+      customerId: 'cust-1',
+      productId: 'rental',
+      productName: 'Alquiler',
+      startedOn: '2026-11-05',
+      nextChargeOn: '2026-12-05',
+      fee: 43000,
+      chargeDay: 5,
+      lastCharges: [
+        RentalCharge(periodStart: '2026-11-05', amount: 43000),
+        RentalCharge(periodStart: '2026-10-05', amount: 41500),
+      ],
+    );
+    expect(RentalSubscriptionCard.feeText(rental), 'Cuota \$43.000');
+    expect(RentalSubscriptionCard.chargeDayText(rental), 'Día de cobro 5');
+    expect(RentalSubscriptionCard.chargeText(rental.lastCharges.first),
+        '05/11/2026 · \$43.000');
+    expect(RentalSubscriptionCard.chargeText(rental.lastCharges.last),
+        '05/10/2026 · \$41.500');
+  });
+
+  test('without fee or charge day nothing is shown for them', () {
+    final rental = _rental();
+    expect(RentalSubscriptionCard.feeText(rental), isNull);
+    expect(RentalSubscriptionCard.chargeDayText(rental), isNull);
   });
 }

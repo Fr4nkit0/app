@@ -1,35 +1,75 @@
+import 'package:uuid/uuid.dart';
+
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/usecases/transaction_runner.dart';
+import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
+import 'package:app/features/inventory/domain/models/container_movement.dart';
 import 'package:app/features/rentals/data/repositories/rental.repository.dart';
 import 'package:app/features/rentals/domain/models/rental_end_reason.dart';
 
-/// The driver ends a customer's rental subscription with a reason (S12,
-/// S13). Returning the dispenser is a separate container movement.
+String _uuidV4() => const Uuid().v4();
+
+/// The driver ends a customer's rental with a reason (S12, S13) and says
+/// whether the dispenser came back (S16 c): when it did, a normal container
+/// return of 1 of the rental's container type is recorded in the same unit
+/// of work, so custody and the truck move like any return. The ending
+/// travels on its own; the server rejecting it rolls back only the ending.
 class EndRentalUseCase {
   EndRentalUseCase(
     this._repo, {
+    required InventoryRepository inventory,
     required TransactionRunner transaction,
     DateTime Function()? now,
-  }) : _transaction = transaction,
-       _now = now ?? DateTime.now;
+    String Function() newId = _uuidV4,
+  }) : _inventory = inventory,
+       _transaction = transaction,
+       _now = now ?? DateTime.now,
+       _newId = newId;
 
   final RentalRepository _repo;
+  final InventoryRepository _inventory;
   final TransactionRunner _transaction;
   final DateTime Function() _now;
+  final String Function() _newId;
+
+  static const unknownDispenser =
+      'No se encontró el envase del dispenser en el catálogo. Sincronizá y '
+      'reintentá.';
 
   /// Throws [ValidationFailure] when [reason] is [RentalEndReason.other]
-  /// without [otherText].
+  /// without [otherText], or when [dispenserReturned] and the rental's
+  /// container type is unknown on the device.
   Future<void> execute({
     required String rentalId,
     required RentalEndReason reason,
     String? otherText,
+    required bool dispenserReturned,
   }) async {
     final text = reason.reasonText(otherText);
     if (text == null) {
       throw const ValidationFailure('Escribí el motivo de la baja.');
     }
     final at = _now();
-    // The ending and its queue entry land together or not at all.
-    await _transaction(() => _repo.endRental(rentalId, reason: text, at: at));
+    // The ending, the return and their queue entries land together or not
+    // at all.
+    await _transaction(() async {
+      await _repo.endRental(rentalId, reason: text, at: at);
+      if (!dispenserReturned) return;
+      final containerType = await _repo.rentalContainerType(rentalId);
+      if (containerType == null) {
+        throw const ValidationFailure(unknownDispenser);
+      }
+      final rental = await _repo.findRental(rentalId);
+      await _inventory.recordContainerMovement(
+        ContainerMovement(
+          id: _newId(),
+          customerId: rental!.customerId,
+          containerType: containerType,
+          deliveredQuantity: 0,
+          returnedQuantity: 1,
+          createdAt: at,
+        ),
+      );
+    });
   }
 }

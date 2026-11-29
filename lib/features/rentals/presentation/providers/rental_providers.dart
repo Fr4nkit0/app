@@ -3,11 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
+import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental.repository.dart';
 import 'package:app/features/rentals/data/repositories/rental.repository.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
 import 'package:app/features/rentals/domain/models/units_in_favor.dart';
+import 'package:app/features/products/data/repositories/drift.product.repository.dart';
+import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/usecases/end_rental.usecase.dart';
+import 'package:app/features/rentals/domain/usecases/schedule_rental.usecase.dart';
+import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
+import 'package:app/features/sales/presentation/providers/register_sale_usecase_provider.dart';
 
 final rentalRepositoryProvider = Provider<RentalRepository>(
   (ref) => DriftRentalRepository(ref.watch(databaseProvider)),
@@ -27,8 +33,39 @@ final customerUnitsInFavorProvider =
           ref.watch(rentalRepositoryProvider).watchUnitsInFavor(customerId),
     );
 
+/// Every customer with an active rental and the units in favor they hold,
+/// for the route stop cards: one query for the whole route.
+final activeRentalUnitsProvider = StreamProvider<Map<String, int>>(
+  (ref) => ref.watch(rentalRepositoryProvider).watchActiveRentalUnits(),
+);
+
 final endRentalUseCaseProvider = Provider<EndRentalUseCase>(
   (ref) => EndRentalUseCase(
+    ref.watch(rentalRepositoryProvider),
+    inventory: ref.watch(inventoryRepositoryProvider),
+    transaction: ref.watch(transactionRunnerProvider),
+    now: ref.watch(clockProvider),
+  ),
+);
+
+/// The rental products the driver can start (S17 a).
+final rentalOffersProvider = StreamProvider<List<RentalOffer>>(
+  (ref) => ref.watch(rentalRepositoryProvider).watchRentalOffers(),
+);
+
+final startRentalUseCaseProvider = Provider<StartRentalUseCase>(
+  (ref) => StartRentalUseCase(
+    ref.watch(rentalRepositoryProvider),
+    inventory: ref.watch(inventoryRepositoryProvider),
+    products: ref.watch(driftProductRepositoryProvider),
+    registerSale: ref.watch(registerSaleUseCaseProvider),
+    transaction: ref.watch(transactionRunnerProvider),
+    now: ref.watch(clockProvider),
+  ),
+);
+
+final scheduleRentalUseCaseProvider = Provider<ScheduleRentalUseCase>(
+  (ref) => ScheduleRentalUseCase(
     ref.watch(rentalRepositoryProvider),
     transaction: ref.watch(transactionRunnerProvider),
     now: ref.watch(clockProvider),

@@ -12,7 +12,7 @@ import 'references.dart';
 class CustomerRentalEndingPusher implements EntityPusher, RejectionAware {
   CustomerRentalEndingPusher(this._db) : _rentals = DriftRentalRepository(_db);
 
-  static const missing = 'El abono ya no existe en el dispositivo.';
+  static const missing = 'El alquiler ya no existe en el dispositivo.';
   static String unknownProduct(String name) =>
       'Producto desconocido: $name. Sincronizá el catálogo primero.';
 

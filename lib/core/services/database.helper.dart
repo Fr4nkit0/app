@@ -73,12 +73,13 @@ class AppDatabase extends _$AppDatabase {
   /// `sales.credit_applied`; 25 adds `scheduled_visits` and
   /// `route_stops.rescheduled_from_date`; 26 adds `products.is_rental`,
   /// `sale_items.prepaid_quantity` and the rental tables
-  /// (`product_inclusions`, `customer_product_credits`, `customer_rentals`).
+  /// (`product_inclusions`, `customer_product_credits`, `customer_rentals`);
+  /// 27 adds `customer_rentals.fee`, `charge_day` and `last_charges`.
   /// Each release is
   /// installed after syncing what is pending and uninstalling the previous
   /// one, so no data is carried across versions.
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 27;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

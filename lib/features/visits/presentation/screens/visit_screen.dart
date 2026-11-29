@@ -50,6 +50,7 @@ import 'package:app/features/customers/presentation/providers/customer_count_pro
 import 'package:app/features/customers/presentation/screens/edit_customer_screen.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
+import 'package:app/features/rentals/presentation/widgets/visit_rental_section.dart';
 
 class VisitScreen extends ConsumerStatefulWidget {
   const VisitScreen({super.key, required this.stopId});
@@ -252,6 +253,12 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                         const VisitSectionHeader(
                           title: 'Cuenta y envases',
                           subtitle: 'Deuda y bidones en poder del cliente',
+                        ),
+                        VisitRentalSection(
+                          customer: stop.customer,
+                          debt: balance,
+                          visitId: stop.id,
+                          isDone: isDone,
                         ),
                         if (balance > 0) ...[
                           VisitDebtBanner(

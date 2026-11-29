@@ -72,6 +72,7 @@ const _moneyColumns = {
   'customer_balances': ['current_balance'],
   'visits': ['amount_collected'],
   'balance_corrections': ['counted', 'seen_balance'],
+  'customer_rentals': ['fee'],
 };
 
 Future<Map<String, String>> _columnTypes(
@@ -107,11 +108,11 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('the schema version is 26', () {
+  test('the schema version is 27', () {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 26);
+    expect(db.schemaVersion, 27);
   });
 
   test('a fresh install creates every table with the current columns and '
@@ -119,7 +120,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 26);
+    expect(await _userVersion(db), 27);
     await _expectCurrentSchema(db);
     expect(
       await _columns(db, 'route_stops'),
@@ -174,7 +175,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 26);
+    expect(await _userVersion(db), 27);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(await db.select(db.productTable).get(), isEmpty);
     expect(await db.select(db.paymentTable).get(), isEmpty);
@@ -196,7 +197,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 26);
+    expect(await _userVersion(db), 27);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(await _columns(db, 'sales'), contains('credit_applied'));
     await _expectCurrentSchema(db);
@@ -218,7 +219,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 26);
+    expect(await _userVersion(db), 27);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(
       await _columns(db, 'route_stops'),
@@ -253,7 +254,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 26);
+    expect(await _userVersion(db), 27);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(await _columns(db, 'products'), contains('is_rental'));
     expect(await _columns(db, 'sale_items'), contains('prepaid_quantity'));
@@ -272,7 +273,7 @@ void main() {
     expect(await db.select(db.routeTable).get(), isEmpty);
     expect(await db.select(db.routeStopTable).get(), isEmpty);
     await _expectCurrentSchema(db);
-    expect(await _userVersion(db), 26);
+    expect(await _userVersion(db), 27);
   });
 
   test('reopening a rebuilt database keeps the data written after the '
@@ -290,6 +291,6 @@ void main() {
 
     final customers = await second.select(second.customerTable).get();
     expect(customers.map((c) => c.customerId), ['c-2']);
-    expect(await _userVersion(second), 26);
+    expect(await _userVersion(second), 27);
   });
 }

@@ -1,5 +1,6 @@
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
+import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/models/units_in_favor.dart';
 
 /// The customer's rental subscriptions and units in favor on the device.
@@ -10,6 +11,19 @@ abstract class RentalRepository {
   /// The units in favor of [customerId], one per product.
   Stream<List<UnitsInFavor>> watchUnitsInFavor(String customerId);
 
+  /// Every customer with an active rental, by id, with the units in favor
+  /// they hold (all products added up; below zero when they owe units).
+  Stream<Map<String, int>> watchActiveRentalUnits();
+
+  /// The rental [rentalId], active or not; null when it is not on the
+  /// device.
+  Future<CustomerRental?> findRental(String rentalId);
+
+  /// Catalog code of the container the rental [rentalId] lends (its
+  /// product's container type, the Frío y Calor dispenser); null when the
+  /// rental or the type is unknown on the device.
+  Future<String?> rentalContainerType(String rentalId);
+
   /// Marks the active subscription [rentalId] ended at [at] with [reason]
   /// and queues the ending for the server; run it inside the use case's
   /// unit of work. Throws [NotFoundFailure] when it is not active.
@@ -17,5 +31,40 @@ abstract class RentalRepository {
     String rentalId, {
     required String reason,
     required DateTime at,
+  });
+
+  /// The enabled rental products the driver can start, with their container
+  /// type and inclusion.
+  Stream<List<RentalOffer>> watchRentalOffers();
+
+  /// The offer of the rental product [productId]; null when it is not an
+  /// enabled rental product on the device.
+  Future<RentalOffer?> findOffer(String productId);
+
+  /// Whether [customerId] holds an active rental of [productId].
+  Future<bool> hasActiveRental(String customerId, String productId);
+
+  /// Records a new active rental of [productId] for [customerId] started on
+  /// [startedOn] (first charge [nextChargeOn]), credits the units its
+  /// inclusion leaves in favor, and queues the start for the server with
+  /// [at] and the [visitId] it was made in; returns the rental's local id.
+  /// Run it inside the use case's unit of work.
+  Future<String> startRental({
+    required String customerId,
+    required String productId,
+    required String startedOn,
+    required String nextChargeOn,
+    required DateTime at,
+    String? visitId,
+  });
+
+  /// Loads the charge day [chargeOn] ('YYYY-MM-DD') of the active undated
+  /// rental [rentalId], with the next charge it leaves ([nextChargeOn]),
+  /// and queues it for the server. Throws [NotFoundFailure] when it is not
+  /// active and [ValidationFailure] when it already has a charge day.
+  Future<void> scheduleRental(
+    String rentalId, {
+    required String chargeOn,
+    required String nextChargeOn,
   });
 }
