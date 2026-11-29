@@ -8,3 +8,10 @@ import '../config/app_config.dart';
 final rentalSubscriptionEnabledProvider = Provider<bool>(
   (ref) => rentalSubscriptionEnabled,
 );
+
+/// Whether a sale whose every unit comes from the units in favor is
+/// recorded as a rental delivery, with no sale and no payment (S1). Off,
+/// it stays a $0 sale as before. Tests override it.
+final rentalDeliveriesEnabledProvider = Provider<bool>(
+  (ref) => rentalDeliveriesEnabled,
+);

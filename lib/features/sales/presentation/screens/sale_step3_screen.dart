@@ -30,6 +30,9 @@ class SaleStep3Screen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = ref.watch(saleDraftProvider);
+    // Every unit from the units in favor: a rental delivery, with no payment
+    // method (S1).
+    final isRentalDelivery = ref.watch(saleIsRentalDeliveryProvider);
     // The balance comes from the customer account, unclamped (negative:
     // credit in the customer's favor); the customer's snapshot stands in
     // until it loads.
@@ -51,7 +54,12 @@ class SaleStep3Screen extends ConsumerWidget {
               child: Column(
                 children: [
                   // Header: back + title
-                  _Header(customerName: draft.customer?.name ?? ''),
+                  _Header(
+                    title: isRentalDelivery
+                        ? 'Entrega de alquiler'
+                        : 'Registrar Cobro',
+                    customerName: draft.customer?.name ?? '',
+                  ),
                   // Scrollable content
                   Expanded(
                     child: SingleChildScrollView(
@@ -59,23 +67,31 @@ class SaleStep3Screen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Padding(
-                            padding: EdgeInsets.symmetric(
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 8,
                             ),
                             child: CoreHorizontalStepper(
-                              steps: ['Pedido', 'Cobro'],
+                              steps: [
+                                'Pedido',
+                                isRentalDelivery ? 'Entrega' : 'Cobro',
+                              ],
                               stepDescriptions: [
                                 'Elegir productos',
-                                'Registrar pago',
+                                isRentalDelivery
+                                    ? 'Unidades a favor'
+                                    : 'Registrar pago',
                               ],
                               layoutRow: true,
                               currentStep: 1,
                             ),
                           ),
                           const SizedBox(height: 20),
-                          _TotalBlock(draft: draft, balance: balance),
+                          if (isRentalDelivery)
+                            _RentalDeliveryBlock(draft: draft)
+                          else
+                            _TotalBlock(draft: draft, balance: balance),
                           const SizedBox(height: 24),
                           // Payment method grid + mixed fields
                           Padding(
@@ -83,26 +99,29 @@ class SaleStep3Screen extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const _SectionLabel('Forma de pago'),
-                                const SizedBox(height: 10),
-                                _PaymentGrid(draft: draft),
-                                const SizedBox(height: 12),
-                                _CollectedAmountSection(
-                                  draft: draft,
-                                  balance: balance,
-                                ),
-                                // Progressive-disclosure mixed amounts
-                                _MixedAmountsSection(
-                                  draft: draft,
-                                  balance: balance,
-                                ),
-                                // Live remaining indicator
-                                if (draft.paymentMethod == PaymentMethod.mixed)
-                                  _RemainingIndicator(
+                                if (!isRentalDelivery) ...[
+                                  const _SectionLabel('Forma de pago'),
+                                  const SizedBox(height: 10),
+                                  _PaymentGrid(draft: draft),
+                                  const SizedBox(height: 12),
+                                  _CollectedAmountSection(
                                     draft: draft,
                                     balance: balance,
                                   ),
-                                const SizedBox(height: 28),
+                                  // Progressive-disclosure mixed amounts
+                                  _MixedAmountsSection(
+                                    draft: draft,
+                                    balance: balance,
+                                  ),
+                                  // Live remaining indicator
+                                  if (draft.paymentMethod ==
+                                      PaymentMethod.mixed)
+                                    _RemainingIndicator(
+                                      draft: draft,
+                                      balance: balance,
+                                    ),
+                                  const SizedBox(height: 28),
+                                ],
                                 const _SectionLabel('Pedido'),
                                 const SizedBox(height: 10),
                               ],
@@ -124,7 +143,11 @@ class SaleStep3Screen extends ConsumerWidget {
               ),
             ),
           ),
-          _Footer(draft: draft, balance: balance),
+          _Footer(
+            draft: draft,
+            balance: balance,
+            isRentalDelivery: isRentalDelivery,
+          ),
           SizedBox(height: bottomInset),
         ],
       ),
@@ -210,14 +233,15 @@ class _SkeletonSection extends ConsumerWidget {
 // ─── Header ───────────────────────────────────────────────────────────────────
 
 class _Header extends StatelessWidget {
-  const _Header({required this.customerName});
+  const _Header({required this.title, required this.customerName});
 
+  final String title;
   final String customerName;
 
   @override
   Widget build(BuildContext context) {
     return ScreenHeader(
-      title: 'Registrar Cobro',
+      title: title,
       subtitle: customerName,
       onBackPressed: () => Navigator.of(context).pop(),
     );
@@ -306,6 +330,37 @@ class _TotalBlock extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What a rental delivery hands over: every unit from the customer's units
+/// in favor, nothing to collect (S1).
+class _RentalDeliveryBlock extends StatelessWidget {
+  const _RentalDeliveryBlock({required this.draft});
+
+  final SaleDraftState draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<SalesTokens>()!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _CreditLine(
+            icon: Icons.check_circle_outline,
+            text: 'Se entregan con las unidades a favor, sin cobro',
+            color: tokens.primary,
+          ),
+          for (final line in draft.lines)
+            _CreditLine(
+              icon: Icons.inventory_2_outlined,
+              text: unitsInFavorAppliedText(line),
             ),
         ],
       ),
@@ -759,12 +814,20 @@ class _SectionLabel extends StatelessWidget {
 // ─── Footer with "Confirmar" button ──────────────────────────────────────────
 
 class _Footer extends ConsumerStatefulWidget {
-  const _Footer({required this.draft, required this.balance});
+  const _Footer({
+    required this.draft,
+    required this.balance,
+    required this.isRentalDelivery,
+  });
 
   final SaleDraftState draft;
 
   /// The customer account before this sale; negative is credit.
   final int balance;
+
+  /// Confirming records a rental delivery: no payment method, nothing
+  /// collected (S1).
+  final bool isRentalDelivery;
 
   @override
   ConsumerState<_Footer> createState() => _FooterState();
@@ -774,6 +837,11 @@ class _FooterState extends ConsumerState<_Footer> {
   bool _busy = false;
 
   SaleDraftState get draft => widget.draft;
+
+  bool get _isRentalDelivery => widget.isRentalDelivery;
+
+  bool get _canConfirm =>
+      _isRentalDelivery ? draft.canProceedToStep3 : draft.canConfirm;
 
   @override
   Widget build(BuildContext context) {
@@ -795,7 +863,7 @@ class _FooterState extends ConsumerState<_Footer> {
         children: [
           // Where the money beyond the sale goes, right before confirming
           // it (S2).
-          if (draft.extraReceived > 0)
+          if (!_isRentalDelivery && draft.extraReceived > 0)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Align(
@@ -848,15 +916,17 @@ class _FooterState extends ConsumerState<_Footer> {
                         );
 
                     return FilledButton(
-                      onPressed: draft.canConfirm && !_busy
+                      onPressed: _canConfirm && !_busy
                           ? () async {
+                              // Read now: the draft starts over once saved.
+                              final isRentalDelivery = _isRentalDelivery;
                               // S6: money beyond the sale and the whole
                               // debt asks first, it may be a typing error;
                               // correcting stays here and saves nothing.
                               final breakdown = draft.receivedBreakdown(
                                 widget.balance,
                               );
-                              if (breakdown.credit > 0) {
+                              if (!isRentalDelivery && breakdown.credit > 0) {
                                 final owed = widget.balance > 0
                                     ? widget.balance
                                     : 0;
@@ -871,7 +941,7 @@ class _FooterState extends ConsumerState<_Footer> {
                               }
                               // S4: a partial sale asks first; cancelling
                               // stays on this step and saves nothing.
-                              if (draft.isPartialPayment) {
+                              if (!isRentalDelivery && draft.isPartialPayment) {
                                 final confirmed = await confirmPartialPayment(
                                   context,
                                   draft.unpaidAmount,
@@ -909,8 +979,11 @@ class _FooterState extends ConsumerState<_Footer> {
                                       context,
                                       failureMessage(
                                         e,
-                                        fallback:
-                                            'No se guardó la venta. Reintentá.',
+                                        fallback: isRentalDelivery
+                                            ? 'No se guardó la entrega. '
+                                                  'Reintentá.'
+                                            : 'No se guardó la venta. '
+                                                  'Reintentá.',
                                       ),
                                     );
                                   }
@@ -933,7 +1006,9 @@ class _FooterState extends ConsumerState<_Footer> {
                                     // Show gorgeous premium top toast ONLY for general sales outside routes!
                                     TopToast.showSuccess(
                                       context,
-                                      'Venta registrada con éxito',
+                                      isRentalDelivery
+                                          ? 'Entrega registrada'
+                                          : 'Venta registrada con éxito',
                                     );
                                   }
                                 }

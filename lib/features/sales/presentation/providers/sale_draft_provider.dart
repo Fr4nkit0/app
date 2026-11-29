@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/providers/feature_flags_provider.dart';
+import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/domain/models/units_in_favor.dart';
+import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/inventory/domain/custody.dart';
 import 'package:uuid/uuid.dart';
@@ -262,8 +264,15 @@ class SaleDraft extends Notifier<SaleDraftState> {
     state = state.copyWith(cashAmount: cash, transferAmount: transfer);
   }
 
+  /// Saves the draft: a sale, or a rental delivery when
+  /// [saleIsRentalDeliveryProvider] says so (S1), which needs no payment
+  /// method.
   Future<void> commit() async {
     final draft = state;
+    if (_isRentalDelivery(draft)) {
+      await _commitRentalDelivery(draft);
+      return;
+    }
     if (!draft.canConfirm) return;
 
     final method = draft.paymentMethod!;
@@ -313,6 +322,46 @@ class SaleDraft extends Notifier<SaleDraftState> {
     state = const SaleDraftState();
   }
 
+  bool _isRentalDelivery(SaleDraftState draft) =>
+      ref.read(rentalDeliveriesEnabledProvider) &&
+      draft.customer != null &&
+      draft.isFullyPrepaid;
+
+  /// Records [draft] as a rental delivery: every unit from the units in
+  /// favor, so no sale, no payment and no account entry (S1). Its
+  /// containers move with it, as with a sale.
+  Future<void> _commitRentalDelivery(SaleDraftState draft) async {
+    final customerId = draft.customer!.id;
+    final delivery = RentalDelivery(
+      id: const Uuid().v4(),
+      customerId: customerId,
+      date: DateTime.now(),
+      visitId: draft.visitId,
+      lines: [
+        for (final line in draft.lines)
+          RentalDeliveryLine(
+            productId: line.product.id,
+            quantity: line.quantity,
+          ),
+      ],
+    );
+
+    // A failed delivery throws and keeps the draft so the driver can retry.
+    await ref
+        .read(registerRentalDeliveryUseCaseProvider)
+        .execute(
+          delivery,
+          containerMovements: draft.toContainerMovements(
+            customerId,
+            draft.visitId,
+          ),
+        );
+
+    _stopFollowingBalance();
+    _stopFollowingUnits();
+    state = const SaleDraftState();
+  }
+
   /// Safe after the provider is gone: a pushed sale screen resets the draft
   /// a microtask after it is disposed, maybe with the whole app torn down.
   void reset() {
@@ -326,4 +375,17 @@ class SaleDraft extends Notifier<SaleDraftState> {
 // NOT autoDispose — draft must survive navigation between steps
 final saleDraftProvider = NotifierProvider<SaleDraft, SaleDraftState>(
   SaleDraft.new,
+);
+
+/// Whether confirming the draft records a rental delivery instead of a sale
+/// (S1): rental deliveries are on and every unit comes from the customer's
+/// units in favor. A mixed draft stays a sale.
+final saleIsRentalDeliveryProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(rentalDeliveriesEnabledProvider) &&
+      ref.watch(
+        saleDraftProvider.select(
+          (draft) => draft.customer != null && draft.isFullyPrepaid,
+        ),
+      ),
 );
