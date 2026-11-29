@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:app/core/providers/clock_provider.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental_delivery.repository.dart';
 import 'package:app/features/rentals/data/repositories/rental_delivery.repository.dart';
+import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/domain/usecases/cancel_rental_delivery.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/register_rental_delivery.usecase.dart';
 
@@ -33,3 +35,16 @@ final cancelRentalDeliveryUseCaseProvider =
         now: ref.watch(clockProvider),
       ),
     );
+
+/// The rental deliveries of a visit, keyed by its stop's id, for its record
+/// (S8). With RENTAL_DELIVERIES off there are none, so the database is not
+/// read.
+final visitRentalDeliveriesProvider =
+    StreamProvider.family<List<RentalDeliveryRecord>, String>((ref, visitId) {
+      if (!ref.watch(rentalDeliveriesEnabledProvider)) {
+        return Stream.value(const []);
+      }
+      return ref
+          .watch(rentalDeliveryRepositoryProvider)
+          .watchVisitDeliveries(visitId);
+    });

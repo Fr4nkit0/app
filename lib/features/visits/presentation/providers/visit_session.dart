@@ -5,6 +5,7 @@ import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
+import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
 import 'package:app/features/sales/presentation/providers/sale_repository_provider.dart';
@@ -30,6 +31,7 @@ class VisitSessionState {
     this.hasSales = false,
     this.hasReturns = false,
     this.hasPayments = false,
+    this.hasRentalDeliveries = false,
   });
 
   /// The driver picked "sale" instead of a visit without sale.
@@ -58,6 +60,13 @@ class VisitSessionState {
   final bool hasReturns;
   final bool hasPayments;
 
+  /// A rental delivery that still counts was made in the visit (S8).
+  final bool hasRentalDeliveries;
+
+  /// Something was delivered: a sale or a rental delivery. The visit then
+  /// closes with it, without an outcome, like a sale visit.
+  bool get hasDeliveries => hasSales || hasRentalDeliveries;
+
   bool get isRescheduleSelected => selectedOutcome?.triggersReschedule ?? false;
 
   bool isOutcomeEnabled(VisitOutcome outcome) => isVisitOutcomeEnabled(
@@ -67,18 +76,21 @@ class VisitSessionState {
   );
 
   /// The primary action opens the sale flow instead of closing the visit.
-  bool get startsSale => !hasSales && isSaleSelected;
+  bool get startsSale => !hasDeliveries && isSaleSelected;
 
-  /// A visit closes with its sales or, without them, with an outcome.
-  bool get canClose => hasSales || selectedOutcome != null;
+  /// A visit closes with its deliveries or, without them, with an outcome.
+  bool get canClose => hasDeliveries || selectedOutcome != null;
 
-  /// Only a visit without sales can be rescheduled.
-  bool get triggersReschedule => !hasSales && isRescheduleSelected;
+  /// Only a visit without deliveries can be rescheduled.
+  bool get triggersReschedule => !hasDeliveries && isRescheduleSelected;
 
   StopStatus get nextStatus =>
       triggersReschedule ? StopStatus.absent : StopStatus.done;
 
-  VisitType get visitType => isSaleSelected ? VisitType.sale : VisitType.visit;
+  /// A visit with only a rental delivery carries no outcome, so it is
+  /// recorded as a delivery (sale) visit.
+  VisitType get visitType =>
+      isSaleSelected || hasRentalDeliveries ? VisitType.sale : VisitType.visit;
 
   VisitSessionState copyWith({
     bool? isSaleSelected,
@@ -91,6 +103,7 @@ class VisitSessionState {
     bool? hasSales,
     bool? hasReturns,
     bool? hasPayments,
+    bool? hasRentalDeliveries,
   }) => VisitSessionState(
     isSaleSelected: isSaleSelected ?? this.isSaleSelected,
     selectedOutcome: identical(selectedOutcome, _unset)
@@ -112,6 +125,7 @@ class VisitSessionState {
     hasSales: hasSales ?? this.hasSales,
     hasReturns: hasReturns ?? this.hasReturns,
     hasPayments: hasPayments ?? this.hasPayments,
+    hasRentalDeliveries: hasRentalDeliveries ?? this.hasRentalDeliveries,
   );
 }
 
@@ -200,10 +214,20 @@ class VisitSession extends Notifier<VisitSessionState> {
         ),
       ),
     );
+    final hasRentalDeliveries = ref.watch(
+      visitRentalDeliveriesProvider(stopId).select(
+        (deliveries) => deliveries.maybeWhen(
+          // A cancelled delivery no longer counts, like a cancelled sale.
+          data: (deliveries) => deliveries.any((d) => !d.isCancelled),
+          orElse: () => false,
+        ),
+      ),
+    );
     final next = (stateOrNull ?? const VisitSessionState()).copyWith(
       hasSales: hasSales,
       hasReturns: hasReturns,
       hasPayments: hasPayments,
+      hasRentalDeliveries: hasRentalDeliveries,
     );
     // Returns or payments clear a selected reschedule, which they no longer
     // allow.
@@ -307,7 +331,9 @@ class VisitSession extends Notifier<VisitSessionState> {
             customerId: stop.customer.id,
             visitType: current.visitType,
             nextStatus: current.nextStatus,
-            outcomeId: current.hasSales ? null : current.selectedOutcome?.id,
+            outcomeId: current.hasDeliveries
+                ? null
+                : current.selectedOutcome?.id,
             observations: observations.isNotEmpty ? observations : null,
             rescheduleAt: rescheduleAt,
             rescheduleToDay: rescheduleToDay,

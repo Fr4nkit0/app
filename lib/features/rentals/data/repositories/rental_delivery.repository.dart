@@ -11,6 +11,11 @@ abstract class RentalDeliveryRepository {
   /// exist.
   Future<RentalDelivery?> findDelivery(String id);
 
+  /// The rental deliveries made in the visit [visitId] (its stop's id),
+  /// cancelled or not, oldest first; re-emits when one of them, its lines
+  /// or its sync state changes.
+  Stream<List<RentalDeliveryRecord>> watchVisitDeliveries(String visitId);
+
   /// Whether the server refused the delivery [id] (the notice dismissed or
   /// not): its units were already given back, so it counts nowhere.
   Future<bool> isRejected(String id);

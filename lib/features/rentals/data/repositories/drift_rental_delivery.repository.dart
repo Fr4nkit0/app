@@ -91,6 +91,72 @@ class DriftRentalDeliveryRepository implements RentalDeliveryRepository {
   }
 
   @override
+  Stream<List<RentalDeliveryRecord>> watchVisitDeliveries(String visitId) {
+    final rejection = _db.alias(_db.pendingChangeTable, 'rejection');
+    final query =
+        _db.select(_db.rentalDeliveryLineTable).join([
+            innerJoin(
+              _db.rentalDeliveryTable,
+              _db.rentalDeliveryTable.rentalDeliveryId.equalsExp(
+                _db.rentalDeliveryLineTable.rentalDeliveryId,
+              ),
+            ),
+            innerJoin(
+              _db.productTable,
+              _db.productTable.productId.equalsExp(
+                _db.rentalDeliveryLineTable.productId,
+              ),
+            ),
+            leftOuterJoin(
+              rejection,
+              rejection.entity.equals(PendingEntity.rentalDelivery.wireName) &
+                  rejection.entityId.equalsExp(
+                    _db.rentalDeliveryTable.rentalDeliveryId,
+                  ) &
+                  DriftPendingChangeRepository.isRejection(rejection),
+            ),
+          ])
+          ..where(_db.rentalDeliveryTable.visitId.equals(visitId))
+          ..orderBy([
+            OrderingTerm.asc(_db.rentalDeliveryTable.deliveryDate),
+            OrderingTerm.asc(_db.rentalDeliveryTable.rentalDeliveryId),
+            OrderingTerm.asc(_db.rentalDeliveryLineTable.createdAt),
+          ]);
+    return query.watch().map((rows) {
+      final deliveries = <String, RentalDeliveryTableData>{};
+      final rejected = <String>{};
+      final lines = <String, Map<String, RentalDeliveryRecordLine>>{};
+      for (final row in rows) {
+        final delivery = row.readTable(_db.rentalDeliveryTable);
+        final line = row.readTable(_db.rentalDeliveryLineTable);
+        final id = delivery.rentalDeliveryId;
+        deliveries[id] = delivery;
+        if (row.readTableOrNull(rejection) != null) rejected.add(id);
+        // A delivery with several rejection rows repeats its lines.
+        lines
+            .putIfAbsent(id, () => {})
+            .putIfAbsent(
+              line.rentalDeliveryLineId,
+              () => RentalDeliveryRecordLine(
+                productName: row.readTable(_db.productTable).name,
+                quantity: line.quantity,
+              ),
+            );
+      }
+      return [
+        for (final MapEntry(key: id, value: delivery) in deliveries.entries)
+          RentalDeliveryRecord(
+            id: id,
+            date: delivery.deliveryDate,
+            lines: [...?lines[id]?.values],
+            isCancelled: delivery.cancelledAt != null,
+            isRejected: rejected.contains(id),
+          ),
+      ];
+    });
+  }
+
+  @override
   Future<bool> isRejected(String id) async {
     final row =
         await (_db.select(_db.pendingChangeTable)
