@@ -2,11 +2,13 @@ import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/presentation/failure_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/core/theme/sales_tokens.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/models/sale_draft_state.dart';
+import 'package:app/features/sales/domain/models/sale_item.dart';
 import 'package:app/features/sales/presentation/widgets/payment_method_icon.dart';
 import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
 import 'package:app/core/widgets/core_horizontal_stepper.dart';
@@ -29,12 +31,15 @@ class SaleStep3Screen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = ref.watch(saleDraftProvider);
+    // Every unit from the units in favor: a rental delivery, with no payment
+    // method (S1).
+    final isRentalDelivery = ref.watch(saleIsRentalDeliveryProvider);
     // The balance comes from the customer account, unclamped (negative:
     // credit in the customer's favor); the customer's snapshot stands in
     // until it loads.
     final customer = draft.customer;
     final balance = customer == null
-        ? 0.0
+        ? 0
         : ref.watch(customerBalanceProvider(customer.id)).value ??
               customer.debtAmount;
 
@@ -50,7 +55,12 @@ class SaleStep3Screen extends ConsumerWidget {
               child: Column(
                 children: [
                   // Header: back + title
-                  _Header(customerName: draft.customer?.name ?? ''),
+                  _Header(
+                    title: isRentalDelivery
+                        ? 'Entrega de alquiler'
+                        : 'Registrar Cobro',
+                    customerName: draft.customer?.name ?? '',
+                  ),
                   // Scrollable content
                   Expanded(
                     child: SingleChildScrollView(
@@ -58,23 +68,31 @@ class SaleStep3Screen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Padding(
-                            padding: EdgeInsets.symmetric(
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 8,
                             ),
                             child: CoreHorizontalStepper(
-                              steps: ['Pedido', 'Cobro'],
+                              steps: [
+                                'Pedido',
+                                isRentalDelivery ? 'Entrega' : 'Cobro',
+                              ],
                               stepDescriptions: [
                                 'Elegir productos',
-                                'Registrar pago',
+                                isRentalDelivery
+                                    ? 'Unidades a favor'
+                                    : 'Registrar pago',
                               ],
                               layoutRow: true,
                               currentStep: 1,
                             ),
                           ),
                           const SizedBox(height: 20),
-                          _TotalBlock(draft: draft, balance: balance),
+                          if (isRentalDelivery)
+                            _RentalDeliveryBlock(draft: draft)
+                          else
+                            _TotalBlock(draft: draft, balance: balance),
                           const SizedBox(height: 24),
                           // Payment method grid + mixed fields
                           Padding(
@@ -82,30 +100,42 @@ class SaleStep3Screen extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const _SectionLabel('Forma de pago'),
-                                const SizedBox(height: 10),
-                                _PaymentGrid(draft: draft),
-                                const SizedBox(height: 12),
-                                _CollectedAmountSection(
-                                  draft: draft,
-                                  balance: balance,
-                                ),
-                                // Progressive-disclosure mixed amounts
-                                _MixedAmountsSection(
-                                  draft: draft,
-                                  balance: balance,
-                                ),
-                                // Live remaining indicator
-                                if (draft.paymentMethod == PaymentMethod.mixed)
-                                  _RemainingIndicator(draft: draft),
-                                const SizedBox(height: 28),
+                                if (!isRentalDelivery) ...[
+                                  const _SectionLabel('Forma de pago'),
+                                  const SizedBox(height: 10),
+                                  _PaymentGrid(draft: draft),
+                                  const SizedBox(height: 12),
+                                  _CollectedAmountSection(
+                                    draft: draft,
+                                    balance: balance,
+                                  ),
+                                  // Progressive-disclosure mixed amounts
+                                  _MixedAmountsSection(
+                                    draft: draft,
+                                    balance: balance,
+                                  ),
+                                  // Live remaining indicator
+                                  if (draft.paymentMethod ==
+                                      PaymentMethod.mixed)
+                                    _RemainingIndicator(
+                                      draft: draft,
+                                      balance: balance,
+                                    ),
+                                  const SizedBox(height: 28),
+                                ],
                                 const _SectionLabel('Pedido'),
                                 const SizedBox(height: 10),
                               ],
                             ),
                           ),
                           // Order detail
-                          SaleStep3ClientCard(draft: draft),
+                          SaleStep3ClientCard(
+                            draft: draft,
+                            isRentalDelivery: isRentalDelivery,
+                            onUseUnitsInFavorChanged: ref
+                                .read(saleDraftProvider.notifier)
+                                .setUseUnitsInFavor,
+                          ),
                           _SkeletonSection(draft: draft),
                         ],
                       ),
@@ -115,7 +145,11 @@ class SaleStep3Screen extends ConsumerWidget {
               ),
             ),
           ),
-          _Footer(draft: draft, balance: balance),
+          _Footer(
+            draft: draft,
+            balance: balance,
+            isRentalDelivery: isRentalDelivery,
+          ),
           SizedBox(height: bottomInset),
         ],
       ),
@@ -187,6 +221,7 @@ class _SkeletonSection extends ConsumerWidget {
             SkeletonExchange(
               delivered: draft.skeletonDelivered,
               returned: draft.skeletonReturned,
+              balance: balance,
               onDeliveredChanged: notifier.setSkeletonDelivered,
               onReturnedChanged: notifier.setSkeletonReturned,
             ),
@@ -200,14 +235,15 @@ class _SkeletonSection extends ConsumerWidget {
 // ─── Header ───────────────────────────────────────────────────────────────────
 
 class _Header extends StatelessWidget {
-  const _Header({required this.customerName});
+  const _Header({required this.title, required this.customerName});
 
+  final String title;
   final String customerName;
 
   @override
   Widget build(BuildContext context) {
     return ScreenHeader(
-      title: 'Registrar Cobro',
+      title: title,
       subtitle: customerName,
       onBackPressed: () => Navigator.of(context).pop(),
     );
@@ -222,7 +258,7 @@ class _TotalBlock extends StatelessWidget {
   final SaleDraftState draft;
 
   /// The customer account before this sale; negative is credit.
-  final double balance;
+  final int balance;
 
   @override
   Widget build(BuildContext context) {
@@ -241,8 +277,10 @@ class _TotalBlock extends StatelessWidget {
               color: muted,
             ),
           ),
+          // What is left once the credit in the customer's favor is
+          // consumed (S2, S9).
           Text(
-            formatMoney(draft.total),
+            formatMoney(draft.amountDue),
             style: TextStyle(
               fontSize: 40,
               fontWeight: FontWeight.w900,
@@ -250,6 +288,32 @@ class _TotalBlock extends StatelessWidget {
               fontFeatures: tokens.tabularStyle.fontFeatures,
             ),
           ),
+          // The units taken from the customer's units in favor (S13).
+          for (final line in draft.lines)
+            if (line.prepaidQuantity > 0)
+              _CreditLine(
+                icon: Icons.inventory_2_outlined,
+                text: unitsInFavorAppliedText(line),
+                color: tokens.primary,
+              ),
+          if (draft.creditApplied > 0) ...[
+            _CreditLine(
+              icon: Icons.receipt_long_rounded,
+              text: 'Total de la venta ${formatMoney(draft.total)}',
+            ),
+            _CreditLine(
+              icon: Icons.savings_outlined,
+              text:
+                  'Saldo a favor aplicado ${formatMoney(-draft.creditApplied)}',
+              color: tokens.primary,
+            ),
+            if (draft.amountDue == 0)
+              _CreditLine(
+                icon: Icons.check_circle_outline,
+                text: 'Se paga con saldo a favor',
+                color: tokens.primary,
+              ),
+          ],
           // The account before this sale, as context for the money received.
           if (balance != 0)
             Row(
@@ -275,18 +339,87 @@ class _TotalBlock extends StatelessWidget {
   }
 }
 
+/// What a rental delivery hands over: every unit from the customer's units
+/// in favor, nothing to collect (S1).
+class _RentalDeliveryBlock extends StatelessWidget {
+  const _RentalDeliveryBlock({required this.draft});
+
+  final SaleDraftState draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<SalesTokens>()!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _CreditLine(
+            icon: Icons.check_circle_outline,
+            text: 'Se entregan con las unidades a favor, sin cobro',
+            color: tokens.primary,
+          ),
+          for (final line in draft.lines)
+            _CreditLine(
+              icon: Icons.inventory_2_outlined,
+              text: unitsInFavorAppliedText(line),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line under the amount to collect that explains it.
+class _CreditLine extends StatelessWidget {
+  const _CreditLine({required this.icon, required this.text, this.color});
+
+  final IconData icon;
+  final String text;
+
+  /// The muted text color when null.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<SalesTokens>()!;
+    final color = this.color ?? context.marilin.textMuted;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: color,
+                fontFeatures: tokens.tabularStyle.fontFeatures,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ─── "Monto recibido" for cash and transfer (S2) ──────────────────────────────
 
-/// What the customer hands over: below the total the rest stays as debt,
-/// above it the rest pays previous debt and then stays as credit. A
-/// customer who owes sees the debt and can collect all of it (S6).
+/// What the customer hands over: below the amount due the rest stays as
+/// debt, above it the rest pays previous debt and then stays as credit. A
+/// customer who owes sees the debt and can collect all of it (S6). Hidden
+/// when the credit in the customer's favor covers the whole sale.
 class _CollectedAmountSection extends ConsumerWidget {
   const _CollectedAmountSection({required this.draft, required this.balance});
 
   final SaleDraftState draft;
 
   /// The customer account before this sale; negative is credit.
-  final double balance;
+  final int balance;
 
   String? get _error =>
       draft.collectedAmount <= 0 ? 'Ingresá un monto mayor a \$0' : null;
@@ -296,18 +429,18 @@ class _CollectedAmountSection extends ConsumerWidget {
     final method = draft.paymentMethod;
     final collects =
         method == PaymentMethod.cash || method == PaymentMethod.transfer;
-    if (!collects) return const SizedBox.shrink();
-    final owed = balance > 0 ? balance : 0.0;
+    if (!collects || draft.amountDue == 0) return const SizedBox.shrink();
+    final owed = balance > 0 ? balance : 0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: CollectedAmountField(
-        // A new method starts again at the total.
-        key: ValueKey(method),
+        // A new method or amount due starts again at the amount due.
+        key: ValueKey((method, draft.amountDue)),
         initialAmount: draft.collectedAmount,
         unpaid: draft.unpaidAmount,
         errorText: _error,
         owedDebt: owed,
-        payoffAmount: draft.total + owed,
+        payoffAmount: draft.amountDue + owed,
         onChanged: ref.read(saleDraftProvider.notifier).setCollectedAmount,
       ),
     );
@@ -316,14 +449,35 @@ class _CollectedAmountSection extends ConsumerWidget {
 
 // ─── Client + order summary card ──────────────────────────────────────────────
 
+/// "2 Bidón 20L a favor": the units a line takes from the customer's units
+/// in favor, not charged.
+String unitsInFavorAppliedText(SaleItem line) =>
+    '${line.prepaidQuantity} ${line.product.name} a favor';
+
 class SaleStep3ClientCard extends StatelessWidget {
-  const SaleStep3ClientCard({super.key, required this.draft});
+  const SaleStep3ClientCard({
+    super.key,
+    required this.draft,
+    this.onUseUnitsInFavorChanged,
+    this.isRentalDelivery = false,
+  });
 
   final SaleDraftState draft;
+
+  /// Every unit comes from the units in favor (S1): each line shows
+  /// "a favor" instead of a $0 price.
+  final bool isRentalDelivery;
+
+  /// Turns the customer's units in favor on or off for this sale; the
+  /// switch shows only when a line could take them and this is set.
+  final ValueChanged<bool>? onUseUnitsInFavorChanged;
+
+  static const useUnitsInFavorKey = Key('sale-step3-use-units-in-favor');
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<SalesTokens>()!;
+    final onToggle = onUseUnitsInFavorChanged;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(14),
@@ -335,7 +489,7 @@ class SaleStep3ClientCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ...draft.items.map(
+          ...draft.lines.map(
             (item) => Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Row(
@@ -348,12 +502,15 @@ class SaleStep3ClientCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '${item.quantity}× ${item.product.name}',
+                      item.prepaidQuantity > 0 && !isRentalDelivery
+                          ? '${item.quantity}× ${item.product.name} '
+                                '(${item.prepaidQuantity} a favor)'
+                          : '${item.quantity}× ${item.product.name}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
                   Text(
-                    formatMoney(item.subtotal),
+                    isRentalDelivery ? 'a favor' : formatMoney(item.subtotal),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       fontFeatures: tokens.tabularStyle.fontFeatures,
@@ -363,6 +520,20 @@ class SaleStep3ClientCard extends StatelessWidget {
               ),
             ),
           ),
+          if (onToggle != null && draft.hasUnitsInFavorToApply)
+            SwitchListTile(
+              key: useUnitsInFavorKey,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Usar unidades a favor'),
+              subtitle: Text(
+                draft.useUnitsInFavor
+                    ? 'Se entregan sin cobrar'
+                    : 'Se cobran todas las unidades',
+              ),
+              value: draft.useUnitsInFavor,
+              onChanged: onToggle,
+            ),
         ],
       ),
     );
@@ -466,7 +637,7 @@ class _MixedAmountsSection extends ConsumerStatefulWidget {
   final SaleDraftState draft;
 
   /// The customer account before this sale; negative is credit.
-  final double balance;
+  final int balance;
 
   @override
   ConsumerState<_MixedAmountsSection> createState() =>
@@ -511,9 +682,9 @@ class _MixedAmountsSectionState extends ConsumerState<_MixedAmountsSection> {
         .setMixedAmounts(cash: cash, transfer: transfer);
   }
 
-  /// Fills one field with the whole sale total.
+  /// Fills one field with the whole amount due.
   void _fillAll({required bool cash}) {
-    final total = widget.draft.total;
+    final total = widget.draft.amountDue;
     final text = editableAmount(total);
     _cashController.text = cash ? text : '0';
     _transferController.text = cash ? '0' : text;
@@ -580,20 +751,27 @@ class _MixedAmountsSectionState extends ConsumerState<_MixedAmountsSection> {
 // ─── Live "Falta: $X" indicator ───────────────────────────────────────────────
 
 class _RemainingIndicator extends StatelessWidget {
-  const _RemainingIndicator({required this.draft});
+  const _RemainingIndicator({required this.draft, required this.balance});
 
   final SaleDraftState draft;
 
+  /// The customer account before this sale; negative is credit.
+  final int balance;
+
   @override
   Widget build(BuildContext context) {
-    // Below the total the rest stays as debt (S2).
+    // Below the amount due the rest stays as debt (S2), added to the
+    // previous one (S11).
     if (draft.isPartialPayment) {
-      return UnpaidAmountNote(unpaid: draft.unpaidAmount);
+      return UnpaidAmountNote(
+        unpaid: draft.unpaidAmount,
+        previousDebt: balance > 0 ? balance : 0,
+      );
     }
     final tokens = Theme.of(context).extension<SalesTokens>()!;
     final remaining = draft.remaining;
     // Beyond the total is covered too: the rest pays previous debt.
-    final isCovered = remaining <= SaleDraftState.tolerance;
+    final isCovered = remaining <= 0;
 
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 8),
@@ -643,21 +821,178 @@ class _SectionLabel extends StatelessWidget {
 // ─── Footer with "Confirmar" button ──────────────────────────────────────────
 
 class _Footer extends ConsumerStatefulWidget {
-  const _Footer({required this.draft, required this.balance});
+  const _Footer({
+    required this.draft,
+    required this.balance,
+    required this.isRentalDelivery,
+  });
 
   final SaleDraftState draft;
 
   /// The customer account before this sale; negative is credit.
-  final double balance;
+  final int balance;
+
+  /// Confirming records a rental delivery: no payment method, nothing
+  /// collected (S1).
+  final bool isRentalDelivery;
 
   @override
   ConsumerState<_Footer> createState() => _FooterState();
 }
 
 class _FooterState extends ConsumerState<_Footer> {
+  /// A confirmation is in progress: from the first tap to the save.
   bool _busy = false;
 
+  /// The draft is being saved: the button shows the spinner.
+  bool _saving = false;
+
   SaleDraftState get draft => widget.draft;
+
+  bool get _isRentalDelivery => widget.isRentalDelivery;
+
+  bool get _canConfirm =>
+      _isRentalDelivery ? draft.canProceedToStep3 : draft.canConfirm;
+
+  /// "Confirmar" (or "Registrar entrega"): locked from the first tap, before
+  /// any question, so a fast second tap can neither ask twice nor record
+  /// twice (S10). Unlocked again when the driver backs out of a question or
+  /// the save fails; a saved draft leaves the screen.
+  Future<void> _confirm(
+    List<CustomerContainerBalance> balances,
+    List<ContainerType> containerTypes,
+    Set<String> lockedTypes,
+  ) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    var saved = false;
+    try {
+      saved = await _askAndCommit(balances, containerTypes, lockedTypes);
+    } finally {
+      if (!saved && mounted) {
+        setState(() {
+          _busy = false;
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  /// Asks what the draft needs (money left as credit, a partial payment,
+  /// the containers returned) and saves it. True once saved and the screen
+  /// is left; false when the driver backs out or the save fails. The types
+  /// in [lockedTypes] (the dispenser of the customer's active rental) are
+  /// never taken back here (S12 b).
+  Future<bool> _askAndCommit(
+    List<CustomerContainerBalance> balances,
+    List<ContainerType> containerTypes,
+    Set<String> lockedTypes,
+  ) async {
+    // Read now: the draft starts over once saved.
+    final isRentalDelivery = _isRentalDelivery;
+    final draft = this.draft;
+    final notifier = ref.read(saleDraftProvider.notifier);
+    // S6: money beyond the sale and the whole debt asks first, it may be a
+    // typing error; correcting stays here and saves nothing.
+    final breakdown = draft.receivedBreakdown(widget.balance);
+    if (!isRentalDelivery && breakdown.credit > 0) {
+      final owed = widget.balance > 0 ? widget.balance : 0;
+      final keep = await confirmLeavingCredit(
+        context,
+        received: breakdown.received,
+        covered: draft.amountDue + owed,
+        hasDebt: owed > 0,
+        credit: -breakdown.balanceAfter,
+      );
+      if (!keep || !mounted) return false;
+    }
+    // S4: a partial sale asks first; cancelling stays on this step and
+    // saves nothing.
+    if (!isRentalDelivery && draft.isPartialPayment) {
+      final confirmed = await confirmPartialPayment(
+        context,
+        draft.unpaidAmount,
+        previousDebt: widget.balance > 0 ? widget.balance : 0,
+      );
+      if (!confirmed || !mounted) return false;
+    }
+    final delivered = deliveredByContainerType(draft.containerDeliveries);
+    final hasActiveCustody = balances.any((b) => b.quantity > 0);
+    final visitId = draft.visitId;
+
+    if (delivered.isNotEmpty && hasActiveCustody) {
+      final custody = custodyByContainerType(balances);
+      final adjustedReturns = await showDialog<Map<String, int>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => ContainerReturnDialog(
+          containerTypes: [
+            for (final type in containerTypes)
+              if (delivered.containsKey(type.code)) type,
+          ],
+          custody: custody,
+          lockedTypes: lockedTypes,
+          // Returned = delivered by default, capped at what the customer
+          // actually holds.
+          initialReturns: {
+            for (final MapEntry(:key, :value) in delivered.entries)
+              key: (draft.returnedContainers[key] ?? value).clamp(
+                0,
+                custody[key] ?? 0,
+              ),
+          },
+          title: 'Retorno de Envases',
+          message:
+              'Confirmá o ajustá la cantidad de envases retornados por el '
+              'cliente.',
+          confirmLabel: 'Confirmar',
+          onConfirm: (returns) => Navigator.of(dialogContext).pop(returns),
+        ),
+      );
+      // Closed without confirming: nothing is saved.
+      if (adjustedReturns == null || !mounted) return false;
+      for (final entry in adjustedReturns.entries) {
+        notifier.setReturnedQuantity(entry.key, entry.value);
+      }
+    } else {
+      for (final type in delivered.keys) {
+        notifier.setReturnedQuantity(type, 0);
+      }
+    }
+
+    setState(() => _saving = true);
+    try {
+      await notifier.commit();
+    } catch (e) {
+      if (mounted) {
+        TopToast.showError(
+          context,
+          failureMessage(
+            e,
+            fallback: isRentalDelivery
+                ? 'No se guardó la entrega. Reintentá.'
+                : 'No se guardó la venta. Reintentá.',
+          ),
+        );
+      }
+      return false;
+    }
+    if (visitId != null) ref.invalidate(visitMovementsProvider(visitId));
+    if (!mounted) return true;
+    final navigator = Navigator.of(context);
+    if (visitId != null) {
+      navigator.pop();
+      navigator.pop();
+    } else {
+      navigator.popUntil((route) => route.isFirst);
+      // The success toast only for sales outside a visit.
+      TopToast.showSuccess(
+        context,
+        isRentalDelivery ? 'Entrega registrada' : 'Venta registrada con éxito',
+      );
+    }
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -679,7 +1014,7 @@ class _FooterState extends ConsumerState<_Footer> {
         children: [
           // Where the money beyond the sale goes, right before confirming
           // it (S2).
-          if (draft.extraReceived > 0)
+          if (!_isRentalDelivery && draft.extraReceived > 0)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Align(
@@ -730,148 +1065,26 @@ class _FooterState extends ConsumerState<_Footer> {
                           data: (types) => types,
                           orElse: () => <ContainerType>[],
                         );
+                    final lockedTypes =
+                        ref
+                            .watch(
+                              customerLentContainerTypesProvider(
+                                draft.customer?.id ?? '',
+                              ),
+                            )
+                            .value ??
+                        const <String>{};
 
                     return FilledButton(
-                      onPressed: draft.canConfirm && !_busy
-                          ? () async {
-                              // S6: money beyond the sale and the whole
-                              // debt asks first, it may be a typing error;
-                              // correcting stays here and saves nothing.
-                              final breakdown = draft.receivedBreakdown(
-                                widget.balance,
-                              );
-                              if (breakdown.credit > SaleDraftState.tolerance) {
-                                final owed = widget.balance > 0
-                                    ? widget.balance
-                                    : 0.0;
-                                final keep = await confirmLeavingCredit(
-                                  context,
-                                  received: breakdown.received,
-                                  covered: draft.total + owed,
-                                  hasDebt: owed > 0,
-                                  credit: -breakdown.balanceAfter,
-                                );
-                                if (!keep || !context.mounted) return;
-                              }
-                              // S4: a partial sale asks first; cancelling
-                              // stays on this step and saves nothing.
-                              if (draft.isPartialPayment) {
-                                final confirmed = await confirmPartialPayment(
-                                  context,
-                                  draft.unpaidAmount,
-                                );
-                                if (!confirmed || !context.mounted) return;
-                              }
-                              final delivered = deliveredByContainerType(
-                                draft.containerDeliveries,
-                              );
-                              final hasContainers = delivered.isNotEmpty;
-                              final visitId = draft.visitId;
-
-                              final balances = balancesAsync.maybeWhen(
+                      onPressed: _canConfirm && !_busy
+                          ? () => _confirm(
+                              balancesAsync.maybeWhen(
                                 data: (list) => list,
                                 orElse: () => <CustomerContainerBalance>[],
-                              );
-                              final hasActiveCustody = balances.any(
-                                (b) => b.quantity > 0,
-                              );
-
-                              Future<void> handleCommit() async {
-                                if (_busy) return;
-                                setState(() => _busy = true);
-                                try {
-                                  await ref
-                                      .read(saleDraftProvider.notifier)
-                                      .commit();
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    setState(() => _busy = false);
-                                    TopToast.showError(
-                                      context,
-                                      failureMessage(
-                                        e,
-                                        fallback:
-                                            'No se guardó la venta. Reintentá.',
-                                      ),
-                                    );
-                                  }
-                                  return;
-                                }
-                                if (visitId != null) {
-                                  ref.invalidate(
-                                    visitMovementsProvider(visitId),
-                                  );
-                                }
-                                if (context.mounted) {
-                                  if (visitId != null) {
-                                    Navigator.of(context).pop();
-                                    Navigator.of(context).pop();
-                                  } else {
-                                    Navigator.of(
-                                      context,
-                                    ).popUntil((route) => route.isFirst);
-
-                                    // Show gorgeous premium top toast ONLY for general sales outside routes!
-                                    TopToast.showSuccess(
-                                      context,
-                                      'Venta registrada con éxito',
-                                    );
-                                  }
-                                }
-                              }
-
-                              if (hasContainers && hasActiveCustody) {
-                                final custody = custodyByContainerType(
-                                  balances,
-                                );
-                                showDialog(
-                                  context: context,
-                                  barrierDismissible: false,
-                                  builder: (dialogContext) => ContainerReturnDialog(
-                                    containerTypes: [
-                                      for (final type in containerTypes)
-                                        if (delivered.containsKey(type.code))
-                                          type,
-                                    ],
-                                    custody: custody,
-                                    // Returned = delivered by default, capped at
-                                    // what the customer actually holds.
-                                    initialReturns: {
-                                      for (final MapEntry(:key, :value)
-                                          in delivered.entries)
-                                        key:
-                                            (draft.returnedContainers[key] ??
-                                                    value)
-                                                .clamp(0, custody[key] ?? 0),
-                                    },
-                                    title: 'Retorno de Envases',
-                                    message:
-                                        'Confirmá o ajustá la cantidad de envases retornados por el cliente.',
-                                    confirmLabel: 'Confirmar',
-                                    onConfirm: (adjustedReturns) async {
-                                      Navigator.of(dialogContext).pop();
-                                      for (final entry
-                                          in adjustedReturns.entries) {
-                                        ref
-                                            .read(saleDraftProvider.notifier)
-                                            .setReturnedQuantity(
-                                              entry.key,
-                                              entry.value,
-                                            );
-                                      }
-                                      await handleCommit();
-                                    },
-                                  ),
-                                );
-                              } else {
-                                for (final type in delivered.keys) {
-                                  ref
-                                      .read(saleDraftProvider.notifier)
-                                      .setReturnedQuantity(type, 0);
-                                }
-                                await handleCommit();
-                              }
-                            }
+                              ),
+                              containerTypes,
+                              lockedTypes,
+                            )
                           : null,
                       style: FilledButton.styleFrom(
                         backgroundColor: tokens.primary,
@@ -881,7 +1094,7 @@ class _FooterState extends ConsumerState<_Footer> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      child: _busy
+                      child: _saving
                           ? const SizedBox(
                               width: 20,
                               height: 20,
@@ -890,9 +1103,13 @@ class _FooterState extends ConsumerState<_Footer> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text(
-                              'Confirmar',
-                              style: TextStyle(
+                          : Text(
+                              // Nothing is sold: the units in favor are
+                              // handed over (S10).
+                              _isRentalDelivery
+                                  ? 'Registrar entrega'
+                                  : 'Confirmar',
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 15,
                               ),

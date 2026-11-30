@@ -15,6 +15,7 @@ import 'package:app/features/sync/sync_engine.dart';
 import 'package:app/features/sync/sync_service.dart';
 
 import '../../../../support/fake_http_adapter.dart';
+import '../../../../support/customer_balances.dart';
 
 String _day(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -33,12 +34,14 @@ void main() {
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     container = ProviderContainer(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [unloadedUnitsInFavor, databaseProvider.overrideWithValue(db)],
     );
 
     final now = DateTime.now();
     for (final (id, serverId) in [('c-1', 10), ('c-2', 11)]) {
-      await db.into(db.customerTable).insert(
+      await db
+          .into(db.customerTable)
+          .insert(
             CustomerTableCompanion.insert(
               customerId: drift.Value(id),
               name: id,
@@ -47,11 +50,13 @@ void main() {
           );
     }
     for (final (id, name, price, serverId) in [
-      ('p-1', 'Agua 20L', 1500.0, 21),
-      ('p-2', 'Soda 2L', 400.0, 22),
-      ('p-3', 'Sifón 1L', 900.0, 23),
+      ('p-1', 'Agua 20L', 1500, 21),
+      ('p-2', 'Soda 2L', 400, 22),
+      ('p-3', 'Sifón 1L', 900, 23),
     ]) {
-      await db.into(db.productTable).insert(
+      await db
+          .into(db.productTable)
+          .insert(
             ProductTableCompanion.insert(
               productId: drift.Value(id),
               name: name,
@@ -64,10 +69,12 @@ void main() {
       int serverId,
       String customerId,
       String productId,
-      double price,
+      int price,
       String from, [
       String? to,
-    ]) => db.into(db.customerAgreementTable).insert(
+    ]) => db
+        .into(db.customerAgreementTable)
+        .insert(
           CustomerAgreementTableCompanion.insert(
             customerId: customerId,
             productId: productId,
@@ -150,33 +157,46 @@ void main() {
           'customer_agreement_id': 31,
           'quantity': 2,
           'unit_price': 1200.0,
+          'prepaid_quantity': 0,
         },
         {
           'product_id': 22,
           'customer_agreement_id': null,
           'quantity': 1,
           'unit_price': 400.0,
+          'prepaid_quantity': 0,
         },
       ]);
     },
   );
 
-  test('changing the customer drops the lines priced for the previous one', () async {
-    final water = (await pricedFor('c-1')).firstWhere((p) => p.id == 'p-1');
-    container.read(saleDraftProvider.notifier)
-      ..selectCustomer(customer)
-      ..setQuantity(SaleItem(product: water, quantity: 0), 2)
-      ..clearCustomer();
+  test(
+    'changing the customer drops the lines priced for the previous one',
+    () async {
+      final water = (await pricedFor('c-1')).firstWhere((p) => p.id == 'p-1');
+      container.read(saleDraftProvider.notifier)
+        ..selectCustomer(customer)
+        ..setQuantity(SaleItem(product: water, quantity: 0), 2)
+        ..clearCustomer();
 
-    expect(container.read(saleDraftProvider).items, isEmpty);
-  });
+      expect(container.read(saleDraftProvider).items, isEmpty);
+    },
+  );
 
-  test('a product without agreement or list price cannot be added to the sale', () {
-    const unpriced = Product(id: 'p-0', name: 'Hielo', unitLabel: 'bolsa', price: 0);
-    container.read(saleDraftProvider.notifier)
-      ..selectCustomer(customer)
-      ..setQuantity(SaleItem(product: unpriced, quantity: 0), 1);
+  test(
+    'a product without agreement or list price cannot be added to the sale',
+    () {
+      const unpriced = Product(
+        id: 'p-0',
+        name: 'Hielo',
+        unitLabel: 'bolsa',
+        price: 0,
+      );
+      container.read(saleDraftProvider.notifier)
+        ..selectCustomer(customer)
+        ..setQuantity(SaleItem(product: unpriced, quantity: 0), 1);
 
-    expect(container.read(saleDraftProvider).items, isEmpty);
-  });
+      expect(container.read(saleDraftProvider).items, isEmpty);
+    },
+  );
 }

@@ -174,25 +174,47 @@ void main() {
       expect(find.byTooltip('Sumar'), findsNWidgets(2));
     });
 
-    testWidgets('its return goes past the custody; others stay capped', (
+    testWidgets('without skeletons in custody none can be returned', (
       tester,
     ) async {
       await pumpWithSkeleton(tester);
 
-      await tester.tap(plus('Esqueleto'));
-      await tester.pump();
-      await tester.tap(plus('Esqueleto'));
-      await tester.pump();
-      expect(tester.widget<IconButton>(plus('Esqueleto')).onPressed, isNotNull);
+      expect(tester.widget<IconButton>(plus('Esqueleto')).onPressed, isNull);
       await tester.tap(plus('Bidón 20L'));
       await tester.pump();
-      expect(tester.widget<IconButton>(plus('Bidón 20L')).onPressed, isNull);
 
       await tester.tap(find.text('Guardar'));
       await tester.pump();
 
       expect(confirmed, [
-        {'JUG': 1, 'ESQUELETO': 2},
+        {'JUG': 1, 'ESQUELETO': 0},
+      ]);
+    });
+
+    testWidgets('its return is capped at the custody like any other type', (
+      tester,
+    ) async {
+      confirmed = [];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: [MarilinTokens.light]),
+          home: Scaffold(
+            body: ContainerReturnDialog(
+              containerTypes: const [_jug, _skeleton],
+              custody: const {'JUG': 1, 'ESQUELETO': 2},
+              initialReturns: const {'ESQUELETO': 5},
+              onConfirm: confirmed.add,
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.widget<IconButton>(plus('Esqueleto')).onPressed, isNull);
+      await tester.tap(find.text('Guardar'));
+      await tester.pump();
+
+      expect(confirmed, [
+        {'JUG': 0, 'ESQUELETO': 2},
       ]);
     });
   });

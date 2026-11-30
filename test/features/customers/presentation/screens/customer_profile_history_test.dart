@@ -14,6 +14,10 @@ import 'package:app/features/inventory/data/repositories/inventory.repository.da
 import 'package:app/features/payments/data/repositories/payment.repository.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/products/domain/models/product.dart';
+import 'package:app/features/rentals/data/repositories/drift_rental_delivery.repository.dart';
+import 'package:app/features/rentals/data/repositories/product_credits.dart';
+import 'package:app/features/rentals/domain/models/rental_delivery.dart';
+import 'package:app/features/rentals/domain/usecases/register_rental_delivery.usecase.dart';
 import 'package:app/features/sales/data/database/record_status.dart';
 import 'package:app/features/sales/data/repositories/drift.sale.repository.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
@@ -226,7 +230,7 @@ void main() {
             .insert(
               PaymentTableCompanion.insert(
                 customerId: 'cust-1',
-                amount: 100.0 + i,
+                amount: 100 + i,
                 paymentMethod: 'TRANSFERENCIA',
               ),
             );
@@ -314,7 +318,7 @@ void main() {
     Future<int> stock() async =>
         (await db.select(db.productTable).getSingle()).stock;
 
-    Future<double> balance() async =>
+    Future<int> balance() async =>
         (await db.select(db.customerBalanceTable).getSingle()).currentBalance;
 
     Future<List<PendingEntity>> queued() async => [
@@ -382,6 +386,52 @@ void main() {
       expect(await tester.runAsync(balance), 1000);
       expect(find.text('Anular cobro'), findsNothing);
       expect(find.text('Anulado'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('the driver cancels an off-route rental delivery: it is '
+        'queued and its units and stock come back (S1)', (tester) async {
+      await tester.runAsync(() async {
+        await seedAccount();
+        await ProductCredits(db).post('cust-1', 'p-1', 4);
+        await RegisterRentalDeliveryUseCase(
+          repository: DriftRentalDeliveryRepository(db),
+          inventory: DriftInventoryRepository(db),
+          transaction: driftTransactionRunner(db),
+        ).execute(
+          RentalDelivery(
+            id: 'del-1',
+            customerId: 'cust-1',
+            date: now,
+            lines: const [RentalDeliveryLine(productId: 'p-1', quantity: 3)],
+          ),
+        );
+      });
+      expect(await tester.runAsync(stock), 7);
+      await pumpProfile(tester, 'cust-1');
+
+      expect(find.text('Entrega de alquiler'), findsOneWidget);
+      expect(find.textContaining('3 × Agua 20L'), findsOneWidget);
+      await tapVisible(tester, find.text('Anular entrega'));
+      expect(find.text('¿Anular la entrega?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Anular'));
+      await settle(tester);
+
+      final delivery = await tester.runAsync(
+        () => db.select(db.rentalDeliveryTable).getSingle(),
+      );
+      expect(delivery!.cancelledAt, isNotNull);
+      expect(
+        await tester.runAsync(queued),
+        contains(PendingEntity.rentalDeliveryCancellation),
+      );
+      expect(await tester.runAsync(stock), 10);
+      final units = await tester.runAsync(
+        () => db.select(db.customerProductCreditTable).getSingle(),
+      );
+      expect(units!.balance, 4);
+      expect(find.text('Anular entrega'), findsNothing);
+      expect(find.text('Anulada'), findsOneWidget);
       await unmount(tester);
     });
 

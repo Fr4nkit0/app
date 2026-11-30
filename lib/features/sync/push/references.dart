@@ -58,3 +58,21 @@ Future<Json> customerReference(AppDatabase db, String customerId) async {
   )..where((t) => t.customerId.equals(customerId))).getSingleOrNull();
   return reference('customer', serverId: customer?.serverId, uuid: customerId);
 }
+
+/// The dispensers a rental start, ending or quantity change carries
+/// ([carried] selects its movements, S13, S15): delivered minus returned,
+/// as a count the server records with that record (`dispensers_delivered`,
+/// `dispensers_returned`, `dispensers_moved`); always 0 or more.
+Future<int> carriedDispensers(
+  AppDatabase db,
+  Expression<bool> Function($ContainerMovementTableTable t) carried,
+) async {
+  final rows = await (db.select(
+    db.containerMovementTable,
+  )..where((t) => carried(t) & t.reversesMovementId.isNull())).get();
+  final net = rows.fold<int>(
+    0,
+    (sum, m) => sum + m.deliveredQuantity - m.returnedQuantity,
+  );
+  return net.abs();
+}

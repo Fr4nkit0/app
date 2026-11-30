@@ -19,8 +19,14 @@ class SaleItemTable extends Table with Timestamps {
     onDelete: KeyAction.restrict,
   )();
   late final quantity = integer()();
-  late final unitPrice = real()();
-  late final subtotal = real()();
+
+  /// Units of [quantity] taken from the customer's units in favor, not
+  /// charged: [subtotal] is (quantity - prepaidQuantity) * unitPrice.
+  late final prepaidQuantity = integer().withDefault(const Constant(0))();
+
+  /// Whole pesos.
+  late final unitPrice = integer()();
+  late final subtotal = integer()();
 
   /// Server id of the customer agreement that set [unitPrice]; null for
   /// the list price.

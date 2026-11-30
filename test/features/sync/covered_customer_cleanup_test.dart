@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/services/database.helper.dart';
+import 'package:app/features/sync/covered_customer_cleanup.dart';
 import 'package:app/features/sync/data/repositories/removed_customers.dart';
 import 'package:app/features/sync/data/repositories/server_shadow.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
@@ -226,6 +227,25 @@ void main() {
           ),
         );
     await db
+        .into(db.rentalDeliveryTable)
+        .insert(
+          RentalDeliveryTableCompanion.insert(
+            rentalDeliveryId: Value('rd-$id'),
+            customerId: id,
+            visitId: Value('visit-$id'),
+          ),
+        );
+    await db
+        .into(db.rentalDeliveryLineTable)
+        .insert(
+          RentalDeliveryLineTableCompanion.insert(
+            rentalDeliveryLineId: Value('rdl-$id'),
+            rentalDeliveryId: 'rd-$id',
+            productId: 'p-1',
+            quantity: 3,
+          ),
+        );
+    await db
         .into(db.paymentTable)
         .insert(
           PaymentTableCompanion.insert(
@@ -339,12 +359,17 @@ void main() {
         'container_movements',
         'customer_container_balances',
         'balance_corrections',
+        'rental_deliveries',
       ])
         table: await count(
           "SELECT COUNT(*) AS n FROM $table WHERE customer_id = '$id'",
         ),
       'sale_items': await count(
         "SELECT COUNT(*) AS n FROM sale_items WHERE sale_id = 'sale-$id'",
+      ),
+      'rental_delivery_lines': await count(
+        'SELECT COUNT(*) AS n FROM rental_delivery_lines '
+        "WHERE rental_delivery_id = 'rd-$id'",
       ),
       'sync_state': await count(
         'SELECT COUNT(*) AS n FROM sync_state WHERE '
@@ -405,6 +430,16 @@ void main() {
         PendingEntity.balanceCorrection,
         'corr-cov',
         PendingStatus.sent,
+      );
+      await queueChange(
+        PendingEntity.rentalDelivery,
+        'rd-cov',
+        PendingStatus.sent,
+      );
+      await queueChange(
+        PendingEntity.rentalDeliveryCancellation,
+        'rd-cov',
+        PendingStatus.dismissed,
       );
       await queueChange(PendingEntity.sale, 'sale-own', PendingStatus.sent);
 
@@ -481,6 +516,8 @@ void main() {
     (PendingEntity.containerMovement, 'mov-cov'),
     (PendingEntity.paymentCancellation, 'pay-cov'),
     (PendingEntity.balanceCorrection, 'corr-cov'),
+    (PendingEntity.rentalDelivery, 'rd-cov'),
+    (PendingEntity.rentalDeliveryCancellation, 'rd-cov'),
   ]) {
     test('a rejected ${entity.wireName} keeps the customer', () async {
       await seedCustomer('cov', isCover: true);
@@ -492,6 +529,61 @@ void main() {
       expect((await queueRows()).single.status, 'rejected');
     });
   }
+
+  Future<void> seedScheduledVisit(String id) => db
+      .into(db.scheduledVisitTable)
+      .insert(
+        ScheduledVisitTableCompanion.insert(
+          scheduledVisitId: Value('sv-$id'),
+          rescheduledFromStopId: 'stop-$id-r-old',
+          date: DateTime(2026, 11, 14),
+        ),
+      );
+
+  Future<int> scheduledVisitsOf(String id) async =>
+      (await db
+              .customSelect(
+                'SELECT COUNT(*) AS n FROM scheduled_visits v '
+                'JOIN route_stops s '
+                'ON s.route_stop_id = v.rescheduled_from_stop_id '
+                "WHERE s.customer_id = '$id'",
+              )
+              .getSingle())
+          .read<int>('n');
+
+  Future<int> allScheduledVisits() async =>
+      (await db
+              .customSelect('SELECT COUNT(*) AS n FROM scheduled_visits')
+              .getSingle())
+          .read<int>('n');
+
+  test('a pending scheduled visit keeps the customer; once sent, the customer '
+      'is forgotten with its scheduled visits', () async {
+    await seedCustomer('cov', isCover: true);
+    await seedScheduledVisit('cov');
+    final changeId = await queueChange(
+      PendingEntity.scheduledVisit,
+      'sv-cov',
+      PendingStatus.pending,
+    );
+
+    await CoveredCustomerCleanup(db, today: _now).run();
+
+    expect(await keepsEveryRow('cov'), isTrue);
+    expect(await scheduledVisitsOf('cov'), 1);
+    expect((await queueRows()).single.status, 'pending');
+
+    await (db.update(
+      db.pendingChangeTable,
+    )..where((t) => t.pendingChangeId.equals(changeId))).write(
+      PendingChangeTableCompanion(status: Value(PendingStatus.sent.wireName)),
+    );
+    await CoveredCustomerCleanup(db, today: _now).run();
+
+    expect((await rowsOf('cov')).values, allGone());
+    expect(await allScheduledVisits(), 0);
+    expect(await queueRows(), isEmpty);
+  });
 
   test('a change awaiting approval keeps the customer', () async {
     await seedCustomer('cov', isCover: true);

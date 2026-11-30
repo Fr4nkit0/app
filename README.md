@@ -151,6 +151,8 @@ flutter run --dart-define=API_BASE_URL=https://<host>/api/v1
 
 La URL del servidor es obligatoria y se define al compilar con `API_BASE_URL`; la app no trae ninguna URL fija y falla al usar la red si falta. La base local nace vacía y se llena al sincronizar con el servidor.
 
+Las entregas de alquiler (`RENTAL_DELIVERIES`) están prendidas en los builds debug y profile sin tocar nada. En release hay que agregar `--dart-define=RENTAL_DELIVERIES=true`, y solo cuando el servidor ya tenga ese deploy (un servidor sin él no las conoce). En `flutter test` quedan apagadas salvo que el test las prenda.
+
 ---
 
 ## Generación de código (codegen)

@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 
 import '../../../core/services/database.helper.dart';
 import '../../payments/data/repositories/customer_account.dart';
+import '../../rentals/data/repositories/product_credits.dart';
+import '../../sales/data/database/record_status.dart';
 import '../domain/models/pending_change.dart';
 import 'entity_pusher.dart';
 import 'references.dart';
@@ -10,6 +12,7 @@ import 'references.dart';
 class SalePusher implements EntityPusher, RejectionAware {
   SalePusher(this._db, {DateTime Function()? today})
     : _account = CustomerAccount(_db),
+      _credits = ProductCredits(_db),
       _today = today ?? DateTime.now;
 
   static const missing = 'La venta ya no existe en el dispositivo.';
@@ -20,6 +23,7 @@ class SalePusher implements EntityPusher, RejectionAware {
   final AppDatabase _db;
   final DateTime Function() _today;
   final CustomerAccount _account;
+  final ProductCredits _credits;
 
   @override
   PendingEntity get entity => PendingEntity.sale;
@@ -88,7 +92,8 @@ class SalePusher implements EntityPusher, RejectionAware {
               ),
             'date': sale.saleDate.toUtc().toIso8601String(),
             'total': sale.totalAmount,
-            'is_credit_sale': sale.paymentMethod == 'credit',
+            'is_credit_sale': await _leavesDebt(sale),
+            'credit_applied': sale.creditApplied,
             'notes': null,
             'details': [
               for (final l in lines)
@@ -97,6 +102,9 @@ class SalePusher implements EntityPusher, RejectionAware {
                   ...await _agreementReference(l.readTable(_db.saleItemTable)),
                   'quantity': l.readTable(_db.saleItemTable).quantity,
                   'unit_price': l.readTable(_db.saleItemTable).unitPrice,
+                  'prepaid_quantity': l
+                      .readTable(_db.saleItemTable)
+                      .prepaidQuantity,
                 },
             ],
           },
@@ -104,6 +112,22 @@ class SalePusher implements EntityPusher, RejectionAware {
       );
     }
     return PushPlan(records: records, rejections: rejections);
+  }
+
+  /// Whether [sale] leaves part of its total owed: its confirmed linked
+  /// payments plus the credit it applied do not reach the total (S1).
+  Future<bool> _leavesDebt(SaleTableData sale) async {
+    final amount = _db.paymentTable.amount.sum();
+    final paid =
+        await (_db.selectOnly(_db.paymentTable)
+              ..addColumns([amount])
+              ..where(
+                _db.paymentTable.saleId.equals(sale.saleId) &
+                    _db.paymentTable.status.equals(RecordStatus.confirmed),
+              ))
+            .map((row) => row.read(amount) ?? 0)
+            .getSingle();
+    return paid + sale.creditApplied < sale.totalAmount;
   }
 
   /// The line's agreement by server id when it has one (the line's own or
@@ -134,5 +158,6 @@ class SalePusher implements EntityPusher, RejectionAware {
     )..where((t) => t.saleId.equals(localId))).getSingleOrNull();
     if (sale == null) return;
     await _account.post(sale.customerId, -sale.totalAmount);
+    await _credits.postSale(localId, 1);
   }
 }

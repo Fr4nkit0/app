@@ -22,7 +22,7 @@ import '../../../../support/container_types.dart';
 import '../../../../support/real_fonts.dart';
 
 class _RecordingRegisterSale implements RegisterSaleUseCase {
-  final calls = <({Sale sale, double debtAmount})>[];
+  final calls = <({Sale sale, int debtAmount})>[];
   List<ContainerMovement>? movements;
 
   @override
@@ -30,7 +30,7 @@ class _RecordingRegisterSale implements RegisterSaleUseCase {
     Sale sale, {
     Payment? payment,
     List<ContainerMovement>? containerMovements,
-    double debtAmount = 0,
+    int debtAmount = 0,
   }) async {
     movements = containerMovements;
     calls.add((sale: sale, debtAmount: debtAmount));
@@ -84,7 +84,7 @@ void main() {
   Future<void> pumpScreen(
     WidgetTester tester, {
     required PaymentMethod method,
-    double debt = 0,
+    int debt = 0,
     String? containerType,
     List<CustomerContainerBalance> custody = const [],
   }) async {
@@ -154,7 +154,7 @@ void main() {
         await pumpScreen(tester, method: method);
 
         expect(collectedField, findsOneWidget, reason: method.name);
-        expect(textOf(tester, collectedField), '6500', reason: method.name);
+        expect(textOf(tester, collectedField), '6.500', reason: method.name);
         expect(find.textContaining('Queda debiendo'), findsNothing);
         expect(confirmEnabled(tester), isTrue, reason: method.name);
         expect(tester.takeException(), isNull, reason: method.name);
@@ -233,6 +233,24 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a fast double tap on Confirmar asks once (S10)', (
+      tester,
+    ) async {
+      await pumpScreen(tester, method: PaymentMethod.cash);
+      await tester.enterText(collectedField, '6000');
+      await tester.pump();
+
+      await tester.ensureVisible(confirmButton);
+      await tester.tap(confirmButton);
+      await tester.tap(confirmButton, warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text(partialQuestion), findsOneWidget);
+      await tester.tap(inDialog(find.text('Confirmar')));
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+      expect(useCase.calls, hasLength(1));
+    });
+
     testWidgets('Cancelar goes back to step 3 and saves nothing', (
       tester,
     ) async {
@@ -246,7 +264,7 @@ void main() {
 
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(SaleStep3Screen), findsOneWidget);
-      expect(textOf(tester, collectedField), '6000');
+      expect(textOf(tester, collectedField), '6.000');
       expect(useCase.calls, isEmpty);
     });
 

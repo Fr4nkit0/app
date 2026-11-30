@@ -5,6 +5,7 @@ import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
+import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
 import 'package:app/features/sales/presentation/providers/sale_repository_provider.dart';
@@ -24,10 +25,13 @@ class VisitSessionState {
     this.selectedOutcome,
     this.rescheduleTime,
     this.rescheduleError,
+    this.rescheduleDay,
+    this.rescheduleDayError,
     this.isClosing = false,
     this.hasSales = false,
     this.hasReturns = false,
     this.hasPayments = false,
+    this.hasRentalDeliveries = false,
   });
 
   /// The driver picked "sale" instead of a visit without sale.
@@ -36,11 +40,18 @@ class VisitSessionState {
   /// Why the visit ends without a sale; null until the driver picks one.
   final VisitOutcome? selectedOutcome;
 
-  /// The time of the new stop when rescheduling, always later today.
+  /// The time of the new stop when rescheduling: required and later today
+  /// for today, optional for another [rescheduleDay].
   final TimeOfDay? rescheduleTime;
 
   /// Why [rescheduleTime] is not allowed, shown on the time field.
   final RescheduleTimeError? rescheduleError;
+
+  /// The other day the stop is rescheduled to, as a date; null for today.
+  final DateTime? rescheduleDay;
+
+  /// Why [rescheduleDay] is not allowed, shown under the day choice.
+  final RescheduleDayError? rescheduleDayError;
 
   /// The close is being saved.
   final bool isClosing;
@@ -49,7 +60,18 @@ class VisitSessionState {
   final bool hasReturns;
   final bool hasPayments;
 
+  /// A rental delivery that still counts was made in the visit (S8).
+  final bool hasRentalDeliveries;
+
+  /// Something was delivered: a sale or a rental delivery. The visit then
+  /// closes with it, without an outcome, like a sale visit.
+  bool get hasDeliveries => hasSales || hasRentalDeliveries;
+
   bool get isRescheduleSelected => selectedOutcome?.triggersReschedule ?? false;
+
+  /// A reschedule may go later today; after a return only to another day.
+  bool get allowsRescheduleToday =>
+      isRescheduleTodayAllowed(hasReturns: hasReturns);
 
   bool isOutcomeEnabled(VisitOutcome outcome) => isVisitOutcomeEnabled(
     outcome,
@@ -58,28 +80,34 @@ class VisitSessionState {
   );
 
   /// The primary action opens the sale flow instead of closing the visit.
-  bool get startsSale => !hasSales && isSaleSelected;
+  bool get startsSale => !hasDeliveries && isSaleSelected;
 
-  /// A visit closes with its sales or, without them, with an outcome.
-  bool get canClose => hasSales || selectedOutcome != null;
+  /// A visit closes with its deliveries or, without them, with an outcome.
+  bool get canClose => hasDeliveries || selectedOutcome != null;
 
-  /// Only a visit without sales can be rescheduled.
-  bool get triggersReschedule => !hasSales && isRescheduleSelected;
+  /// Only a visit without deliveries can be rescheduled.
+  bool get triggersReschedule => !hasDeliveries && isRescheduleSelected;
 
   StopStatus get nextStatus =>
       triggersReschedule ? StopStatus.absent : StopStatus.done;
 
-  VisitType get visitType => isSaleSelected ? VisitType.sale : VisitType.visit;
+  /// A visit with only a rental delivery carries no outcome, so it is
+  /// recorded as a delivery (sale) visit.
+  VisitType get visitType =>
+      isSaleSelected || hasRentalDeliveries ? VisitType.sale : VisitType.visit;
 
   VisitSessionState copyWith({
     bool? isSaleSelected,
     Object? selectedOutcome = _unset,
     Object? rescheduleTime = _unset,
     Object? rescheduleError = _unset,
+    Object? rescheduleDay = _unset,
+    Object? rescheduleDayError = _unset,
     bool? isClosing,
     bool? hasSales,
     bool? hasReturns,
     bool? hasPayments,
+    bool? hasRentalDeliveries,
   }) => VisitSessionState(
     isSaleSelected: isSaleSelected ?? this.isSaleSelected,
     selectedOutcome: identical(selectedOutcome, _unset)
@@ -91,10 +119,17 @@ class VisitSessionState {
     rescheduleError: identical(rescheduleError, _unset)
         ? this.rescheduleError
         : rescheduleError as RescheduleTimeError?,
+    rescheduleDay: identical(rescheduleDay, _unset)
+        ? this.rescheduleDay
+        : rescheduleDay as DateTime?,
+    rescheduleDayError: identical(rescheduleDayError, _unset)
+        ? this.rescheduleDayError
+        : rescheduleDayError as RescheduleDayError?,
     isClosing: isClosing ?? this.isClosing,
     hasSales: hasSales ?? this.hasSales,
     hasReturns: hasReturns ?? this.hasReturns,
     hasPayments: hasPayments ?? this.hasPayments,
+    hasRentalDeliveries: hasRentalDeliveries ?? this.hasRentalDeliveries,
   );
 }
 
@@ -108,11 +143,18 @@ final class VisitClosedWithSales extends VisitCloseResult {
   const VisitClosedWithSales();
 }
 
-/// The stop was rescheduled to [at].
+/// The stop was rescheduled to [at], later today.
 final class VisitRescheduled extends VisitCloseResult {
   const VisitRescheduled(this.at);
 
   final DateTime at;
+}
+
+/// The stop's visit was rescheduled to another day, [to].
+final class VisitRescheduledToDay extends VisitCloseResult {
+  const VisitRescheduledToDay(this.to);
+
+  final DayReschedule to;
 }
 
 /// The visit without sale was closed with its outcome.
@@ -121,7 +163,9 @@ final class VisitClosed extends VisitCloseResult {
 }
 
 /// Nothing was saved: the visit cannot close yet, is already closing, or the
-/// reschedule time is not allowed (see [VisitSessionState.rescheduleError]).
+/// reschedule time or day is not allowed (see
+/// [VisitSessionState.rescheduleError] and
+/// [VisitSessionState.rescheduleDayError]).
 final class VisitCloseRejected extends VisitCloseResult {
   const VisitCloseRejected();
 }
@@ -174,14 +218,27 @@ class VisitSession extends Notifier<VisitSessionState> {
         ),
       ),
     );
+    final hasRentalDeliveries = ref.watch(
+      visitRentalDeliveriesProvider(stopId).select(
+        (deliveries) => deliveries.maybeWhen(
+          // A cancelled delivery no longer counts, like a cancelled sale.
+          data: (deliveries) => deliveries.any((d) => !d.isCancelled),
+          orElse: () => false,
+        ),
+      ),
+    );
     final next = (stateOrNull ?? const VisitSessionState()).copyWith(
       hasSales: hasSales,
       hasReturns: hasReturns,
       hasPayments: hasPayments,
+      hasRentalDeliveries: hasRentalDeliveries,
     );
-    // Returns or payments clear a selected reschedule, which they no longer
-    // allow.
-    if ((next.hasReturns || next.hasPayments) && next.isRescheduleSelected) {
+    // Payments clear a selected reschedule, which they no longer allow;
+    // returns only clear one for later today (S2).
+    final clearsReschedule =
+        next.hasPayments ||
+        (!next.allowsRescheduleToday && next.rescheduleDay == null);
+    if (clearsReschedule && next.isRescheduleSelected) {
       return next.copyWith(selectedOutcome: null);
     }
     return next;
@@ -191,9 +248,16 @@ class VisitSession extends Notifier<VisitSessionState> {
 
   void selectVisitMode() => state = state.copyWith(isSaleSelected: false);
 
+  /// Picks [outcome]. A reschedule that cannot go later today starts on
+  /// the first other day.
   void selectOutcome(VisitOutcome outcome) {
     if (!state.isOutcomeEnabled(outcome)) return;
     state = state.copyWith(selectedOutcome: outcome);
+    if (outcome.triggersReschedule &&
+        !state.allowsRescheduleToday &&
+        state.rescheduleDay == null) {
+      selectRescheduleDay(rescheduleDayOptions.first);
+    }
   }
 
   /// The time the picker opens at: the chosen one, else an hour from now.
@@ -201,12 +265,39 @@ class VisitSession extends Notifier<VisitSessionState> {
       state.rescheduleTime ??
       TimeOfDay.fromDateTime(_now().add(const Duration(hours: 1)));
 
+  /// The days ahead a visit can be rescheduled to, besides today.
+  List<DateTime> get rescheduleDayOptions => rescheduleDays(_now());
+
+  /// The current moment, for labelling the day options.
+  DateTime currentTime() => _now();
+
   void setRescheduleTime(TimeOfDay time) {
-    final now = _now();
     state = state.copyWith(
       rescheduleTime: time,
-      rescheduleError: checkRescheduleTime(now: now, at: _today(now, time)),
+      rescheduleError: _timeErrorFor(state.rescheduleDay, time),
     );
+  }
+
+  /// Picks the day of the new stop; null is today. Today needs a time later
+  /// today, while any time, or none, fits another day.
+  void selectRescheduleDay(DateTime? day) {
+    if (day == null && !state.allowsRescheduleToday) return;
+    final date = day == null ? null : DateTime(day.year, day.month, day.day);
+    state = state.copyWith(
+      rescheduleDay: date,
+      rescheduleDayError: date == null
+          ? null
+          : checkRescheduleDay(now: _now(), day: date),
+      rescheduleError: _timeErrorFor(date, state.rescheduleTime),
+    );
+  }
+
+  /// Only a chosen time for today can be wrong before closing; a missing
+  /// one is reported when closing.
+  RescheduleTimeError? _timeErrorFor(DateTime? day, TimeOfDay? time) {
+    if (day != null || time == null) return null;
+    final now = _now();
+    return checkRescheduleTime(now: now, at: _today(now, time));
   }
 
   /// Records the visit and closes, or reschedules, its stop.
@@ -218,16 +309,32 @@ class VisitSession extends Notifier<VisitSessionState> {
     }
 
     DateTime? rescheduleAt;
+    DayReschedule? rescheduleToDay;
     if (current.triggersReschedule) {
       final now = _now();
       final time = current.rescheduleTime;
-      rescheduleAt = time == null ? null : _today(now, time);
-      final error = rescheduleAt == null
-          ? RescheduleTimeError.notLater
-          : checkRescheduleTime(now: now, at: rescheduleAt);
-      if (error != null) {
-        state = state.copyWith(rescheduleError: error);
-        return const VisitCloseRejected();
+      final day = current.rescheduleDay;
+      if (day != null) {
+        final error = checkRescheduleDay(now: now, day: day);
+        if (error != null) {
+          state = state.copyWith(rescheduleDayError: error);
+          return const VisitCloseRejected();
+        }
+        rescheduleToDay = DayReschedule(
+          day,
+          hour: time?.hour,
+          minute: time?.minute,
+        );
+      } else {
+        if (!current.allowsRescheduleToday) return const VisitCloseRejected();
+        rescheduleAt = time == null ? null : _today(now, time);
+        final error = rescheduleAt == null
+            ? RescheduleTimeError.notLater
+            : checkRescheduleTime(now: now, at: rescheduleAt);
+        if (error != null) {
+          state = state.copyWith(rescheduleError: error);
+          return const VisitCloseRejected();
+        }
       }
     }
 
@@ -240,20 +347,28 @@ class VisitSession extends Notifier<VisitSessionState> {
             customerId: stop.customer.id,
             visitType: current.visitType,
             nextStatus: current.nextStatus,
-            outcomeId: current.hasSales ? null : current.selectedOutcome?.id,
+            outcomeId: current.hasDeliveries
+                ? null
+                : current.selectedOutcome?.id,
             observations: observations.isNotEmpty ? observations : null,
             rescheduleAt: rescheduleAt,
+            rescheduleToDay: rescheduleToDay,
           );
     } catch (error) {
       if (!ref.mounted) return VisitCloseFailed(error);
-      // The time can stop being valid while the close is saved.
-      final rescheduleError = error is ValidationFailure && rescheduleAt != null
+      // The time or day can stop being valid while the close is saved.
+      final isValidation = error is ValidationFailure;
+      final rescheduleError = isValidation && rescheduleAt != null
           ? checkRescheduleTime(now: _now(), at: rescheduleAt)
           : null;
-      if (rescheduleError != null) {
+      final rescheduleDayError = isValidation && rescheduleToDay != null
+          ? checkRescheduleDay(now: _now(), day: rescheduleToDay.day)
+          : null;
+      if (rescheduleError != null || rescheduleDayError != null) {
         state = state.copyWith(
           isClosing: false,
           rescheduleError: rescheduleError,
+          rescheduleDayError: rescheduleDayError,
         );
         return const VisitCloseRejected();
       }
@@ -263,6 +378,7 @@ class VisitSession extends Notifier<VisitSessionState> {
 
     if (current.hasSales) return const VisitClosedWithSales();
     if (rescheduleAt != null) return VisitRescheduled(rescheduleAt);
+    if (rescheduleToDay != null) return VisitRescheduledToDay(rescheduleToDay);
     return const VisitClosed();
   }
 

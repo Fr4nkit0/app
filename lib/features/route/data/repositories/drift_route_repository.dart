@@ -5,16 +5,19 @@ import 'package:app/core/services/table_changes.dart';
 import 'package:app/core/services/database_mixins.dart' show uuid;
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/customers/domain/models/customer.address.dart';
+import 'package:app/features/customers/domain/models/preference_details.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
 import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
+import 'package:app/features/route/domain/models/stop_time_window.dart';
 import 'package:app/features/sales/data/database/record_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/visits/domain/models/visit_outcome.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
+import 'package:app/features/visits/domain/reschedule_time.dart';
 
 class DriftRouteRepository implements RouteRepository {
   DriftRouteRepository(AppDatabase db, {DateTime Function()? now})
@@ -66,6 +69,9 @@ class DriftRouteRepository implements RouteRepository {
       _db.saleTable,
       _db.paymentTable,
       _db.containerMovementTable,
+      _db.rentalDeliveryTable,
+      _db.scheduledVisitTable,
+      _db.customerPreferenceTable,
     ]);
 
     return changes.asyncMap((_) async {
@@ -92,6 +98,12 @@ class DriftRouteRepository implements RouteRepository {
       final visits = await _visitSummaries([
         for (final stop in stopRows) stop.routeStopId,
       ]);
+      final rescheduledToDay = await _dayReschedules([
+        for (final stop in stopRows) stop.routeStopId,
+      ]);
+      final timeWindows = await _timeWindows({
+        for (final stop in stopRows) stop.customerId,
+      }, weekdayOf: todayStr);
 
       for (final row in rows) {
         final stopRow = row.readTable(_db.routeStopTable);
@@ -142,7 +154,7 @@ class DriftRouteRepository implements RouteRepository {
         final isCover = coverRow?.isCover ?? false;
 
         final currentBalance = _account.balanceIn(row);
-        final debtAmount = currentBalance > 0 ? currentBalance : 0.0;
+        final debtAmount = currentBalance > 0 ? currentBalance : 0;
 
         stops.add(
           RouteStop(
@@ -157,17 +169,24 @@ class DriftRouteRepository implements RouteRepository {
               debtAmount: debtAmount,
               productLabels: const [],
             ),
-            status: _statusFromDb(stopRow.status),
+            // The server reports a stop rescheduled to another day by its
+            // visit (finished): the local scheduled visit keeps the mark.
+            status: rescheduledToDay.containsKey(stopRow.routeStopId)
+                ? StopStatus.rescheduled
+                : _statusFromDb(stopRow.status),
             scheduledAt: stopRow.scheduledAt,
             hasScheduledTime: stopRow.scheduledTime != null,
             rescheduledFromStopId: stopRow.rescheduledFromStopId,
             rescheduledFromAt: scheduledAtById[stopRow.rescheduledFromStopId],
             rescheduledToAt: rescheduledToById[stopRow.routeStopId],
+            rescheduledFromDate: stopRow.rescheduledFromDate,
+            rescheduledToDay: rescheduledToDay[stopRow.routeStopId],
             visit: visits[stopRow.routeStopId],
             isRequested: isRequested,
             note: isRequested ? requestedRow!.note : null,
             isCover: isCover,
             coveredDriverName: isCover ? coverRow!.coveredDriverName : null,
+            timeWindow: timeWindows[custRow.customerId],
           ),
         );
       }
@@ -296,6 +315,11 @@ class DriftRouteRepository implements RouteRepository {
     final movements = await (_db.select(
       _db.containerMovementTable,
     )..where((t) => t.visitId.isIn(visited))).get();
+    // A cancelled rental delivery no longer counts. With RENTAL_DELIVERIES
+    // off there are none, so no flag check is needed.
+    final rentalDeliveries = await (_db.select(
+      _db.rentalDeliveryTable,
+    )..where((t) => t.visitId.isIn(visited) & t.cancelledAt.isNull())).get();
 
     return {
       for (final stopId in visited)
@@ -306,7 +330,7 @@ class DriftRouteRepository implements RouteRepository {
           outcome: outcomes[stopId],
           salesTotal: sales
               .where((s) => s.visitId == stopId)
-              .fold(0.0, (sum, s) => sum + s.totalAmount),
+              .fold(0, (sum, s) => sum + s.totalAmount),
           saleMethods: {
             for (final s in sales)
               if (s.visitId == stopId)
@@ -317,10 +341,13 @@ class DriftRouteRepository implements RouteRepository {
           }.toList(),
           collected: payments
               .where((p) => p.visitId == stopId)
-              .fold(0.0, (sum, p) => sum + p.amount),
+              .fold(0, (sum, p) => sum + p.amount),
           returned: movements
               .where((m) => m.visitId == stopId)
               .fold(0, (sum, m) => sum + m.returnedQuantity),
+          rentalDeliveries: rentalDeliveries
+              .where((d) => d.visitId == stopId)
+              .length,
         ),
     };
   }
@@ -398,6 +425,99 @@ class DriftRouteRepository implements RouteRepository {
       },
     );
     return created.routeStopId;
+  }
+
+  @override
+  Future<String> rescheduleStopToDay(String stopId, DayReschedule to) async {
+    await markStop(stopId, StopStatus.rescheduled);
+    final time = to.hasTime
+        ? '${to.hour.toString().padLeft(2, '0')}:'
+              '${to.minute.toString().padLeft(2, '0')}:00'
+        : null;
+    final day = DateTime(to.day.year, to.day.month, to.day.day);
+    final created = await _db
+        .into(_db.scheduledVisitTable)
+        .insertReturning(
+          ScheduledVisitTableCompanion.insert(
+            rescheduledFromStopId: stopId,
+            date: day,
+            scheduledTime: Value(time),
+          ),
+        );
+    await _queue.enqueue(
+      entity: PendingEntity.scheduledVisit,
+      entityId: created.scheduledVisitId,
+      action: PendingAction.insert,
+      payload: {
+        'rescheduledFromStopId': stopId,
+        'date': _dateOnly(day),
+        'scheduledTime': time,
+      },
+    );
+    return created.scheduledVisitId;
+  }
+
+  /// The window each of [customerIds] prefers on the weekday of the route
+  /// date [weekdayOf] (`yyyy-MM-dd`), by customer id (S7). Only enabled
+  /// windows with a start and an end count; with several that day, the one
+  /// starting first.
+  Future<Map<String, StopTimeWindow>> _timeWindows(
+    Set<String> customerIds, {
+    required String weekdayOf,
+  }) async {
+    if (customerIds.isEmpty) return const {};
+    // Preferences count days from Sunday (0), Dart from Monday (1) to
+    // Sunday (7).
+    final dayOfWeek = DateTime.parse(weekdayOf).weekday % 7;
+    final rows =
+        await (_db.select(_db.customerPreferenceTable)..where(
+              (t) =>
+                  t.customerId.isIn(customerIds) &
+                  t.dayOfWeek.equals(dayOfWeek) &
+                  t.enabled.equals(true),
+            ))
+            .get();
+    final windows = <String, StopTimeWindow>{};
+    for (final row in rows) {
+      final start = PreferenceDetails.hhmm(row.timeWindowStart);
+      final end = PreferenceDetails.hhmm(row.timeWindowEnd);
+      if (start == null || end == null || start == PreferenceDetails.noStart) {
+        continue;
+      }
+      final current = windows[row.customerId];
+      if (current == null || start.compareTo(current.start) < 0) {
+        windows[row.customerId] = StopTimeWindow(start: start, end: end);
+      }
+    }
+    return windows;
+  }
+
+  /// The other day each of [stopIds] was rescheduled to, by stop id.
+  Future<Map<String, DayReschedule>> _dayReschedules(
+    List<String> stopIds,
+  ) async {
+    if (stopIds.isEmpty) return const {};
+    final rows =
+        await (_db.select(_db.scheduledVisitTable)..where(
+              (t) =>
+                  t.rescheduledFromStopId.isIn(stopIds) &
+                  t.enabled.equals(true),
+            ))
+            .get();
+    return {
+      for (final row in rows)
+        row.rescheduledFromStopId: _dayReschedule(row.date, row.scheduledTime),
+    };
+  }
+
+  static DayReschedule _dayReschedule(DateTime date, String? time) {
+    if (time == null) return DayReschedule(date);
+    final parts = time.split(':');
+    return DayReschedule(
+      date,
+      hour: int.parse(parts[0]),
+      minute: int.parse(parts[1]),
+    );
   }
 
   @override

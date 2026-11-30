@@ -4,9 +4,17 @@ import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/same_day.dart';
 
-enum CustomerRecordType { visit, sale, payment, containerMovement }
+enum CustomerRecordType {
+  visit,
+  sale,
+  payment,
+  containerMovement,
 
-/// A product line of a sale, e.g. 8 × Agua 20L.
+  /// Units delivered fully paid with units in favor, with no sale (S1).
+  rentalDelivery,
+}
+
+/// A product line of a sale or a rental delivery, e.g. 8 × Agua 20L.
 @immutable
 class CustomerRecordItem {
   const CustomerRecordItem({required this.productName, required this.quantity});
@@ -26,6 +34,7 @@ class CustomerRecord {
     required this.date,
     this.amount,
     this.isCancelled = false,
+    this.isRejected = false,
     this.cancelledByAdmin = false,
     this.visitId,
     this.saleId,
@@ -44,11 +53,16 @@ class CustomerRecord {
   final CustomerRecordType type;
   final DateTime date;
 
-  /// Total of a sale or amount of a payment.
-  final double? amount;
+  /// Total of a sale or amount of a payment; null for a rental delivery.
+  final int? amount;
 
-  /// A cancelled sale or payment, or a movement of a cancelled sale.
+  /// A cancelled sale, payment or rental delivery, or a movement of a
+  /// cancelled sale or rental delivery.
   final bool isCancelled;
+
+  /// A rental delivery the server refused: its units were already given
+  /// back, so it cannot be cancelled.
+  final bool isRejected;
 
   /// A sale or payment the office cancelled, not the driver.
   final bool cancelledByAdmin;
@@ -65,6 +79,8 @@ class CustomerRecord {
   final String? observations;
 
   final PaymentMethod? saleMethod;
+
+  /// The product lines of a sale or a rental delivery.
   final List<CustomerRecordItem> saleItems;
 
   final PaymentType? paymentType;
@@ -74,14 +90,16 @@ class CustomerRecord {
   final int deliveredQuantity;
   final int returnedQuantity;
 
-  /// An off-route sale, or an off-route payment that did not settle a sale,
-  /// of [now]'s day that still counts: the driver can cancel it from the
-  /// profile. A visit's records are cancelled from the visit.
+  /// An off-route sale or rental delivery, or an off-route payment that did
+  /// not settle a sale, of [now]'s day that still counts: the driver can
+  /// cancel it from the profile. A visit's records are cancelled from the
+  /// visit. A rental delivery the server refused is not.
   bool isCancellableOn(DateTime now) =>
       !isCancelled &&
+      !isRejected &&
       visitId == null &&
       switch (type) {
-        CustomerRecordType.sale => true,
+        CustomerRecordType.sale || CustomerRecordType.rentalDelivery => true,
         CustomerRecordType.payment => saleId == null,
         CustomerRecordType.visit ||
         CustomerRecordType.containerMovement => false,

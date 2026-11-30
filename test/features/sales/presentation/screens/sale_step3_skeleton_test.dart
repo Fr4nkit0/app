@@ -31,7 +31,7 @@ class _FakeRegisterSale implements RegisterSaleUseCase {
     Sale sale, {
     Payment? payment,
     List<ContainerMovement>? containerMovements,
-    double debtAmount = 0,
+    int debtAmount = 0,
   }) async {
     movements = containerMovements;
   }
@@ -118,6 +118,14 @@ void main() {
     matching: find.byTooltip(tooltip),
   );
 
+  IconButton button(WidgetTester tester, String label, String tooltip) =>
+      tester.widget<IconButton>(
+        find.ancestor(
+          of: stepper(label, tooltip),
+          matching: find.byType(IconButton),
+        ),
+      );
+
   testWidgets('the skeleton section starts closed with the balance', (
     tester,
   ) async {
@@ -140,7 +148,7 @@ void main() {
     expect(find.text('0'), findsNWidgets(2));
   });
 
-  testWidgets('Retirar goes past the balance and reaches the sale', (
+  testWidgets('Retirar stops at the balance and reaches the sale', (
     tester,
   ) async {
     await pumpScreen(tester, skeletonBalance: 1);
@@ -149,13 +157,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(stepper('Retirar del cliente', 'Sumar'));
     await tester.pump();
-    await tester.tap(stepper('Retirar del cliente', 'Sumar'));
-    await tester.pump();
+    expect(button(tester, 'Retirar del cliente', 'Sumar').onPressed, isNull);
     await tester.tap(stepper('Entregar al cliente', 'Sumar'));
     await tester.pumpAndSettle();
 
     final draft = container.read(saleDraftProvider);
-    expect(draft.skeletonReturned, 2);
+    expect(draft.skeletonReturned, 1);
     expect(draft.skeletonDelivered, 1);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
@@ -167,7 +174,19 @@ void main() {
       (m) => m.containerType == 'ESQUELETO',
     );
     expect(skeleton.deliveredQuantity, 1);
-    expect(skeleton.returnedQuantity, 2);
+    expect(skeleton.returnedQuantity, 1);
+  });
+
+  testWidgets('without skeletons in custody Retirar stays at 0', (
+    tester,
+  ) async {
+    await pumpScreen(tester, skeletonBalance: 0);
+
+    await tester.tap(find.text('Esqueleto'));
+    await tester.pumpAndSettle();
+
+    expect(button(tester, 'Retirar del cliente', 'Sumar').onPressed, isNull);
+    expect(button(tester, 'Entregar al cliente', 'Sumar').onPressed, isNotNull);
   });
 
   testWidgets('Restar does not go below 0', (tester) async {

@@ -37,3 +37,11 @@ final truckSkeletonsProvider = StreamProvider<TruckSkeletons?>(
       .watch(inventoryRepositoryProvider)
       .watchTruckSkeletons(ref.watch(clockProvider)()),
 );
+
+/// The containers of a type on the truck of today's route, by container
+/// code (the dispensers, S13); null without a route today.
+final truckContainersProvider = StreamProvider.family<TruckContainers?, String>(
+  (ref, containerType) => ref
+      .watch(inventoryRepositoryProvider)
+      .watchTruckContainers(ref.watch(clockProvider)(), containerType),
+);

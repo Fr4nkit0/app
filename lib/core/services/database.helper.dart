@@ -10,6 +10,7 @@ import '../../features/customers/data/database/neighborhood.table.dart';
 import 'package:app/features/route/data/database/route.stop.table.dart';
 import 'package:app/features/route/data/database/route.inventory.table.dart';
 import 'package:app/features/route/data/database/route.table.dart';
+import 'package:app/features/route/data/database/scheduled_visit.table.dart';
 import 'package:app/features/products/data/database/product.table.dart';
 import 'package:app/features/visits/data/database/visit.table.dart';
 import 'package:app/features/sales/data/database/sales.table.dart';
@@ -24,6 +25,11 @@ import 'package:app/features/inventory/data/database/route_container_load.table.
 import 'package:app/features/payments/data/database/payment_method.table.dart';
 import 'package:app/features/visits/data/database/visit_outcome.table.dart';
 import 'package:app/features/balance_corrections/data/database/balance_correction.table.dart';
+import 'package:app/features/rentals/data/database/customer_product_credit.table.dart';
+import 'package:app/features/rentals/data/database/customer_rental.table.dart';
+import 'package:app/features/rentals/data/database/customer_rental_quantity_change.table.dart';
+import 'package:app/features/rentals/data/database/product_inclusion.table.dart';
+import 'package:app/features/rentals/data/database/rental_delivery.table.dart';
 
 import 'database_mixins.dart';
 
@@ -56,35 +62,77 @@ part 'database.helper.g.dart';
     NeighborhoodTable,
     BalanceCorrectionTable,
     RouteContainerLoadTable,
+    ScheduledVisitTable,
+    ProductInclusionTable,
+    CustomerProductCreditTable,
+    CustomerRentalTable,
+    RentalDeliveryTable,
+    RentalDeliveryLineTable,
+    CustomerRentalQuantityChangeTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
-  /// 18 is the development baseline. 19 adds `balance_corrections` with its
-  /// own upgrade step, so devices on 18 keep their unsent changes; anything
-  /// older is still rebuilt empty. 20 adds `route_stops.position`, 21 adds
-  /// `route_container_loads`, 22 drops the unique rule on `customers.phone`.
+  /// 23 stores every money column as whole pesos (INTEGER); 24 adds
+  /// `sales.credit_applied`; 25 adds `scheduled_visits` and
+  /// `route_stops.rescheduled_from_date`; 26 adds `products.is_rental`,
+  /// `sale_items.prepaid_quantity` and the rental tables
+  /// (`product_inclusions`, `customer_product_credits`, `customer_rentals`);
+  /// 27 adds `customer_rentals.fee`, `charge_day` and `last_charges`;
+  /// 28 adds `rental_deliveries`, `rental_delivery_lines` and
+  /// `container_movements.rental_delivery_id`; 29 adds
+  /// `container_movements.rental_start_id` and `rental_ending_id`; 30 adds
+  /// `customer_rentals.quantity` (1 for the existing ones) and `unit_fee`,
+  /// `customer_rental_quantity_changes` and
+  /// `container_movements.rental_quantity_change_id`.
+  /// Up to 27 each release was installed after syncing what is pending and
+  /// uninstalling the previous one, so no data is carried across those
+  /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 30;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
     },
-    // Any older development schema is rebuilt empty; unsent local data is
-    // lost, the same as reinstalling the app.
+    // Any schema older than 27 is rebuilt empty; unsent local data is lost,
+    // the same as reinstalling the app.
     onUpgrade: (m, from, to) async {
-      if (from >= 18 && from <= 21) {
-        if (from == 18) await m.createTable(balanceCorrectionTable);
-        if (from <= 19) {
-          await m.addColumn(routeStopTable, routeStopTable.position);
+      if (from >= 27) {
+        // 27 -> 28: rental deliveries (S1).
+        if (from < 28) {
+          await m.createTable(rentalDeliveryTable);
+          await m.createTable(rentalDeliveryLineTable);
+          await m.addColumn(
+            containerMovementTable,
+            containerMovementTable.rentalDeliveryId,
+          );
         }
-        if (from <= 20) await m.createTable(routeContainerLoadTable);
-        // Rebuilds the table without the unique phone rule, keeping its rows.
-        // Foreign keys are never enforced, so dependents are left untouched.
-        await m.alterTable(TableMigration(customerTable));
+        // 28 -> 29: the dispenser movement a rental start or ending
+        // carries (S13).
+        if (from < 29) {
+          await m.addColumn(
+            containerMovementTable,
+            containerMovementTable.rentalStartId,
+          );
+          await m.addColumn(
+            containerMovementTable,
+            containerMovementTable.rentalEndingId,
+          );
+        }
+        // 29 -> 30: a rental covers N dispensers (S14, S15); the existing
+        // ones cover 1.
+        if (from < 30) {
+          await m.addColumn(customerRentalTable, customerRentalTable.quantity);
+          await m.addColumn(customerRentalTable, customerRentalTable.unitFee);
+          await m.createTable(customerRentalQuantityChangeTable);
+          await m.addColumn(
+            containerMovementTable,
+            containerMovementTable.rentalQuantityChangeId,
+          );
+        }
         return;
       }
       // Reverse declaration order drops dependents before what they reference.

@@ -14,6 +14,7 @@ import 'package:app/features/sales/presentation/providers/sale_repository_provid
 import 'package:app/features/visits/presentation/providers/visit_repository_provider.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 import 'package:app/features/visits/presentation/widgets/visit_debt_banner.dart';
+import '../../../support/customer_balances.dart';
 
 /// The stop carries a debt cached when the route was loaded; the visit must
 /// ignore it and read the customer account only (S29).
@@ -31,13 +32,14 @@ final _stop = RouteStop(
 );
 
 void main() {
-  Future<void> pumpVisit(WidgetTester tester, Stream<double> balance) async {
+  Future<void> pumpVisit(WidgetTester tester, Stream<int> balance) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          noActiveRentals,
           routeStopByIdProvider('s-1').overrideWithValue(_stop),
           customerBalanceProvider('c-1').overrideWith((_) => balance),
           customerByIdProvider('c-1').overrideWith((_) => Stream.value(null)),
@@ -75,7 +77,7 @@ void main() {
   testWidgets('while the account loads the stop debt is not shown', (
     tester,
   ) async {
-    await pumpVisit(tester, const Stream<double>.empty());
+    await pumpVisit(tester, const Stream<int>.empty());
 
     expect(find.byType(VisitDebtBanner), findsNothing);
   });

@@ -16,6 +16,7 @@ class VisitSummary {
     this.saleMethods = const [],
     this.collected = 0,
     this.returned = 0,
+    this.rentalDeliveries = 0,
   });
 
   /// The latest visit recorded at the stop.
@@ -29,21 +30,28 @@ class VisitSummary {
   /// Why the visit ended without a sale; null for a sale visit.
   final VisitOutcome? outcome;
 
-  final double salesTotal;
+  final int salesTotal;
 
   /// Payment methods of the sales, in sale order, without repeats.
   final List<PaymentMethod> saleMethods;
 
   /// Payments not tied to a sale, such as a debt payment.
-  final double collected;
+  final int collected;
 
   /// Containers returned, of every type.
   final int returned;
 
+  /// Rental deliveries of the visit that were not cancelled (S1, S8): units
+  /// taken from the customer's units in favor, without a sale or an amount.
+  final int rentalDeliveries;
+
   bool get hasSales => saleMethods.isNotEmpty;
 
-  /// Only a visit of today closed without a sale and not rescheduled can
-  /// change its outcome and notes.
+  /// Whether the visit delivered anything: a sale or a rental delivery.
+  bool get hasDeliveries => hasSales || rentalDeliveries > 0;
+
+  /// Only a visit of today closed without a sale or a rental delivery and
+  /// not rescheduled can change its outcome and notes.
   bool isEditableOn(DateTime now) {
     final at = arrivedAt?.toLocal();
     final reason = outcome;
@@ -52,7 +60,7 @@ class VisitSummary {
         at.year == now.year &&
         at.month == now.month &&
         at.day == now.day &&
-        !hasSales &&
+        !hasDeliveries &&
         reason != null &&
         !reason.triggersReschedule;
   }

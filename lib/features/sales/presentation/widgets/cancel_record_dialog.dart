@@ -29,6 +29,16 @@ Future<CancelConfirmation?> confirmCancelSale(BuildContext context) =>
           'como estaba antes y los productos vuelven al camión.',
     );
 
+/// Asks before cancelling a rental delivery (S1).
+Future<CancelConfirmation?> confirmCancelRentalDelivery(BuildContext context) =>
+    confirmCancelRecord(
+      context,
+      title: '¿Anular la entrega?',
+      message:
+          'Las unidades vuelven a quedar a favor del cliente y los productos '
+          'vuelven al camión.',
+    );
+
 /// Asks before cancelling a payment that did not settle a sale.
 Future<CancelConfirmation?> confirmCancelPayment(BuildContext context) =>
     confirmCancelRecord(

@@ -9,6 +9,7 @@ import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
+import 'package:app/features/visits/domain/reschedule_time.dart';
 
 void main() {
   late AppDatabase db;
@@ -72,7 +73,7 @@ void main() {
         );
   }
 
-  Future<void> insertBalance(String customerId, double balance) async {
+  Future<void> insertBalance(String customerId, int balance) async {
     await db
         .into(db.customerBalanceTable)
         .insertOnConflictUpdate(
@@ -149,7 +150,7 @@ void main() {
       'debtAmount hydrated from CustomerBalanceTable (positive balance)',
       () async {
         await insertRoute('route-today', todayStr);
-        await insertBalance('mock-customer-1', 1200.0);
+        await insertBalance('mock-customer-1', 1200);
         final now = DateTime.now();
         await insertStop(
           stopId: 'stop-t1',
@@ -166,7 +167,7 @@ void main() {
 
     test('debtAmount is 0 when balance is negative (credit)', () async {
       await insertRoute('route-today', todayStr);
-      await insertBalance('mock-customer-1', -500.0);
+      await insertBalance('mock-customer-1', -500);
       final now = DateTime.now();
       await insertStop(
         stopId: 'stop-t1',
@@ -819,6 +820,106 @@ void main() {
     });
   });
 
+  group('rescheduleStopToDay', () {
+    late DateTime now;
+
+    setUp(() async {
+      await insertRoute('route-today', todayStr);
+      now = DateTime.now();
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-today',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(now.year, now.month, now.day, 9, 0),
+      );
+    });
+
+    test('marks the stop rescheduled, stores the day and time it goes to '
+        'and queues it, without adding a stop to today\'s route', () async {
+      final day = DateTime(now.year, now.month, now.day + 2);
+
+      final id = await sut.rescheduleStopToDay(
+        'stop-1',
+        DayReschedule(day, hour: 10, minute: 15),
+      );
+
+      final row = await (db.select(
+        db.scheduledVisitTable,
+      )..where((t) => t.scheduledVisitId.equals(id))).getSingle();
+      expect(row.rescheduledFromStopId, 'stop-1');
+      expect(row.date, day);
+      expect(row.scheduledTime, '10:15:00');
+      final queued = await (db.select(
+        db.pendingChangeTable,
+      )..where((t) => t.entity.equals('scheduled_visit'))).get();
+      expect(queued.map((c) => (c.entityId, c.action)), [(id, 'insert')]);
+
+      final stops = await sut.watchDayStops().first;
+      expect(stops.map((s) => s.id), ['stop-1']);
+      final origin = stops.single;
+      expect(origin.status, StopStatus.rescheduled);
+      expect(origin.rescheduledToAt, isNull);
+      expect(origin.rescheduledToDay?.day, day);
+      expect(origin.rescheduledToDay?.hour, 10);
+      expect(origin.rescheduledToDay?.minute, 15);
+    });
+
+    test('keeps showing rescheduled after the server reports the stop '
+        'finished, until the visit for the other day is rejected', () async {
+      final id = await sut.rescheduleStopToDay(
+        'stop-1',
+        DayReschedule(DateTime(now.year, now.month, now.day + 1)),
+      );
+      // The pull: the server does not mark a reschedule to another day.
+      await (db.update(db.routeStopTable)
+            ..where((t) => t.routeStopId.equals('stop-1')))
+          .write(const RouteStopTableCompanion(status: drift.Value('done')));
+
+      var origin = (await sut.watchDayStops().first).single;
+      expect(origin.status, StopStatus.rescheduled);
+      expect(origin.rescheduledToDay, isNotNull);
+
+      await (db.update(
+        db.scheduledVisitTable,
+      )..where((t) => t.scheduledVisitId.equals(id))).write(
+        const ScheduledVisitTableCompanion(enabled: drift.Value(false)),
+      );
+
+      origin = (await sut.watchDayStops().first).single;
+      expect(origin.status, StopStatus.done);
+      expect(origin.rescheduledToDay, isNull);
+    });
+
+    test('keeps the day without a time when none was chosen', () async {
+      final day = DateTime(now.year, now.month, now.day + 1, 18, 40);
+
+      final id = await sut.rescheduleStopToDay('stop-1', DayReschedule(day));
+
+      final row = await (db.select(
+        db.scheduledVisitTable,
+      )..where((t) => t.scheduledVisitId.equals(id))).getSingle();
+      expect(row.date, DateTime(day.year, day.month, day.day));
+      expect(row.scheduledTime, isNull);
+      final origin = (await sut.watchDayStops().first).single;
+      expect(origin.rescheduledToDay?.hasTime, isFalse);
+    });
+
+    test('a stop that came from another day carries that day', () async {
+      final monday = DateTime(now.year, now.month, now.day - 2);
+      await (db.update(
+        db.routeStopTable,
+      )..where((t) => t.routeStopId.equals('stop-1'))).write(
+        RouteStopTableCompanion(rescheduledFromDate: drift.Value(monday)),
+      );
+
+      final stop = (await sut.watchDayStops().first).single;
+
+      expect(stop.rescheduledFromDate, monday);
+      expect(stop.rescheduledFromStopId, isNull);
+      expect(stop.rescheduledToDay, isNull);
+    });
+  });
+
   group('watchDayStops — requested visit', () {
     Future<void> markRequested(
       String stopId, {
@@ -995,22 +1096,21 @@ void main() {
           );
     }
 
-    Future<void> sale(String id, String stopId, double total, String method) =>
-        db
-            .into(db.saleTable)
-            .insert(
-              SaleTableCompanion.insert(
-                saleId: drift.Value(id),
-                customerId: 'mock-customer-1',
-                totalAmount: total,
-                paymentMethod: method,
-                quantity: 0,
-                shipping_amount: 0,
-                visitId: drift.Value(stopId),
-              ),
-            );
+    Future<void> sale(String id, String stopId, int total, String method) => db
+        .into(db.saleTable)
+        .insert(
+          SaleTableCompanion.insert(
+            saleId: drift.Value(id),
+            customerId: 'mock-customer-1',
+            totalAmount: total,
+            paymentMethod: method,
+            quantity: 0,
+            shipping_amount: 0,
+            visitId: drift.Value(stopId),
+          ),
+        );
 
-    Future<void> payment(String stopId, double amount, {String? saleId}) => db
+    Future<void> payment(String stopId, int amount, {String? saleId}) => db
         .into(db.paymentTable)
         .insert(
           PaymentTableCompanion.insert(
@@ -1102,6 +1202,53 @@ void main() {
       expect(visit.collected, 300);
     });
 
+    Future<void> rentalDelivery(
+      String id,
+      String stopId, {
+      bool cancelled = false,
+    }) => db
+        .into(db.rentalDeliveryTable)
+        .insert(
+          RentalDeliveryTableCompanion.insert(
+            rentalDeliveryId: drift.Value(id),
+            customerId: 'mock-customer-1',
+            visitId: drift.Value(stopId),
+            cancelledAt: drift.Value(cancelled ? DateTime.now() : null),
+          ),
+        );
+
+    test('a visit with only rental deliveries counts them as deliveries, '
+        'without sales', () async {
+      await closedStop('stop-1');
+      await rentalDelivery('rd-1', 'stop-1');
+      await rentalDelivery('rd-2', 'stop-1');
+
+      final visit = (await sut.watchDayStops().first).single.visit!;
+
+      expect(visit.rentalDeliveries, 2);
+      expect(visit.hasSales, isFalse);
+      expect(visit.hasDeliveries, isTrue);
+      expect(visit.salesTotal, 0);
+    });
+
+    test('cancelled rental deliveries and those of another visit do not '
+        'count', () async {
+      await closedStop('stop-1', outcomeId: 2);
+      await closedStop('stop-2');
+      await rentalDelivery('rd-1', 'stop-1', cancelled: true);
+      await rentalDelivery('rd-2', 'stop-2');
+
+      final stops = await sut.watchDayStops().first;
+      final visit = stops.singleWhere((s) => s.id == 'stop-1').visit!;
+
+      expect(visit.rentalDeliveries, 0);
+      expect(visit.hasDeliveries, isFalse);
+      expect(
+        stops.singleWhere((s) => s.id == 'stop-2').visit!.rentalDeliveries,
+        1,
+      );
+    });
+
     test('a stop without a visit has no summary', () async {
       final now = DateTime.now();
       await insertStop(
@@ -1125,6 +1272,19 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 30));
 
       expect(emissions.last.single.visit?.collected, 2000);
+    });
+
+    test('re-emits when a rental delivery of the visit is written', () async {
+      await closedStop('stop-1');
+      final emissions = <List<RouteStop>>[];
+      final sub = sut.watchDayStops().listen(emissions.add);
+      addTearDown(sub.cancel);
+      await Future.delayed(const Duration(milliseconds: 30));
+
+      await rentalDelivery('rd-1', 'stop-1');
+      await Future.delayed(const Duration(milliseconds: 30));
+
+      expect(emissions.last.single.visit?.rentalDeliveries, 1);
     });
   });
 
@@ -1272,6 +1432,224 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 30));
 
       expect(emissions.last.map((s) => s.id), ['stop-other', 'stop-closed']);
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // S7 — the customer's time window for the route date's weekday
+  // ──────────────────────────────────────────────────────────────────────────
+
+  group('watchDayStops — customer time window (S7)', () {
+    // Wednesday: the seeded mock-customer-3 prefers Wednesday 09:00–13:00,
+    // mock-customer-1 only Monday.
+    final wednesday = DateTime(2026, 10, 28, 7);
+    late RouteRepository repo;
+
+    setUp(() async {
+      repo = DriftRouteRepository(db, now: () => wednesday);
+      await insertRoute('route-wed', '2026-10-28');
+    });
+
+    Future<void> insertPreference(
+      String id,
+      String customerId, {
+      required int day,
+      required String start,
+      String? end,
+      bool enabled = true,
+    }) => db
+        .into(db.customerPreferenceTable)
+        .insert(
+          CustomerPreferenceTableCompanion.insert(
+            customerPreferenceId: drift.Value(id),
+            customerId: drift.Value(customerId),
+            dayOfWeek: drift.Value(day),
+            timeWindowStart: start,
+            timeWindowEnd: drift.Value(end),
+            enabled: drift.Value(enabled),
+          ),
+        );
+
+    Future<RouteStop> stopOf(String customerId) async {
+      final stops = await repo.watchDayStops().first;
+      return stops.singleWhere((s) => s.customer.id == customerId);
+    }
+
+    test('carries the window of the route weekday', () async {
+      await insertStop(
+        stopId: 'stop-3',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-3',
+        scheduledAt: DateTime(2026, 10, 28, 8, 15),
+        scheduledTime: '08:15:00',
+      );
+
+      final stop = await stopOf('mock-customer-3');
+
+      expect(stop.timeWindow?.start, '09:00');
+      expect(stop.timeWindow?.end, '13:00');
+      expect(stop.timeLabel, '09:00 – 13:00');
+    });
+
+    test('without a window that weekday it keeps the scheduled time', () async {
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(2026, 10, 28, 8, 15),
+        scheduledTime: '08:15:00',
+      );
+
+      final stop = await stopOf('mock-customer-1');
+
+      expect(stop.timeWindow, isNull);
+      expect(stop.timeLabel, '08:15');
+    });
+
+    test(
+      'a disabled window or one without an end or a start is not shown',
+      () async {
+        await insertPreference(
+          'p-off',
+          'mock-customer-1',
+          day: 3,
+          start: '08:00',
+          end: '10:00',
+          enabled: false,
+        );
+        await insertPreference(
+          'p-open',
+          'mock-customer-2',
+          day: 3,
+          start: '10:00',
+        );
+        await insertPreference(
+          'p-until',
+          'mock-customer-4',
+          day: 3,
+          start: '00:00',
+          end: '11:00',
+        );
+        for (final (i, customer) in [
+          'mock-customer-1',
+          'mock-customer-2',
+          'mock-customer-4',
+        ].indexed) {
+          await insertStop(
+            stopId: 'stop-$i',
+            routeId: 'route-wed',
+            customerId: customer,
+            sequence: i,
+            scheduledAt: DateTime(2026, 10, 28, 9),
+            scheduledTime: '09:00:00',
+          );
+        }
+
+        final stops = await repo.watchDayStops().first;
+
+        expect(stops.map((s) => s.timeWindow), everyElement(isNull));
+        expect(stops.map((s) => s.timeLabel), everyElement('09:00'));
+      },
+    );
+
+    test('with two windows that day the earliest is shown, as HH:mm', () async {
+      await insertPreference(
+        'p-late',
+        'mock-customer-1',
+        day: 3,
+        start: '16:00:00',
+        end: '18:00:00',
+      );
+      await insertPreference(
+        'p-early',
+        'mock-customer-1',
+        day: 3,
+        start: '8:15:00',
+        end: '10:30:00',
+      );
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(2026, 10, 28, 9),
+      );
+
+      expect((await stopOf('mock-customer-1')).timeLabel, '08:15 – 10:30');
+    });
+
+    test('a stop without a scheduled time shows the window', () async {
+      await insertStop(
+        stopId: 'stop-3',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-3',
+        scheduledAt: DateTime(2026, 10, 28),
+      );
+
+      final stop = await stopOf('mock-customer-3');
+
+      expect(stop.hasScheduledTime, isFalse);
+      expect(stop.timeLabel, '09:00 – 13:00');
+    });
+
+    test(
+      'the order still follows the scheduled time, not the window',
+      () async {
+        await insertPreference(
+          'p-1',
+          'mock-customer-1',
+          day: 3,
+          start: '07:00',
+          end: '08:00',
+        );
+        await insertStop(
+          stopId: 'stop-early-window-late-time',
+          routeId: 'route-wed',
+          customerId: 'mock-customer-1',
+          scheduledAt: DateTime(2026, 10, 28, 11),
+          scheduledTime: '11:00:00',
+        );
+        await insertStop(
+          stopId: 'stop-late-window-early-time',
+          routeId: 'route-wed',
+          customerId: 'mock-customer-3',
+          sequence: 2,
+          scheduledAt: DateTime(2026, 10, 28, 8),
+          scheduledTime: '08:00:00',
+        );
+
+        final stops = await repo.watchDayStops().first;
+
+        expect(stops.map((s) => s.id), [
+          'stop-late-window-early-time',
+          'stop-early-window-late-time',
+        ]);
+      },
+    );
+
+    test('re-emits when the customer changes the window', () async {
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(2026, 10, 28, 9),
+        scheduledTime: '09:00:00',
+      );
+      final emissions = <List<RouteStop>>[];
+      final sub = repo.watchDayStops().listen(emissions.add);
+      addTearDown(sub.cancel);
+      await Future.delayed(const Duration(milliseconds: 30));
+      expect(emissions.last.single.timeLabel, '09:00');
+
+      await insertPreference(
+        'p-new',
+        'mock-customer-1',
+        day: 3,
+        start: '08:15',
+        end: '10:30',
+      );
+      await Future.delayed(const Duration(milliseconds: 30));
+
+      expect(emissions.last.single.timeLabel, '08:15 – 10:30');
     });
   });
 }

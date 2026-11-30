@@ -188,6 +188,22 @@ class ProductQuantityRow extends StatelessWidget {
                       color: cs.error,
                     ),
                   ),
+                )
+              // The truck stock as a quiet secondary datum in the warning's
+              // slot: under the row it never re-centres the stepper, and
+              // over the stock the warning alone says it.
+              else if (available != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 58, top: 8),
+                  child: Text(
+                    'Stock $available',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: context.marilin.textMuted,
+                      fontFeatures: tokens.tabularStyle.fontFeatures,
+                    ),
+                  ),
                 ),
             ],
           ),

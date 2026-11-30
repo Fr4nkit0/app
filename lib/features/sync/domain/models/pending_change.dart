@@ -29,7 +29,36 @@ enum PendingEntity {
 
   /// The driver's order of the stops of a route for the day; its entity id
   /// is the route's id and its payload holds the snapshot.
-  routeStopOrder('route_stop_order');
+  routeStopOrder('route_stop_order'),
+
+  /// The driver ended a customer's rental subscription; its entity id is
+  /// the subscription's local id and its payload holds the ending.
+  customerRentalEnding('customer_rental_ending'),
+
+  /// The driver started a customer's rental; its entity id is the rental's
+  /// local id and its payload holds when and in which visit.
+  customerRentalStart('customer_rental_start'),
+
+  /// The driver loaded the charge day of an undated rental; its entity id
+  /// is the rental's local id and its payload holds the day.
+  customerRentalSchedule('customer_rental_schedule'),
+
+  /// A visit the driver rescheduled to another day; its entity id is the
+  /// scheduled visit's id.
+  scheduledVisit('scheduled_visit'),
+
+  /// Units delivered fully paid with the customer's units in favor, with no
+  /// sale (S1); its entity id is the rental delivery's id and its payload
+  /// holds the lines.
+  rentalDelivery('rental_delivery'),
+
+  /// The cancellation of a rental delivery; its entity id is the rental
+  /// delivery's id.
+  rentalDeliveryCancellation('rental_delivery_cancellation'),
+
+  /// The driver changed how many dispensers a rental covers (S15); its
+  /// entity id is the change's id (`customer_rental_quantity_changes`).
+  customerRentalQuantityChange('customer_rental_quantity_change');
 
   const PendingEntity(this.wireName);
 

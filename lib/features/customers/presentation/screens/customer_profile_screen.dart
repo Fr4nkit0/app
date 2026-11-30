@@ -35,6 +35,21 @@ import 'package:app/core/widgets/error_state.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/payments/presentation/register_debt_payment.dart';
+import 'package:app/features/rentals/presentation/widgets/customer_rental_section.dart';
+import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
+
+/// The tabs under the profile header, in order.
+enum _ProfileTab {
+  history('Historial'),
+  preferences('Preferencias'),
+  agreements('Acuerdos'),
+  rental('Alquiler'),
+  details('Datos');
+
+  const _ProfileTab(this.label);
+
+  final String label;
+}
 
 class CustomerProfileScreen extends ConsumerStatefulWidget {
   const CustomerProfileScreen({super.key, required this.customerId});
@@ -47,7 +62,7 @@ class CustomerProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
-  int _selectedTab = 0;
+  _ProfileTab _selectedTab = _ProfileTab.history;
 
   /// How many records the Historial tab shows; grows a page per "Ver más".
   int _recordsLimit = customerRecordsPageSize;
@@ -554,7 +569,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   Widget _buildTabBar() {
-    final tabs = ['Historial', 'Preferencias', 'Acuerdos', 'Datos'];
+    const tabs = _ProfileTab.values;
     return Container(
       color: context.marilin.surface,
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -567,12 +582,13 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: List.generate(tabs.length, (index) {
-            final isSelected = _selectedTab == index;
+            final tab = tabs[index];
+            final isSelected = _selectedTab == tab;
             return Expanded(
               child: InkWell(
                 onTap: () {
                   setState(() {
-                    _selectedTab = index;
+                    _selectedTab = tab;
                   });
                 },
                 child: Container(
@@ -587,17 +603,23 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                       ),
                     ),
                   ),
-                  child: Text(
-                    tabs[index],
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: isSelected
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: isSelected
-                          ? MarilinColors.brandBlue
-                          : context.marilin.textMuted,
+                  // Five tabs leave a narrow phone ~76dp each: a long label shrinks
+                  // to one line instead of breaking mid-word.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      tab.label,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: isSelected
+                            ? MarilinColors.brandBlue
+                            : context.marilin.textMuted,
+                      ),
                     ),
                   ),
                 ),
@@ -610,18 +632,14 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   Widget _buildTabContent(Customer customer) {
-    switch (_selectedTab) {
-      case 0:
-        return _buildHistoryTab(customer);
-      case 1:
-        return _buildPreferencesTab(customer);
-      case 2:
-        return CustomerAgreementsTab(customerId: customer.id);
-      case 3:
-        return _buildDatosTab(customer);
-      default:
-        return const SizedBox.shrink();
-    }
+    return switch (_selectedTab) {
+      _ProfileTab.history => _buildHistoryTab(customer),
+      _ProfileTab.preferences => _buildPreferencesTab(customer),
+      _ProfileTab.agreements => CustomerAgreementsTab(customerId: customer.id),
+      // The rental subscription and units in favor (S12, S13).
+      _ProfileTab.rental => CustomerRentalSection(customerId: customer.id),
+      _ProfileTab.details => _buildDatosTab(customer),
+    };
   }
 
   /// The newest records of the customer stored on the device, including
@@ -645,6 +663,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
             now: ref.watch(clockProvider)(),
             onCancelSale: _cancelSale,
             onCancelPayment: _cancelPayment,
+            onCancelRentalDelivery: _cancelRentalDelivery,
             onShowMore: records.length > limit
                 ? () => setState(() => _recordsLimit += customerRecordsPageSize)
                 : null,
@@ -695,6 +714,20 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
           .read(cancelPaymentUseCaseProvider)
           .execute(paymentId, reason: confirmation.reason),
       done: 'Cobro anulado',
+    );
+  }
+
+  /// Cancels an off-route rental delivery of today: its units in favor and
+  /// stock come back (S1).
+  Future<void> _cancelRentalDelivery(String rentalDeliveryId) async {
+    final confirmation = await confirmCancelRentalDelivery(context);
+    if (confirmation == null || !mounted) return;
+    await runCancellation(
+      context,
+      () => ref
+          .read(cancelRentalDeliveryUseCaseProvider)
+          .execute(rentalDeliveryId, reason: confirmation.reason),
+      done: 'Entrega anulada',
     );
   }
 

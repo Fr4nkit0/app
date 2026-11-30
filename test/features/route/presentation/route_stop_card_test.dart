@@ -15,7 +15,7 @@ import 'package:app/features/visits/domain/models/visit_summary.dart';
 
 void main() {
   group('lighter content', () {
-    RouteStop stopWith({double debt = 0, List<String> products = const []}) =>
+    RouteStop stopWith({int debt = 0, List<String> products = const []}) =>
         RouteStop(
           id: 's-1',
           customer: Customer(
@@ -239,6 +239,37 @@ void main() {
 
       expect(
         find.text('No quiso · Cobró \$2.000 · Devolvió 3'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a visit with only a rental delivery names it, without an '
+        'amount or an outcome', (tester) async {
+      await pump(tester, closed(const VisitSummary(rentalDeliveries: 1)));
+
+      expect(find.text('Entrega de alquiler'), findsOneWidget);
+      expect(find.textContaining('\$'), findsNothing);
+    });
+
+    testWidgets('rental deliveries are counted next to the sales', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        closed(
+          const VisitSummary(
+            salesTotal: 5700,
+            saleMethods: [PaymentMethod.cash],
+            rentalDeliveries: 2,
+            returned: 1,
+          ),
+        ),
+      );
+
+      expect(
+        find.text(
+          'Venta \$5.700 · Efectivo · 2 entregas de alquiler · Devolvió 1',
+        ),
         findsOneWidget,
       );
     });

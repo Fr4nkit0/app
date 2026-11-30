@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:app/core/network/dio_client.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/features/sync/domain/models/sync_status.dart';
 import 'package:app/features/sync/sync_engine.dart';
@@ -11,6 +12,7 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     dio: ref.watch(dioProvider),
     db: ref.watch(databaseProvider),
     sync: ref.watch(syncServiceProvider),
+    rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
   );
   ref.onDispose(engine.dispose);
   return engine;

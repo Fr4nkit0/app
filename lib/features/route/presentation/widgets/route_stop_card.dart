@@ -7,6 +7,7 @@ import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/widgets/stop_cover_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_requested_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_reschedule_label.dart';
+import 'package:app/features/rentals/presentation/widgets/rental_summary_label.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/sync/presentation/widgets/sync_badge_container.dart';
@@ -21,6 +22,7 @@ class RouteStopCard extends StatelessWidget {
     this.isLast = false,
     this.isNext = false,
     this.holdsRecords = false,
+    this.rentalSummary,
   });
 
   final RouteStop stop;
@@ -34,6 +36,13 @@ class RouteStopCard extends StatelessWidget {
   /// The stop's visit is open and holds records in the sync queue.
   final bool holdsRecords;
 
+  /// The customer's rental summary, which carries the debt too; null for a
+  /// customer without an active rental.
+  final String? rentalSummary;
+
+  /// The plain debt shows only when the rental summary does not carry it.
+  bool get _showsDebt => rentalSummary == null && stop.customer.debtAmount > 0;
+
   @override
   Widget build(BuildContext context) {
     final isDone = stop.status == StopStatus.done;
@@ -44,13 +53,14 @@ class RouteStopCard extends StatelessWidget {
     final visitLine = visit == null || stop.status == StopStatus.pending
         ? null
         : visitSummaryLine(visit);
+    final timeLabel = stop.timeLabel;
     final hasMetaRow =
-        stop.hasScheduledTime ||
+        timeLabel != null ||
         isNext ||
         holdsRecords ||
         isDone ||
         isAbsent ||
-        stop.customer.debtAmount > 0;
+        _showsDebt;
 
     // Timeline color coding
     final Color timelineColor = isDone
@@ -199,6 +209,8 @@ class RouteStopCard extends StatelessWidget {
                               StopCoverLabel(stop: stop),
                               StopRequestedLabel(stop: stop),
                               StopRescheduleLabel(stop: stop),
+                              if (rentalSummary case final summary?)
+                                RentalSummaryLabel(text: summary),
                               if (visitLine != null) ...[
                                 const SizedBox(height: 4),
                                 Text(
@@ -219,10 +231,10 @@ class RouteStopCard extends StatelessWidget {
                                   runSpacing: 6,
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    if (stop.hasScheduledTime)
+                                    if (timeLabel != null)
                                       _buildTimeBubble(
                                         context,
-                                        stop.scheduledAt,
+                                        timeLabel,
                                         isDone: isDone,
                                         isAbsent: isAbsent,
                                       ),
@@ -234,7 +246,7 @@ class RouteStopCard extends StatelessWidget {
                                         entity: PendingEntity.routeStop,
                                         entityId: stop.id,
                                       ),
-                                    if (stop.customer.debtAmount > 0)
+                                    if (_showsDebt)
                                       Text(
                                         'Debe ${formatMoney(stop.customer.debtAmount)}',
                                         style: TextStyle(
@@ -295,13 +307,10 @@ class RouteStopCard extends StatelessWidget {
 
   Widget _buildTimeBubble(
     BuildContext context,
-    DateTime time, {
+    String label, {
     required bool isDone,
     required bool isAbsent,
   }) {
-    final h = time.hour.toString().padLeft(2, '0');
-    final m = time.minute.toString().padLeft(2, '0');
-
     final color = isDone
         ? context.marilin.inkHint
         : isAbsent
@@ -320,7 +329,7 @@ class RouteStopCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        '$h:$m',
+        label,
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,

@@ -531,6 +531,7 @@ void main() {
       String name,
       int? containerTypeId, {
       bool enabled = true,
+      bool isRental = false,
     }) => db
         .into(db.productTable)
         .insert(
@@ -539,6 +540,7 @@ void main() {
             price: 1000,
             containerTypeId: drift.Value(containerTypeId),
             enabled: drift.Value(enabled),
+            isRental: drift.Value(isRental),
           ),
         );
 
@@ -571,6 +573,38 @@ void main() {
         'Bidón 10 Litros',
       ]);
     });
+
+    test(
+      'keeps the catalog description of the container a rental lends',
+      () async {
+        // The rental is the monthly charge; the container it points to is the
+        // dispenser lent in comodato, named by the catalog.
+        await seedType(1, 'BIDON_20L', 'Bidón 20 Litros Retornable');
+        await seedType(2, 'FRIO_Y_CALOR', 'Dispenser Frío y Calor');
+        await seedProduct('Bidón 20L', 1);
+        await seedProduct('Alquiler', 2, isRental: true);
+
+        final types = await sut.watchContainerTypes().first;
+
+        expect(types.map((t) => t.label), [
+          'Bidón 20L',
+          'Dispenser Frío y Calor',
+        ]);
+      },
+    );
+
+    test(
+      'labels a type with its product even when a rental also uses it',
+      () async {
+        await seedType(1, 'BIDON_20L', 'Bidón 20 Litros Retornable');
+        await seedProduct('Bidón 20L', 1);
+        await seedProduct('Alquiler', 1, isRental: true);
+
+        final types = await sut.watchContainerTypes().first;
+
+        expect(types.single.label, 'Bidón 20L');
+      },
+    );
 
     test('re-emits when a product starts using a type', () async {
       await seedType(1, 'BIDON_20L', 'Bidón 20 Litros Retornable');

@@ -15,6 +15,7 @@ class Unsent {
     required this.stops,
     required this.visits,
     required this.sales,
+    this.rentalDeliveries = const {},
     this.addresses = const {},
     this.addressOwners = const {},
     this.preferences = const {},
@@ -29,6 +30,10 @@ class Unsent {
   final Set<String> stops;
   final Set<String> visits;
   final Set<String> sales;
+
+  /// Rental deliveries with an unsent or rejected change, or whose
+  /// cancellation is: they moved the truck stock like a sale.
+  final Set<String> rentalDeliveries;
 
   /// Addresses with their own unsent change.
   final Set<String> addresses;
@@ -58,7 +63,9 @@ class Unsent {
   /// local order until the server has it.
   final Set<String> orderedRoutes;
 
-  bool get hasSales => sales.isNotEmpty;
+  /// Whether something unsent already moved the truck stock locally: a sale
+  /// or a rental delivery, or the cancellation of one.
+  bool get hasSales => sales.isNotEmpty || rentalDeliveries.isNotEmpty;
 
   /// Reads the queue; a stop with an unsent visit counts as unsent.
   static Future<Unsent> load(AppDatabase db) async {
@@ -120,6 +127,10 @@ class Unsent {
       sales: {
         ...ids(PendingEntity.sale),
         ...ids(PendingEntity.saleCancellation),
+      },
+      rentalDeliveries: {
+        ...ids(PendingEntity.rentalDelivery),
+        ...ids(PendingEntity.rentalDeliveryCancellation),
       },
     );
   }

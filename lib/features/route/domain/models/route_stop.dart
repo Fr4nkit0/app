@@ -1,6 +1,8 @@
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
+import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'stop_status.dart';
+import 'stop_time_window.dart';
 
 class RouteStop {
   final String id;
@@ -20,6 +22,13 @@ class RouteStop {
   /// Scheduled time of the stop this one was rescheduled to, when it was.
   final DateTime? rescheduledToAt;
 
+  /// Day of the route this stop was rescheduled from, when it came from
+  /// another day (its original stop is not on the device).
+  final DateTime? rescheduledFromDate;
+
+  /// The other day this stop's visit was rescheduled to, when it was.
+  final DayReschedule? rescheduledToDay;
+
   /// What the visit recorded; null until a visit is recorded at the stop.
   final VisitSummary? visit;
 
@@ -36,6 +45,20 @@ class RouteStop {
   /// The owner driver's display name of a covered stop.
   final String? coveredDriverName;
 
+  /// The customer's preferred window for the route's weekday, when it has
+  /// one with a start and an end (S7).
+  final StopTimeWindow? timeWindow;
+
+  /// The time shown on the stop: the customer's window, else the scheduled
+  /// time as "HH:mm"; null when there is neither.
+  String? get timeLabel {
+    final window = timeWindow;
+    if (window != null) return window.label;
+    if (!hasScheduledTime) return null;
+    return '${scheduledAt.hour.toString().padLeft(2, '0')}:'
+        '${scheduledAt.minute.toString().padLeft(2, '0')}';
+  }
+
   const RouteStop({
     required this.id,
     required this.customer,
@@ -45,11 +68,14 @@ class RouteStop {
     this.rescheduledFromStopId,
     this.rescheduledFromAt,
     this.rescheduledToAt,
+    this.rescheduledFromDate,
+    this.rescheduledToDay,
     this.visit,
     this.isRequested = false,
     this.note,
     this.isCover = false,
     this.coveredDriverName,
+    this.timeWindow,
   });
 
   RouteStop copyWith({StopStatus? status}) => RouteStop(
@@ -61,10 +87,13 @@ class RouteStop {
     rescheduledFromStopId: rescheduledFromStopId,
     rescheduledFromAt: rescheduledFromAt,
     rescheduledToAt: rescheduledToAt,
+    rescheduledFromDate: rescheduledFromDate,
+    rescheduledToDay: rescheduledToDay,
     visit: visit,
     isRequested: isRequested,
     note: note,
     isCover: isCover,
     coveredDriverName: coveredDriverName,
+    timeWindow: timeWindow,
   );
 }

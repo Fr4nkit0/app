@@ -9,6 +9,10 @@ class ProductApplier implements PullApplier {
 
   final AppDatabase _db;
 
+  Value<bool> _isRental(Json p) => p.containsKey('is_rental')
+      ? Value(p['is_rental'] == true)
+      : const Value.absent();
+
   /// The pull carries the list price but no truck stock: the stock keeps its
   /// local value, and a row without a price keeps the stored one. Recorded
   /// sales keep the unit price they were made at.
@@ -25,8 +29,9 @@ class ProductApplier implements PullApplier {
         description: Value(p['description'] as String?),
         price: p['price'] == null
             ? const Value.absent()
-            : Value(toDouble(p['price'])),
+            : Value(toPesos(p['price'])),
         containerTypeId: Value(p['container_type_id'] as int?),
+        isRental: _isRental(p),
         enabled: enabledOf(p),
         serverId: Value(serverId),
       );
@@ -70,9 +75,10 @@ class ProductApplier implements PullApplier {
               ProductTableCompanion.insert(
                 name: p['name'] as String,
                 description: Value(p['description'] as String?),
-                price: p['price'] == null ? 0 : toDouble(p['price']),
+                price: p['price'] == null ? 0 : toPesos(p['price']),
                 stock: Value(stock),
                 containerTypeId: Value(p['container_type_id'] as int?),
+                isRental: _isRental(p),
                 serverId: Value(serverId),
               ),
             );
@@ -86,11 +92,12 @@ class ProductApplier implements PullApplier {
             description: Value(p['description'] as String?),
             price: p['price'] == null
                 ? const Value.absent()
-                : Value(toDouble(p['price'])),
+                : Value(toPesos(p['price'])),
             stock: context.unsent.hasSales
                 ? const Value.absent()
                 : Value(stock),
             containerTypeId: Value(p['container_type_id'] as int?),
+            isRental: _isRental(p),
           ),
         );
         context.ids.recordProduct(serverId, existing.productId);

@@ -22,30 +22,46 @@ IconData visitOutcomeIcon(VisitOutcome outcome) {
 }
 
 /// An absent customer cannot have returned containers or paid, and a visit
-/// with returns or payments cannot be rescheduled.
+/// with payments cannot be rescheduled. A visit with returns can still be
+/// rescheduled, only to another day (S2): see
+/// [isRescheduleTodayAllowed].
 bool isVisitOutcomeEnabled(
   VisitOutcome outcome, {
   required bool hasReturns,
   required bool hasPayments,
 }) {
-  final hasActivity = hasReturns || hasPayments;
-  if (outcome.code == 'absent' || outcome.triggersReschedule) {
-    return !hasActivity;
-  }
+  if (outcome.code == 'absent') return !hasReturns && !hasPayments;
+  if (outcome.triggersReschedule) return !hasPayments;
   return true;
 }
 
+/// Whether a reschedule may add a stop later today: not after a container
+/// return, which already settled today's visit (S2).
+bool isRescheduleTodayAllowed({required bool hasReturns}) => !hasReturns;
+
+/// The rental deliveries of a visit, without an amount: "Entrega de
+/// alquiler" or "2 entregas de alquiler" (S8). Null when there are none.
+String? rentalDeliveriesLabel(VisitSummary visit) =>
+    switch (visit.rentalDeliveries) {
+      <= 0 => null,
+      1 => 'Entrega de alquiler',
+      final count => '$count entregas de alquiler',
+    };
+
 /// One line with how a visit ended and its amounts, e.g. "Venta $5.700 ·
-/// Efectivo" or "No quiso · Cobró $2.000 · Devolvió 3". A reschedule is left
-/// to the reschedule label, which names the new time. Null when there is
-/// nothing to show.
+/// Efectivo", "Entrega de alquiler" or "No quiso · Cobró $2.000 · Devolvió
+/// 3". A reschedule is left to the reschedule label, which names the new
+/// time. Null when there is nothing to show.
 String? visitSummaryLine(VisitSummary visit) {
   final outcome = visit.outcome;
+  final rentals = rentalDeliveriesLabel(visit);
   final parts = [
     if (visit.hasSales) ...[
       'Venta ${formatMoney(visit.salesTotal)}',
       for (final method in visit.saleMethods) method.label,
-    ] else if (outcome != null && !outcome.triggersReschedule)
+    ],
+    ?rentals,
+    if (!visit.hasDeliveries && outcome != null && !outcome.triggersReschedule)
       outcome.name,
     if (visit.collected > 0) 'Cobró ${formatMoney(visit.collected)}',
     if (visit.returned > 0) 'Devolvió ${visit.returned}',

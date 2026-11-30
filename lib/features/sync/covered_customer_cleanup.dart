@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'package:app/features/inventory/data/repositories/custody.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
+import 'package:app/features/rentals/data/repositories/product_credits.dart';
 
 import '../../core/services/database.helper.dart';
 import 'data/repositories/removed_customers.dart';
@@ -55,16 +56,31 @@ class CoveredCustomerCleanup {
       'FROM customer_agreements '
       "UNION ALL SELECT 'route_stop', route_stop_id, customer_id "
       'FROM route_stops '
+      "UNION ALL SELECT 'scheduled_visit', v.scheduled_visit_id, s.customer_id "
+      'FROM scheduled_visits v JOIN route_stops s '
+      'ON s.route_stop_id = v.rescheduled_from_stop_id '
       "UNION ALL SELECT 'visit', visit_id, customer_id FROM visits "
       "UNION ALL SELECT 'sale', sale_id, customer_id FROM sales "
       "UNION ALL SELECT 'sale_cancellation', sale_id, customer_id FROM sales "
+      "UNION ALL SELECT 'rental_delivery', rental_delivery_id, customer_id "
+      'FROM rental_deliveries '
+      "UNION ALL SELECT 'rental_delivery_cancellation', rental_delivery_id, "
+      'customer_id FROM rental_deliveries '
       "UNION ALL SELECT 'payment', payment_id, customer_id FROM payments "
       "UNION ALL SELECT 'payment_cancellation', payment_id, customer_id "
       'FROM payments '
       "UNION ALL SELECT 'container_movement', container_movement_id, "
       'customer_id FROM container_movements '
       "UNION ALL SELECT 'balance_correction', correction_id, customer_id "
-      'FROM balance_corrections)';
+      'FROM balance_corrections '
+      "UNION ALL SELECT 'customer_rental_ending', rental_id, customer_id "
+      'FROM customer_rentals '
+      "UNION ALL SELECT 'customer_rental_start', rental_id, customer_id "
+      'FROM customer_rentals '
+      "UNION ALL SELECT 'customer_rental_schedule', rental_id, customer_id "
+      'FROM customer_rentals '
+      "UNION ALL SELECT 'customer_rental_quantity_change', change_id, "
+      'customer_id FROM customer_rental_quantity_changes)';
 
   /// Forgets every covered customer that is done with; returns their ids.
   /// Runs in one transaction: a failure leaves every row in place.
@@ -98,6 +114,7 @@ class CoveredCustomerCleanup {
           readsFrom: {
             _db.customerTable,
             _db.routeStopTable,
+            _db.scheduledVisitTable,
             _db.routeTable,
             _db.syncStateTable,
             _db.pendingChangeTable,
@@ -136,6 +153,11 @@ class CoveredCustomerCleanup {
       _db.saleTable.saleId,
       _db.saleTable.customerId,
     );
+    final rentalDeliveries = await idsOf(
+      _db.rentalDeliveryTable,
+      _db.rentalDeliveryTable.rentalDeliveryId,
+      _db.rentalDeliveryTable.customerId,
+    );
     final payments = await idsOf(
       _db.paymentTable,
       _db.paymentTable.paymentId,
@@ -146,16 +168,33 @@ class CoveredCustomerCleanup {
       _db.customerAgreementTable.agreementId,
       _db.customerAgreementTable.customerId,
     );
+    final stops = await idsOf(
+      _db.routeStopTable,
+      _db.routeStopTable.routeStopId,
+      _db.routeStopTable.customerId,
+    );
+    final scheduledVisits = [
+      for (final r
+          in await (_db.selectOnly(_db.scheduledVisitTable)
+                ..addColumns([_db.scheduledVisitTable.scheduledVisitId])
+                ..where(
+                  _db.scheduledVisitTable.rescheduledFromStopId.isIn(stops),
+                ))
+              .get())
+        r.read(_db.scheduledVisitTable.scheduledVisitId)!,
+    ];
+    final rentals = await idsOf(
+      _db.customerRentalTable,
+      _db.customerRentalTable.rentalId,
+      _db.customerRentalTable.customerId,
+    );
     final owned = <PendingEntity, List<String>>{
       PendingEntity.customer: [customerId],
       PendingEntity.customerAddress: addresses,
       PendingEntity.customerPreference: preferences,
       PendingEntity.customerAgreement: agreements,
-      PendingEntity.routeStop: await idsOf(
-        _db.routeStopTable,
-        _db.routeStopTable.routeStopId,
-        _db.routeStopTable.customerId,
-      ),
+      PendingEntity.routeStop: stops,
+      PendingEntity.scheduledVisit: scheduledVisits,
       PendingEntity.visit: await idsOf(
         _db.visitTable,
         _db.visitTable.visitId,
@@ -163,6 +202,8 @@ class CoveredCustomerCleanup {
       ),
       PendingEntity.sale: sales,
       PendingEntity.saleCancellation: sales,
+      PendingEntity.rentalDelivery: rentalDeliveries,
+      PendingEntity.rentalDeliveryCancellation: rentalDeliveries,
       PendingEntity.payment: payments,
       PendingEntity.paymentCancellation: payments,
       PendingEntity.containerMovement: await idsOf(
@@ -174,6 +215,14 @@ class CoveredCustomerCleanup {
         _db.balanceCorrectionTable,
         _db.balanceCorrectionTable.correctionId,
         _db.balanceCorrectionTable.customerId,
+      ),
+      PendingEntity.customerRentalEnding: rentals,
+      PendingEntity.customerRentalStart: rentals,
+      PendingEntity.customerRentalSchedule: rentals,
+      PendingEntity.customerRentalQuantityChange: await idsOf(
+        _db.customerRentalQuantityChangeTable,
+        _db.customerRentalQuantityChangeTable.changeId,
+        _db.customerRentalQuantityChangeTable.customerId,
       ),
     };
 
@@ -208,6 +257,12 @@ class CoveredCustomerCleanup {
       _db.saleTable,
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
+      _db.rentalDeliveryLineTable,
+    )..where((t) => t.rentalDeliveryId.isIn(rentalDeliveries))).go();
+    await (_db.delete(
+      _db.rentalDeliveryTable,
+    )..where((t) => t.customerId.equals(customerId))).go();
+    await (_db.delete(
       _db.paymentTable,
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
@@ -225,8 +280,18 @@ class CoveredCustomerCleanup {
       _db.customerAgreementTable,
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
+      _db.customerRentalQuantityChangeTable,
+    )..where((t) => t.customerId.equals(customerId))).go();
+    await (_db.delete(
+      _db.customerRentalTable,
+    )..where((t) => t.customerId.equals(customerId))).go();
+    await ProductCredits(_db).forget(customerId);
+    await (_db.delete(
       _db.visitTable,
     )..where((t) => t.customerId.equals(customerId))).go();
+    await (_db.delete(
+      _db.scheduledVisitTable,
+    )..where((t) => t.scheduledVisitId.isIn(scheduledVisits))).go();
     await (_db.delete(
       _db.routeStopTable,
     )..where((t) => t.customerId.equals(customerId))).go();

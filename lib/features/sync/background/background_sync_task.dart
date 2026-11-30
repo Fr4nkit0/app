@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../../../core/providers/feature_flags_provider.dart';
 import '../../../core/services/database.helper.dart';
 import '../presentation/providers/sync_providers.dart';
 import '../sync_service.dart';
@@ -35,6 +36,7 @@ Override leasedSyncEngineOverride({required String owner}) =>
         db: db,
         sync: ref.watch(syncServiceProvider),
         lease: CycleLease(db, owner: '$owner#${const Uuid().v4()}'),
+        rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
       );
       ref.onDispose(engine.dispose);
       return engine;
