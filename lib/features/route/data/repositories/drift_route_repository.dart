@@ -67,6 +67,7 @@ class DriftRouteRepository implements RouteRepository {
       _db.saleTable,
       _db.paymentTable,
       _db.containerMovementTable,
+      _db.rentalDeliveryTable,
       _db.scheduledVisitTable,
     ]);
 
@@ -307,6 +308,11 @@ class DriftRouteRepository implements RouteRepository {
     final movements = await (_db.select(
       _db.containerMovementTable,
     )..where((t) => t.visitId.isIn(visited))).get();
+    // A cancelled rental delivery no longer counts. With RENTAL_DELIVERIES
+    // off there are none, so no flag check is needed.
+    final rentalDeliveries = await (_db.select(
+      _db.rentalDeliveryTable,
+    )..where((t) => t.visitId.isIn(visited) & t.cancelledAt.isNull())).get();
 
     return {
       for (final stopId in visited)
@@ -332,6 +338,9 @@ class DriftRouteRepository implements RouteRepository {
           returned: movements
               .where((m) => m.visitId == stopId)
               .fold(0, (sum, m) => sum + m.returnedQuantity),
+          rentalDeliveries: rentalDeliveries
+              .where((d) => d.visitId == stopId)
+              .length,
         ),
     };
   }

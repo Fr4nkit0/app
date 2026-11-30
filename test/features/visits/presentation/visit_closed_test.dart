@@ -160,6 +160,35 @@ void main() {
       expect(find.text('Parada completada con éxito'), findsNothing);
     });
 
+    testWidgets('a visit with only a rental delivery names it', (tester) async {
+      await pumpVisit(tester, _closed(const VisitSummary(rentalDeliveries: 1)));
+
+      expect(find.text('Entrega de alquiler'), findsOneWidget);
+      expect(find.textContaining('Sin venta'), findsNothing);
+      expect(find.text('Visita cerrada'), findsNothing);
+    });
+
+    testWidgets('a sale visit with rental deliveries counts them', (
+      tester,
+    ) async {
+      await pumpVisit(
+        tester,
+        _closed(
+          const VisitSummary(
+            salesTotal: 5700,
+            saleMethods: [PaymentMethod.cash],
+            rentalDeliveries: 2,
+          ),
+        ),
+        sales: [_sale],
+      );
+
+      expect(
+        find.text('Visita con venta · 2 entregas de alquiler'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a visit without sale names its outcome', (tester) async {
       await pumpVisit(tester, _closed(const VisitSummary(outcome: _refused)));
 

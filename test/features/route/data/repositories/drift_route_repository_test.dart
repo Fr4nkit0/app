@@ -1202,6 +1202,53 @@ void main() {
       expect(visit.collected, 300);
     });
 
+    Future<void> rentalDelivery(
+      String id,
+      String stopId, {
+      bool cancelled = false,
+    }) => db
+        .into(db.rentalDeliveryTable)
+        .insert(
+          RentalDeliveryTableCompanion.insert(
+            rentalDeliveryId: drift.Value(id),
+            customerId: 'mock-customer-1',
+            visitId: drift.Value(stopId),
+            cancelledAt: drift.Value(cancelled ? DateTime.now() : null),
+          ),
+        );
+
+    test('a visit with only rental deliveries counts them as deliveries, '
+        'without sales', () async {
+      await closedStop('stop-1');
+      await rentalDelivery('rd-1', 'stop-1');
+      await rentalDelivery('rd-2', 'stop-1');
+
+      final visit = (await sut.watchDayStops().first).single.visit!;
+
+      expect(visit.rentalDeliveries, 2);
+      expect(visit.hasSales, isFalse);
+      expect(visit.hasDeliveries, isTrue);
+      expect(visit.salesTotal, 0);
+    });
+
+    test('cancelled rental deliveries and those of another visit do not '
+        'count', () async {
+      await closedStop('stop-1', outcomeId: 2);
+      await closedStop('stop-2');
+      await rentalDelivery('rd-1', 'stop-1', cancelled: true);
+      await rentalDelivery('rd-2', 'stop-2');
+
+      final stops = await sut.watchDayStops().first;
+      final visit = stops.singleWhere((s) => s.id == 'stop-1').visit!;
+
+      expect(visit.rentalDeliveries, 0);
+      expect(visit.hasDeliveries, isFalse);
+      expect(
+        stops.singleWhere((s) => s.id == 'stop-2').visit!.rentalDeliveries,
+        1,
+      );
+    });
+
     test('a stop without a visit has no summary', () async {
       final now = DateTime.now();
       await insertStop(
@@ -1225,6 +1272,19 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 30));
 
       expect(emissions.last.single.visit?.collected, 2000);
+    });
+
+    test('re-emits when a rental delivery of the visit is written', () async {
+      await closedStop('stop-1');
+      final emissions = <List<RouteStop>>[];
+      final sub = sut.watchDayStops().listen(emissions.add);
+      addTearDown(sub.cancel);
+      await Future.delayed(const Duration(milliseconds: 30));
+
+      await rentalDelivery('rd-1', 'stop-1');
+      await Future.delayed(const Duration(milliseconds: 30));
+
+      expect(emissions.last.single.visit?.rentalDeliveries, 1);
     });
   });
 

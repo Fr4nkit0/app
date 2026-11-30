@@ -5,8 +5,8 @@ import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
 
-/// How the visit to a closed stop ended: with a sale, with the outcome of a
-/// visit without sale, or rescheduled to a new time.
+/// How the visit to a closed stop ended: with a sale or a rental delivery,
+/// with the outcome of a visit without sale, or rescheduled to a new time.
 class VisitOutcomeBanner extends StatelessWidget {
   const VisitOutcomeBanner({super.key, required this.stop});
 
@@ -56,9 +56,10 @@ class VisitOutcomeBanner extends StatelessWidget {
       );
     }
     final visit = stop.visit;
-    if (visit != null && visit.hasSales) {
+    if (visit != null && visit.hasDeliveries) {
+      final rentals = rentalDeliveriesLabel(visit);
       return (
-        'Visita con venta',
+        [if (visit.hasSales) 'Visita con venta', ?rentals].join(' · '),
         Icons.check_circle_rounded,
         MarilinColors.success,
       );
