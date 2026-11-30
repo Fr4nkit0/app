@@ -10,7 +10,7 @@ import 'package:app/features/rentals/presentation/widgets/end_rental_sheet.dart'
 /// "Dar de baja el alquiler": asks with the [EndRentalSheet] and ends
 /// [rental]. Made in a visit ([visitId], the stop being visited), the
 /// ending and its dispenser return are linked to it (S12 d); from the
-/// profile there is none.
+/// profile it is the customer's visit of today, if any (S16).
 Future<void> endRental(
   BuildContext context,
   WidgetRef ref,

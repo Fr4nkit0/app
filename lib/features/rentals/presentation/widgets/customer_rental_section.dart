@@ -14,16 +14,45 @@ import 'package:app/features/rentals/presentation/end_rental.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/start_rental.dart';
 import 'package:app/features/rentals/presentation/widgets/rental_subscription_card.dart';
+import 'package:app/features/visits/presentation/providers/visit_repository_provider.dart';
 
 /// The customer's rental and units in favor on their card, with the actions
 /// to end it, load its charge day, change how many dispensers it covers
 /// (only with rental deliveries on, S14), or start one when there is none;
 /// an empty state when there is nothing of it, nothing with the rental
 /// subscription off. The content of the profile's "Alquiler" tab.
+///
+/// The start, the ending and the quantity change made here are linked to
+/// the customer's visit of today when the device has one (S16); otherwise
+/// they go without a visit.
 class CustomerRentalSection extends ConsumerWidget {
   const CustomerRentalSection({super.key, required this.customerId});
 
   final String customerId;
+
+  /// The customer's visit of today (its stop), read when the action is
+  /// asked for; null when there is none or it cannot be read, so the
+  /// action still goes, without a visit.
+  Future<String?> _todayVisitId(WidgetRef ref) async {
+    try {
+      return await ref
+          .read(visitRepositoryProvider)
+          .todayVisitIdFor(customerId, today: ref.read(clockProvider)());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Runs [action] linked to the customer's visit of today, if any.
+  Future<void> _inTodayVisit(
+    BuildContext context,
+    WidgetRef ref,
+    Future<void> Function(String? visitId) action,
+  ) async {
+    final visitId = await _todayVisitId(ref);
+    if (!context.mounted) return;
+    await action(visitId);
+  }
 
   /// "Cargar día de cobro" (S17 b): the day the customer pays, around
   /// today; a day of today or before is charged right away by the server.
@@ -91,19 +120,39 @@ class CustomerRentalSection extends ConsumerWidget {
             RentalSubscriptionCard(
               rentals: rentals,
               units: units,
-              // The profile is no visit: the ending goes unlinked (S12 d).
-              onEnd: (rental) => endRental(context, ref, rental),
+              onEnd: (rental) => _inTodayVisit(
+                context,
+                ref,
+                (visitId) => endRental(context, ref, rental, visitId: visitId),
+              ),
               onSchedule: (rental) => _schedule(context, ref, rental),
-              // The profile is no visit: the dispensers move unlinked.
               onChangeQuantity: canChangeQuantity
-                  ? (rental) => changeRentalQuantity(context, ref, rental)
+                  ? (rental) => _inTodayVisit(
+                      context,
+                      ref,
+                      (visitId) => changeRentalQuantity(
+                        context,
+                        ref,
+                        rental,
+                        visitId: visitId,
+                      ),
+                    )
                   : null,
             ),
           if (canStart) ...[
             if (hasCard) const SizedBox(height: 8),
             StartRentalButton(
-              onPressed: () =>
-                  startRental(context, ref, customer: customer, offers: offers),
+              onPressed: () => _inTodayVisit(
+                context,
+                ref,
+                (visitId) => startRental(
+                  context,
+                  ref,
+                  customer: customer,
+                  offers: offers,
+                  visitId: visitId,
+                ),
+              ),
             ),
           ],
         ],

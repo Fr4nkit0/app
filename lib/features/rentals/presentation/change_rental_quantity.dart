@@ -13,7 +13,8 @@ import 'package:app/features/rentals/presentation/widgets/change_rental_quantity
 /// "Cambiar cantidad" (S14, S15): asks with the [ChangeRentalQuantitySheet]
 /// and changes how many dispensers [rental] covers. Made in a visit
 /// ([visitId], the stop being visited), the dispensers that move now are
-/// linked to it; from the profile there is none. Going down, the
+/// linked to it; from the profile it is the customer's visit of today, if
+/// any (S16). Going down, the
 /// dispensers taken back are capped at the custody read before the sheet
 /// opens.
 Future<void> changeRentalQuantity(

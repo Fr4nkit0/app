@@ -44,6 +44,12 @@ class FakeFailingVisitRepository implements VisitRepository {
   Future<bool> stopHasSales(String routeStopId) async => false;
 
   @override
+  Future<String?> todayVisitIdFor(
+    String customerId, {
+    required DateTime today,
+  }) async => null;
+
+  @override
   Future<void> editVisit(
     String visitId, {
     required int outcomeId,

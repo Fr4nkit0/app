@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/features/sales/data/database/record_status.dart';
+import 'package:app/features/sync/pull/pull_applier.dart' show dateOnly;
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/visits/data/repositories/visit.repository.dart';
@@ -114,6 +115,36 @@ class DriftVisitRepository implements VisitRepository {
               ..limit(1))
             .getSingleOrNull();
     return sale != null;
+  }
+
+  @override
+  Future<String?> todayVisitIdFor(
+    String customerId, {
+    required DateTime today,
+  }) async {
+    final rows =
+        await (_db.select(_db.visitTable).join([
+                innerJoin(
+                  _db.routeStopTable,
+                  _db.routeStopTable.routeStopId.equalsExp(
+                    _db.visitTable.routeStopId,
+                  ),
+                ),
+                innerJoin(
+                  _db.routeTable,
+                  _db.routeTable.routeId.equalsExp(_db.routeStopTable.routeId),
+                ),
+              ])
+              ..where(
+                _db.visitTable.customerId.equals(customerId) &
+                    _db.routeTable.route_date.equals(dateOnly(today)),
+              )
+              ..orderBy([OrderingTerm.desc(_db.visitTable.arrived_at)])
+              ..limit(1))
+            .get();
+    return rows.isEmpty
+        ? null
+        : rows.first.readTable(_db.visitTable).routeStopId;
   }
 
   @override

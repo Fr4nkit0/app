@@ -48,6 +48,12 @@ class _FailingAfterEditRepository implements VisitRepository {
       _inner.stopHasSales(routeStopId);
 
   @override
+  Future<String?> todayVisitIdFor(
+    String customerId, {
+    required DateTime today,
+  }) => _inner.todayVisitIdFor(customerId, today: today);
+
+  @override
   Future<void> recordVisit(Visit visit) => _inner.recordVisit(visit);
 
   @override
