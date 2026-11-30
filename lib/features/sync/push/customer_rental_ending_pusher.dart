@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/services/database.helper.dart';
 import '../../rentals/data/repositories/drift_rental.repository.dart';
 import '../domain/models/pending_change.dart';
@@ -9,8 +10,19 @@ import 'references.dart';
 /// Rental subscriptions the driver ended (S12): the server answers with the
 /// subscription's id, or rejects an ending of a customer without an active
 /// one, which brings the subscription back on the device.
+///
+/// With [rentalDeliveries] (the server deploy of S13) it references the
+/// visit it was made in, waiting while that visit is open, and says whether
+/// the dispenser came back (`dispenser_returned`): the server records that
+/// return with the ending, so the movement is never pushed on its own, and
+/// a refused ending takes it back too. Off, the body stays as before.
 class CustomerRentalEndingPusher implements EntityPusher, RejectionAware {
-  CustomerRentalEndingPusher(this._db) : _rentals = DriftRentalRepository(_db);
+  CustomerRentalEndingPusher(
+    this._db, {
+    DateTime Function()? today,
+    this.rentalDeliveries = rentalDeliveriesEnabled,
+  }) : _rentals = DriftRentalRepository(_db),
+       _today = today ?? DateTime.now;
 
   static const missing = 'El alquiler ya no existe en el dispositivo.';
   static String unknownProduct(String name) =>
@@ -18,6 +30,10 @@ class CustomerRentalEndingPusher implements EntityPusher, RejectionAware {
 
   final AppDatabase _db;
   final DriftRentalRepository _rentals;
+  final DateTime Function() _today;
+
+  /// Whether the ending carries its visit reference and the dispenser.
+  final bool rentalDeliveries;
 
   @override
   PendingEntity get entity => PendingEntity.customerRentalEnding;
@@ -60,6 +76,14 @@ class CustomerRentalEndingPusher implements EntityPusher, RejectionAware {
         continue;
       }
 
+      final visitId = payload[DriftRentalRepository.visitIdKey] as String?;
+      // Its visit is still open: it waits so it travels linked to it.
+      if (rentalDeliveries &&
+          await awaitsOpenVisit(_db, visitId, today: _today())) {
+        continue;
+      }
+      final visit = rentalDeliveries ? await resolveVisit(_db, visitId) : null;
+
       final uuid = endingUuid(rentalId, ids.first);
       records.add(
         PushRecord(
@@ -72,6 +96,18 @@ class CustomerRentalEndingPusher implements EntityPusher, RejectionAware {
             'product_id': product.serverId,
             'ended_at': DateTime.parse(endedAt).toUtc().toIso8601String(),
             'reason': reason,
+            if (rentalDeliveries) ...{
+              if (visit != null)
+                ...reference(
+                  'visit',
+                  serverId: visit.serverId,
+                  uuid: visit.visitId,
+                ),
+              'dispenser_returned': await carriesDispenser(
+                _db,
+                (t) => t.rentalEndingId.equals(rentalId),
+              ),
+            },
           },
         ),
       );

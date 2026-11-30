@@ -58,3 +58,16 @@ Future<Json> customerReference(AppDatabase db, String customerId) async {
   )..where((t) => t.customerId.equals(customerId))).getSingleOrNull();
   return reference('customer', serverId: customer?.serverId, uuid: customerId);
 }
+
+/// Whether a rental start or ending carries a dispenser movement ([carried]
+/// selects the ones it carries, S13): the server records it with that
+/// record.
+Future<bool> carriesDispenser(
+  AppDatabase db,
+  Expression<bool> Function($ContainerMovementTableTable t) carried,
+) async =>
+    (await (db.select(db.containerMovementTable)
+              ..where(carried)
+              ..limit(1))
+            .get())
+        .isNotEmpty;

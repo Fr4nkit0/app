@@ -109,9 +109,16 @@ class SyncEngine {
     // After the stops, so a reschedule of the same request is known.
     RouteStopOrderPusher(db),
     VisitPusher(db),
-    // After the visits and before the sales and movements made with the
-    // start (its bidones and the dispenser); only the rental queues them.
-    if (rentalSubscription) CustomerRentalStartPusher(db, today: today),
+    // After the visits and before the sales, rental deliveries and
+    // movements made with the start (its bidones and the dispenser); only
+    // the rental queues them. With rental deliveries on it references a
+    // visit of the same request (S13).
+    if (rentalSubscription)
+      CustomerRentalStartPusher(
+        db,
+        today: today,
+        rentalDeliveries: rentalDeliveries,
+      ),
     // Before the movements, so a movement made with a sale finds it.
     SalePusher(db, today: today, rentalSubscription: rentalSubscription),
     // After the rental starts and the visits and before the movements made
@@ -129,7 +136,12 @@ class SyncEngine {
     if (rentalDeliveries) RentalDeliveryCancellationPusher(db, today: today),
     BalanceCorrectionPusher(db, today: today),
     // After the payments; only the rental subscription queues them.
-    if (rentalSubscription) CustomerRentalEndingPusher(db),
+    if (rentalSubscription)
+      CustomerRentalEndingPusher(
+        db,
+        today: today,
+        rentalDeliveries: rentalDeliveries,
+      ),
     // Last in the server's order (S17 b).
     if (rentalSubscription) CustomerRentalSchedulePusher(db),
   ];

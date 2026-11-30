@@ -13,6 +13,10 @@ import 'package:app/features/sync/data/repositories/pending_change.repository.da
 import 'package:app/features/sync/domain/models/pending_change.dart';
 
 abstract class InventoryRepository {
+  /// Records [movement], posts it to custody and queues it for the server;
+  /// one carried by a rental start or ending
+  /// ([ContainerMovement.isCarriedByRental]) is not queued: it travels with
+  /// that record (S13).
   Future<void> recordContainerMovement(ContainerMovement movement);
 
   /// Takes the movements recorded with the sale [saleId] back out of
@@ -83,6 +87,8 @@ class DriftInventoryRepository implements InventoryRepository {
             routeId: Value(movement.routeId),
             saleId: Value(movement.saleId),
             rentalDeliveryId: Value(movement.rentalDeliveryId),
+            rentalStartId: Value(movement.rentalStartId),
+            rentalEndingId: Value(movement.rentalEndingId),
           ),
         );
 
@@ -91,6 +97,10 @@ class DriftInventoryRepository implements InventoryRepository {
       movement.containerType,
       movement.netQuantity,
     );
+
+    // Its rental start or ending takes it to the server (S13): custody
+    // counts it while that one is unsent.
+    if (movement.isCarriedByRental) return;
 
     await _queue.enqueue(
       entity: PendingEntity.containerMovement,
@@ -409,6 +419,8 @@ class DriftInventoryRepository implements InventoryRepository {
         routeId: row.routeId,
         saleId: row.saleId,
         rentalDeliveryId: row.rentalDeliveryId,
+        rentalStartId: row.rentalStartId,
+        rentalEndingId: row.rentalEndingId,
       );
 
   RouteInventoryLoad _rowToLoad(RouteInventoryLoadTableData row) =>

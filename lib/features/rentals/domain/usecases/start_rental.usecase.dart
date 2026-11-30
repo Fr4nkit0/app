@@ -38,6 +38,10 @@ typedef RentalStartResult = ({int bidonesLeft, int unitsInFavor});
 /// sent. Paid now, it is a normal debt payment linked to the visit, in the
 /// same unit of work; left as debt, nothing else is recorded.
 ///
+/// With [carryDispenser] (rental deliveries on), the dispenser delivery
+/// travels with the start itself (`dispenser_delivered`, S13): it is
+/// recorded linked to the rental and never queued on its own.
+///
 /// With rental deliveries on ([registerDelivery] set), those bidones are a
 /// rental delivery instead of a $0 sale (S1): they travel as their own
 /// `rental_deliveries` record, not with the start.
@@ -58,6 +62,7 @@ class StartRentalUseCase {
     required RegisterSaleUseCase registerSale,
     required RegisterDebtPaymentUseCase registerPayment,
     RegisterRentalDeliveryUseCase? registerDelivery,
+    bool carryDispenser = false,
     required TransactionRunner transaction,
     DateTime Function()? now,
     String Function() newId = _uuidV4,
@@ -66,6 +71,7 @@ class StartRentalUseCase {
        _registerSale = registerSale,
        _registerPayment = registerPayment,
        _registerDelivery = registerDelivery,
+       _carryDispenser = carryDispenser,
        _transaction = transaction,
        _now = now ?? DateTime.now,
        _newId = newId;
@@ -76,6 +82,10 @@ class StartRentalUseCase {
   final RegisterSaleUseCase _registerSale;
   final RegisterDebtPaymentUseCase _registerPayment;
   final RegisterRentalDeliveryUseCase? _registerDelivery;
+
+  /// Whether the delivered dispenser travels with the start
+  /// (`dispenser_delivered`, S13) instead of as its own movement.
+  final bool _carryDispenser;
   final TransactionRunner _transaction;
   final DateTime Function() _now;
   final String Function() _newId;
@@ -189,7 +199,7 @@ class StartRentalUseCase {
       Duration(milliseconds: now.millisecond, microseconds: now.microsecond),
     );
     await _transaction(() async {
-      await _rentals.startRental(
+      final rentalId = await _rentals.startRental(
         customerId: customer.id,
         productId: productId,
         startedOn: dayString(at),
@@ -207,19 +217,24 @@ class StartRentalUseCase {
           visitId: visitId,
         );
       }
-      if (dispenserDelivered) {
-        await _inventory.recordContainerMovement(
-          ContainerMovement(
-            id: _newId(),
-            customerId: customer.id,
-            containerType: dispenser!,
-            deliveredQuantity: 1,
-            returnedQuantity: takeReturned(dispenser),
-            createdAt: at,
-            visitId: visitId,
-          ),
-        );
-      } else if (dispenser != null) {
+      if (dispenser != null) {
+        // Carried by the start, the delivery is only that: a dispenser
+        // handed back goes on its own movement.
+        final carried = dispenserDelivered && _carryDispenser;
+        if (dispenserDelivered) {
+          await _inventory.recordContainerMovement(
+            ContainerMovement(
+              id: _newId(),
+              customerId: customer.id,
+              containerType: dispenser,
+              deliveredQuantity: 1,
+              returnedQuantity: carried ? 0 : takeReturned(dispenser),
+              createdAt: at,
+              visitId: visitId,
+              rentalStartId: carried ? rentalId : null,
+            ),
+          );
+        }
         // A returned dispenser goes alone either way: like the delivered
         // one, it never travels with the rental delivery, so cancelling the
         // delivery does not undo it.

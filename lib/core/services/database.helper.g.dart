@@ -10552,6 +10552,28 @@ class $ContainerMovementTableTable extends ContainerMovementTable
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _rentalStartIdMeta = const VerificationMeta(
+    'rentalStartId',
+  );
+  @override
+  late final GeneratedColumn<String> rentalStartId = GeneratedColumn<String>(
+    'rental_start_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rentalEndingIdMeta = const VerificationMeta(
+    'rentalEndingId',
+  );
+  @override
+  late final GeneratedColumn<String> rentalEndingId = GeneratedColumn<String>(
+    'rental_ending_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -10568,6 +10590,8 @@ class $ContainerMovementTableTable extends ContainerMovementTable
     saleId,
     rentalDeliveryId,
     reversesMovementId,
+    rentalStartId,
+    rentalEndingId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -10694,6 +10718,24 @@ class $ContainerMovementTableTable extends ContainerMovementTable
         ),
       );
     }
+    if (data.containsKey('rental_start_id')) {
+      context.handle(
+        _rentalStartIdMeta,
+        rentalStartId.isAcceptableOrUnknown(
+          data['rental_start_id']!,
+          _rentalStartIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rental_ending_id')) {
+      context.handle(
+        _rentalEndingIdMeta,
+        rentalEndingId.isAcceptableOrUnknown(
+          data['rental_ending_id']!,
+          _rentalEndingIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -10762,6 +10804,14 @@ class $ContainerMovementTableTable extends ContainerMovementTable
         DriftSqlType.string,
         data['${effectivePrefix}reverses_movement_id'],
       ),
+      rentalStartId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rental_start_id'],
+      ),
+      rentalEndingId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rental_ending_id'],
+      ),
     );
   }
 
@@ -10787,6 +10837,14 @@ class ContainerMovementTableData extends DataClass
   final String? saleId;
   final String? rentalDeliveryId;
   final String? reversesMovementId;
+
+  /// The rental whose start carries this movement to the server (the
+  /// dispenser it delivers, S13): never queued on its own.
+  final String? rentalStartId;
+
+  /// The rental whose ending carries this movement to the server (the
+  /// dispenser it takes back, S13): never queued on its own.
+  final String? rentalEndingId;
   const ContainerMovementTableData({
     required this.createdAt,
     required this.lastModifiedDate,
@@ -10802,6 +10860,8 @@ class ContainerMovementTableData extends DataClass
     this.saleId,
     this.rentalDeliveryId,
     this.reversesMovementId,
+    this.rentalStartId,
+    this.rentalEndingId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -10831,6 +10891,12 @@ class ContainerMovementTableData extends DataClass
     }
     if (!nullToAbsent || reversesMovementId != null) {
       map['reverses_movement_id'] = Variable<String>(reversesMovementId);
+    }
+    if (!nullToAbsent || rentalStartId != null) {
+      map['rental_start_id'] = Variable<String>(rentalStartId);
+    }
+    if (!nullToAbsent || rentalEndingId != null) {
+      map['rental_ending_id'] = Variable<String>(rentalEndingId);
     }
     return map;
   }
@@ -10863,6 +10929,12 @@ class ContainerMovementTableData extends DataClass
       reversesMovementId: reversesMovementId == null && nullToAbsent
           ? const Value.absent()
           : Value(reversesMovementId),
+      rentalStartId: rentalStartId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rentalStartId),
+      rentalEndingId: rentalEndingId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rentalEndingId),
     );
   }
 
@@ -10890,6 +10962,8 @@ class ContainerMovementTableData extends DataClass
       reversesMovementId: serializer.fromJson<String?>(
         json['reversesMovementId'],
       ),
+      rentalStartId: serializer.fromJson<String?>(json['rentalStartId']),
+      rentalEndingId: serializer.fromJson<String?>(json['rentalEndingId']),
     );
   }
   @override
@@ -10910,6 +10984,8 @@ class ContainerMovementTableData extends DataClass
       'saleId': serializer.toJson<String?>(saleId),
       'rentalDeliveryId': serializer.toJson<String?>(rentalDeliveryId),
       'reversesMovementId': serializer.toJson<String?>(reversesMovementId),
+      'rentalStartId': serializer.toJson<String?>(rentalStartId),
+      'rentalEndingId': serializer.toJson<String?>(rentalEndingId),
     };
   }
 
@@ -10928,6 +11004,8 @@ class ContainerMovementTableData extends DataClass
     Value<String?> saleId = const Value.absent(),
     Value<String?> rentalDeliveryId = const Value.absent(),
     Value<String?> reversesMovementId = const Value.absent(),
+    Value<String?> rentalStartId = const Value.absent(),
+    Value<String?> rentalEndingId = const Value.absent(),
   }) => ContainerMovementTableData(
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
@@ -10947,6 +11025,12 @@ class ContainerMovementTableData extends DataClass
     reversesMovementId: reversesMovementId.present
         ? reversesMovementId.value
         : this.reversesMovementId,
+    rentalStartId: rentalStartId.present
+        ? rentalStartId.value
+        : this.rentalStartId,
+    rentalEndingId: rentalEndingId.present
+        ? rentalEndingId.value
+        : this.rentalEndingId,
   );
   ContainerMovementTableData copyWithCompanion(
     ContainerMovementTableCompanion data,
@@ -10982,6 +11066,12 @@ class ContainerMovementTableData extends DataClass
       reversesMovementId: data.reversesMovementId.present
           ? data.reversesMovementId.value
           : this.reversesMovementId,
+      rentalStartId: data.rentalStartId.present
+          ? data.rentalStartId.value
+          : this.rentalStartId,
+      rentalEndingId: data.rentalEndingId.present
+          ? data.rentalEndingId.value
+          : this.rentalEndingId,
     );
   }
 
@@ -11001,7 +11091,9 @@ class ContainerMovementTableData extends DataClass
           ..write('routeId: $routeId, ')
           ..write('saleId: $saleId, ')
           ..write('rentalDeliveryId: $rentalDeliveryId, ')
-          ..write('reversesMovementId: $reversesMovementId')
+          ..write('reversesMovementId: $reversesMovementId, ')
+          ..write('rentalStartId: $rentalStartId, ')
+          ..write('rentalEndingId: $rentalEndingId')
           ..write(')'))
         .toString();
   }
@@ -11022,6 +11114,8 @@ class ContainerMovementTableData extends DataClass
     saleId,
     rentalDeliveryId,
     reversesMovementId,
+    rentalStartId,
+    rentalEndingId,
   );
   @override
   bool operator ==(Object other) =>
@@ -11040,7 +11134,9 @@ class ContainerMovementTableData extends DataClass
           other.routeId == this.routeId &&
           other.saleId == this.saleId &&
           other.rentalDeliveryId == this.rentalDeliveryId &&
-          other.reversesMovementId == this.reversesMovementId);
+          other.reversesMovementId == this.reversesMovementId &&
+          other.rentalStartId == this.rentalStartId &&
+          other.rentalEndingId == this.rentalEndingId);
 }
 
 class ContainerMovementTableCompanion
@@ -11059,6 +11155,8 @@ class ContainerMovementTableCompanion
   final Value<String?> saleId;
   final Value<String?> rentalDeliveryId;
   final Value<String?> reversesMovementId;
+  final Value<String?> rentalStartId;
+  final Value<String?> rentalEndingId;
   final Value<int> rowid;
   const ContainerMovementTableCompanion({
     this.createdAt = const Value.absent(),
@@ -11075,6 +11173,8 @@ class ContainerMovementTableCompanion
     this.saleId = const Value.absent(),
     this.rentalDeliveryId = const Value.absent(),
     this.reversesMovementId = const Value.absent(),
+    this.rentalStartId = const Value.absent(),
+    this.rentalEndingId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ContainerMovementTableCompanion.insert({
@@ -11092,6 +11192,8 @@ class ContainerMovementTableCompanion
     this.saleId = const Value.absent(),
     this.rentalDeliveryId = const Value.absent(),
     this.reversesMovementId = const Value.absent(),
+    this.rentalStartId = const Value.absent(),
+    this.rentalEndingId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : customerId = Value(customerId),
        containerType = Value(containerType),
@@ -11112,6 +11214,8 @@ class ContainerMovementTableCompanion
     Expression<String>? saleId,
     Expression<String>? rentalDeliveryId,
     Expression<String>? reversesMovementId,
+    Expression<String>? rentalStartId,
+    Expression<String>? rentalEndingId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -11131,6 +11235,8 @@ class ContainerMovementTableCompanion
       if (rentalDeliveryId != null) 'rental_delivery_id': rentalDeliveryId,
       if (reversesMovementId != null)
         'reverses_movement_id': reversesMovementId,
+      if (rentalStartId != null) 'rental_start_id': rentalStartId,
+      if (rentalEndingId != null) 'rental_ending_id': rentalEndingId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -11150,6 +11256,8 @@ class ContainerMovementTableCompanion
     Value<String?>? saleId,
     Value<String?>? rentalDeliveryId,
     Value<String?>? reversesMovementId,
+    Value<String?>? rentalStartId,
+    Value<String?>? rentalEndingId,
     Value<int>? rowid,
   }) {
     return ContainerMovementTableCompanion(
@@ -11167,6 +11275,8 @@ class ContainerMovementTableCompanion
       saleId: saleId ?? this.saleId,
       rentalDeliveryId: rentalDeliveryId ?? this.rentalDeliveryId,
       reversesMovementId: reversesMovementId ?? this.reversesMovementId,
+      rentalStartId: rentalStartId ?? this.rentalStartId,
+      rentalEndingId: rentalEndingId ?? this.rentalEndingId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -11218,6 +11328,12 @@ class ContainerMovementTableCompanion
     if (reversesMovementId.present) {
       map['reverses_movement_id'] = Variable<String>(reversesMovementId.value);
     }
+    if (rentalStartId.present) {
+      map['rental_start_id'] = Variable<String>(rentalStartId.value);
+    }
+    if (rentalEndingId.present) {
+      map['rental_ending_id'] = Variable<String>(rentalEndingId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -11241,6 +11357,8 @@ class ContainerMovementTableCompanion
           ..write('saleId: $saleId, ')
           ..write('rentalDeliveryId: $rentalDeliveryId, ')
           ..write('reversesMovementId: $reversesMovementId, ')
+          ..write('rentalStartId: $rentalStartId, ')
+          ..write('rentalEndingId: $rentalEndingId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -30176,6 +30294,8 @@ typedef $$ContainerMovementTableTableCreateCompanionBuilder =
       Value<String?> saleId,
       Value<String?> rentalDeliveryId,
       Value<String?> reversesMovementId,
+      Value<String?> rentalStartId,
+      Value<String?> rentalEndingId,
       Value<int> rowid,
     });
 typedef $$ContainerMovementTableTableUpdateCompanionBuilder =
@@ -30194,6 +30314,8 @@ typedef $$ContainerMovementTableTableUpdateCompanionBuilder =
       Value<String?> saleId,
       Value<String?> rentalDeliveryId,
       Value<String?> reversesMovementId,
+      Value<String?> rentalStartId,
+      Value<String?> rentalEndingId,
       Value<int> rowid,
     });
 
@@ -30341,6 +30463,16 @@ class $$ContainerMovementTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get rentalStartId => $composableBuilder(
+    column: $table.rentalStartId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rentalEndingId => $composableBuilder(
+    column: $table.rentalEndingId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$CustomerTableTableFilterComposer get customerId {
     final $$CustomerTableTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -30475,6 +30607,16 @@ class $$ContainerMovementTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get rentalStartId => $composableBuilder(
+    column: $table.rentalStartId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rentalEndingId => $composableBuilder(
+    column: $table.rentalEndingId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CustomerTableTableOrderingComposer get customerId {
     final $$CustomerTableTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -30601,6 +30743,16 @@ class $$ContainerMovementTableTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get rentalStartId => $composableBuilder(
+    column: $table.rentalStartId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rentalEndingId => $composableBuilder(
+    column: $table.rentalEndingId,
+    builder: (column) => column,
+  );
+
   $$CustomerTableTableAnnotationComposer get customerId {
     final $$CustomerTableTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -30724,6 +30876,8 @@ class $$ContainerMovementTableTableTableManager
                 Value<String?> saleId = const Value.absent(),
                 Value<String?> rentalDeliveryId = const Value.absent(),
                 Value<String?> reversesMovementId = const Value.absent(),
+                Value<String?> rentalStartId = const Value.absent(),
+                Value<String?> rentalEndingId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ContainerMovementTableCompanion(
                 createdAt: createdAt,
@@ -30740,6 +30894,8 @@ class $$ContainerMovementTableTableTableManager
                 saleId: saleId,
                 rentalDeliveryId: rentalDeliveryId,
                 reversesMovementId: reversesMovementId,
+                rentalStartId: rentalStartId,
+                rentalEndingId: rentalEndingId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -30758,6 +30914,8 @@ class $$ContainerMovementTableTableTableManager
                 Value<String?> saleId = const Value.absent(),
                 Value<String?> rentalDeliveryId = const Value.absent(),
                 Value<String?> reversesMovementId = const Value.absent(),
+                Value<String?> rentalStartId = const Value.absent(),
+                Value<String?> rentalEndingId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ContainerMovementTableCompanion.insert(
                 createdAt: createdAt,
@@ -30774,6 +30932,8 @@ class $$ContainerMovementTableTableTableManager
                 saleId: saleId,
                 rentalDeliveryId: rentalDeliveryId,
                 reversesMovementId: reversesMovementId,
+                rentalStartId: rentalStartId,
+                rentalEndingId: rentalEndingId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

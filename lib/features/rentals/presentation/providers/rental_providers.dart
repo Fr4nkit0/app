@@ -70,6 +70,9 @@ final endRentalUseCaseProvider = Provider<EndRentalUseCase>(
   (ref) => EndRentalUseCase(
     ref.watch(rentalRepositoryProvider),
     inventory: ref.watch(inventoryRepositoryProvider),
+    // The dispenser return travels with the ending, with the same server
+    // deploy as rental deliveries (S13).
+    carryDispenser: ref.watch(rentalDeliveriesEnabledProvider),
     transaction: ref.watch(transactionRunnerProvider),
     now: ref.watch(clockProvider),
   ),
@@ -92,6 +95,9 @@ final startRentalUseCaseProvider = Provider<StartRentalUseCase>(
     registerDelivery: ref.watch(rentalDeliveriesEnabledProvider)
         ? ref.watch(registerRentalDeliveryUseCaseProvider)
         : null,
+    // The dispenser travels with the start, with the same server deploy
+    // (S13).
+    carryDispenser: ref.watch(rentalDeliveriesEnabledProvider),
     transaction: ref.watch(transactionRunnerProvider),
     now: ref.watch(clockProvider),
   ),

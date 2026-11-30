@@ -16,7 +16,10 @@ import 'references.dart';
 /// sale reference it, and those of a movement made with a rental delivery
 /// reference the delivery instead, never a sale (S5). The local reversal of
 /// a cancelled sale or rental delivery is never queued: the server writes
-/// its own.
+/// its own. With rental deliveries on, a movement carried by a rental start
+/// or ending travels with it (S13): it is never queued, and one found in
+/// the queue anyway is settled without being sent, so it is neither sent
+/// twice nor left pending.
 class ContainerMovementPusher implements EntityPusher {
   ContainerMovementPusher(
     this._db, {
@@ -56,6 +59,7 @@ class ContainerMovementPusher implements EntityPusher {
 
     final records = <PushRecord>[];
     final rejections = <LocalRejection>[];
+    final settled = <int>[];
     for (final MapEntry(key: movementId, value: ids) in idsByMovement.entries) {
       final movement =
           await (_db.select(_db.containerMovementTable)
@@ -63,6 +67,11 @@ class ContainerMovementPusher implements EntityPusher {
               .getSingleOrNull();
       if (movement == null) {
         rejections.add(LocalRejection(ids, missing));
+        continue;
+      }
+      if (rentalDeliveries &&
+          (movement.rentalStartId != null || movement.rentalEndingId != null)) {
+        settled.addAll(ids);
         continue;
       }
       // Its visit is still open: it waits so it travels linked to it.
@@ -111,7 +120,7 @@ class ContainerMovementPusher implements EntityPusher {
         );
       }
     }
-    return PushPlan(records: records, rejections: rejections);
+    return PushPlan(records: records, rejections: rejections, settled: settled);
   }
 
   /// The local row keeps one server id: the delivery's, or the return's

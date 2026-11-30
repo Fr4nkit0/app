@@ -22,6 +22,12 @@ import 'pull_applier.dart';
 /// device cancelled the sale itself it already wrote one local reversal for
 /// both halves of the movement; the server's reversals are linked to it
 /// instead, so the cancellation shows once.
+///
+/// The dispenser a rental start delivered or an ending took back travels
+/// with that record (S13) and the server writes its movement itself, under
+/// no uuid of the device: it is linked to the local movement the start or
+/// ending carried (same customer, type, direction and visit, no server id
+/// yet) instead of being stored twice.
 class ContainerMovementApplier {
   ContainerMovementApplier(this._db);
 
@@ -66,7 +72,13 @@ class ContainerMovementApplier {
       );
 
       final existing = reversedId == null
-          ? await _existing(serverId, clientUuid, customerId)
+          ? await _existing(serverId, clientUuid, customerId) ??
+                await _carried(
+                  customerId,
+                  code,
+                  side!,
+                  await context.ids.stopOfVisit(m['visit_id'] as int?),
+                )
           : await _existingReversal(serverId, reversedId, side!);
       if (existing != null) {
         // Like the push: the row keeps its delivery's server id, or its
@@ -178,6 +190,36 @@ class ContainerMovementApplier {
       }
     }
     return null;
+  }
+
+  /// The local movement a rental start ([side] delivered) or ending
+  /// (returned) carried for [customerId], of [code] in the visit of
+  /// [stopId], that has no server id yet; the oldest first.
+  Future<ContainerMovementTableData?> _carried(
+    String customerId,
+    String code,
+    String side,
+    String? stopId,
+  ) async {
+    final rows =
+        await (_db.select(_db.containerMovementTable)
+              ..where(
+                (t) =>
+                    t.customerId.equals(customerId) &
+                    t.containerType.equals(code) &
+                    t.serverId.isNull() &
+                    t.reversesMovementId.isNull() &
+                    (side == _delivered
+                        ? t.rentalStartId.isNotNull()
+                        : t.rentalEndingId.isNotNull()) &
+                    (stopId == null
+                        ? t.visitId.isNull()
+                        : t.visitId.equals(stopId)),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.createdAt)])
+              ..limit(1))
+            .get();
+    return rows.firstOrNull;
   }
 
   /// The reversal of [reversedId] already on the device that undoes its

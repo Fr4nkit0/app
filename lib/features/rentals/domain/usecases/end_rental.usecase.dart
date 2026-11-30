@@ -14,20 +14,27 @@ String _uuidV4() => const Uuid().v4();
 /// return of 1 of the rental's container type is recorded in the same unit
 /// of work, so custody and the truck move like any return. The ending
 /// travels on its own; the server rejecting it rolls back only the ending.
+///
+/// With [carryDispenser] (rental deliveries on), the return travels with the
+/// ending itself (`dispenser_returned`, S13): it is recorded linked to the
+/// rental, never queued on its own, and a rejected ending takes it back.
 class EndRentalUseCase {
   EndRentalUseCase(
     this._repo, {
     required InventoryRepository inventory,
+    bool carryDispenser = false,
     required TransactionRunner transaction,
     DateTime Function()? now,
     String Function() newId = _uuidV4,
   }) : _inventory = inventory,
+       _carryDispenser = carryDispenser,
        _transaction = transaction,
        _now = now ?? DateTime.now,
        _newId = newId;
 
   final RentalRepository _repo;
   final InventoryRepository _inventory;
+  final bool _carryDispenser;
   final TransactionRunner _transaction;
   final DateTime Function() _now;
   final String Function() _newId;
@@ -73,6 +80,7 @@ class EndRentalUseCase {
           returnedQuantity: 1,
           createdAt: at,
           visitId: visitId,
+          rentalEndingId: _carryDispenser ? rentalId : null,
         ),
       );
     });

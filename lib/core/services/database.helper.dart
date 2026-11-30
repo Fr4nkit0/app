@@ -79,12 +79,13 @@ class AppDatabase extends _$AppDatabase {
   /// (`product_inclusions`, `customer_product_credits`, `customer_rentals`);
   /// 27 adds `customer_rentals.fee`, `charge_day` and `last_charges`;
   /// 28 adds `rental_deliveries`, `rental_delivery_lines` and
-  /// `container_movements.rental_delivery_id`.
+  /// `container_movements.rental_delivery_id`; 29 adds
+  /// `container_movements.rental_start_id` and `rental_ending_id`.
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 28;
+  int get schemaVersion => 29;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -102,6 +103,18 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(
             containerMovementTable,
             containerMovementTable.rentalDeliveryId,
+          );
+        }
+        // 28 -> 29: the dispenser movement a rental start or ending
+        // carries (S13).
+        if (from < 29) {
+          await m.addColumn(
+            containerMovementTable,
+            containerMovementTable.rentalStartId,
+          );
+          await m.addColumn(
+            containerMovementTable,
+            containerMovementTable.rentalEndingId,
           );
         }
         return;

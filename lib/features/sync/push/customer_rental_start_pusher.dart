@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/services/database.helper.dart';
 import '../../rentals/data/repositories/drift_rental.repository.dart';
 import '../domain/models/pending_change.dart';
@@ -10,10 +11,19 @@ import 'references.dart';
 /// first fee, credits the included units and answers the rental's id. Sent
 /// before the sales and container movements made with them. A refused start
 /// takes the local rental and its credited units back.
+///
+/// With [rentalDeliveries] (the server deploy of S13) it references its
+/// visit by server id or uuid and says whether it delivered the dispenser
+/// (`dispenser_delivered`): the server records that delivery with the
+/// start, so the movement is never pushed on its own, and a refused start
+/// takes it back too. Off, the body stays as before.
 class CustomerRentalStartPusher implements EntityPusher, RejectionAware {
-  CustomerRentalStartPusher(this._db, {DateTime Function()? today})
-    : _rentals = DriftRentalRepository(_db),
-      _today = today ?? DateTime.now;
+  CustomerRentalStartPusher(
+    this._db, {
+    DateTime Function()? today,
+    this.rentalDeliveries = rentalDeliveriesEnabled,
+  }) : _rentals = DriftRentalRepository(_db),
+       _today = today ?? DateTime.now;
 
   static const missing = 'El alquiler ya no existe en el dispositivo.';
   static String unknownProduct(String name) =>
@@ -22,6 +32,9 @@ class CustomerRentalStartPusher implements EntityPusher, RejectionAware {
   final AppDatabase _db;
   final DriftRentalRepository _rentals;
   final DateTime Function() _today;
+
+  /// Whether the start carries its visit reference and the dispenser.
+  final bool rentalDeliveries;
 
   @override
   PendingEntity get entity => PendingEntity.customerRentalStart;
@@ -72,7 +85,19 @@ class CustomerRentalStartPusher implements EntityPusher, RejectionAware {
             ...await customerReference(_db, rental.customerId),
             'product_id': product.serverId,
             'started_at': DateTime.parse(startedAt).toUtc().toIso8601String(),
-            if (visit != null) 'visit_uuid': visit.visitId,
+            if (!rentalDeliveries && visit != null) 'visit_uuid': visit.visitId,
+            if (rentalDeliveries) ...{
+              if (visit != null)
+                ...reference(
+                  'visit',
+                  serverId: visit.serverId,
+                  uuid: visit.visitId,
+                ),
+              'dispenser_delivered': await carriesDispenser(
+                _db,
+                (t) => t.rentalStartId.equals(rentalId),
+              ),
+            },
           },
         ),
       );

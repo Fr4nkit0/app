@@ -13,6 +13,8 @@ class ContainerMovement {
     this.routeId,
     this.saleId,
     this.rentalDeliveryId,
+    this.rentalStartId,
+    this.rentalEndingId,
   });
 
   final String id;
@@ -31,6 +33,18 @@ class ContainerMovement {
   /// The rental delivery it was delivered and returned with (S1); never
   /// set together with [saleId].
   final String? rentalDeliveryId;
+
+  /// The rental whose start carries this movement to the server, with
+  /// `dispenser_delivered` (S13); such a movement is never queued on its
+  /// own.
+  final String? rentalStartId;
+
+  /// The rental whose ending carries this movement to the server, with
+  /// `dispenser_returned` (S13); never queued on its own either.
+  final String? rentalEndingId;
+
+  /// Whether a rental start or ending carries it instead of its own push.
+  bool get isCarriedByRental => rentalStartId != null || rentalEndingId != null;
 
   /// This movement, recorded with the sale [saleId].
   ContainerMovement withSale(String saleId) => ContainerMovement(

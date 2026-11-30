@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/services/database.helper.dart';
+import 'package:app/features/inventory/data/repositories/custody.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
 import 'package:app/features/rentals/data/repositories/product_credits.dart';
 import 'package:app/features/rentals/data/repositories/rental.repository.dart';
@@ -17,12 +18,14 @@ class DriftRentalRepository implements RentalRepository {
   DriftRentalRepository(this._db)
     : _queue = DriftPendingChangeRepository(_db),
       _credits = ProductCredits(_db),
-      _account = CustomerAccount(_db);
+      _account = CustomerAccount(_db),
+      _custody = Custody(_db);
 
   final AppDatabase _db;
   final PendingChangeRepository _queue;
   final ProductCredits _credits;
   final CustomerAccount _account;
+  final Custody _custody;
 
   /// Payload keys of a queued ending.
   static const endedAtKey = 'endedAt';
@@ -226,8 +229,11 @@ class DriftRentalRepository implements RentalRepository {
   }
 
   /// Takes back an ending the server refused: the subscription is active
-  /// again, as before the driver ended it. Nothing is queued.
+  /// again, as before the driver ended it, and the dispenser return the
+  /// ending carried (S13) goes too, since the server kept nothing of it; a
+  /// return queued on its own stays. Nothing is queued.
   Future<void> undoEnding(String rentalId) async {
+    await _dropCarried((t) => t.rentalEndingId.equals(rentalId));
     await (_db.update(
       _db.customerRentalTable,
     )..where((t) => t.rentalId.equals(rentalId))).write(
@@ -238,6 +244,24 @@ class DriftRentalRepository implements RentalRepository {
         lastModifiedDate: Value(DateTime.now()),
       ),
     );
+  }
+
+  /// Deletes the movements a refused start or ending carried and takes
+  /// them out of custody: none of them reached the server.
+  Future<void> _dropCarried(
+    Expression<bool> Function($ContainerMovementTableTable t) carried,
+  ) async {
+    final movements = await (_db.select(
+      _db.containerMovementTable,
+    )..where(carried)).get();
+    for (final m in movements) {
+      await _custody.post(
+        m.customerId,
+        m.containerType,
+        m.returnedQuantity - m.deliveredQuantity,
+      );
+    }
+    await (_db.delete(_db.containerMovementTable)..where(carried)).go();
   }
 
   @override
@@ -375,14 +399,17 @@ class DriftRentalRepository implements RentalRepository {
   }
 
   /// Takes back a start the server refused: the local rental goes, and so
-  /// do the units its inclusion credited and the first fee charged to the
-  /// account. Nothing is queued; the dispenser delivery, the sale of the
-  /// bidones and a payment of the fee are normal records of their own.
+  /// do the units its inclusion credited, the first fee charged to the
+  /// account and the dispenser delivery the start carried (S13), since the
+  /// server kept nothing of it. Nothing is queued; a dispenser delivery
+  /// queued on its own, the sale of the bidones and a payment of the fee
+  /// are normal records of their own.
   Future<void> undoStart(String rentalId) async {
     final rental = await (_db.select(
       _db.customerRentalTable,
     )..where((t) => t.rentalId.equals(rentalId))).getSingleOrNull();
     if (rental == null || rental.serverId != null) return;
+    await _dropCarried((t) => t.rentalStartId.equals(rentalId));
     final inclusion = await _inclusionOf(rental.productId);
     if (inclusion != null) {
       await _credits.post(
