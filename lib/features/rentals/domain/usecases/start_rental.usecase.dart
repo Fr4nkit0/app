@@ -87,6 +87,10 @@ class StartRentalUseCase {
   static const unknownDispenser =
       'No se encontró el envase del dispenser en el catálogo. Sincronizá y '
       'reintentá.';
+  static const dispenserRequired =
+      'El alta entrega el dispenser: el cliente no tiene uno en comodato.';
+  static const dispenserAlreadyHeld =
+      'El cliente ya tiene el dispenser en comodato: no se entrega otro.';
   static String bidonesOutOfRange(int max) =>
       'Podés dejar de 0 a $max bidones.';
   static const negativeReturn =
@@ -104,8 +108,14 @@ class StartRentalUseCase {
     return price == null || price <= 0 ? null : price;
   }
 
+  /// The dispenser is mandatory (S12 a): [dispenserDelivered] has to be
+  /// true, delivering exactly 1, unless the customer already holds one or
+  /// more of the rental's container type in custody before the start; then
+  /// it has to be false and none is delivered again.
+  ///
   /// Throws [ValidationFailure] when [productId] is not a rental product on
-  /// the device, [customer] already holds an active rental of it,
+  /// the device, [customer] already holds an active rental of it, the
+  /// dispenser rule above is broken,
   /// [bidones] is outside 0..its included quantity, or the dispenser or the
   /// included product is unknown on the device, or a quantity in
   /// [returns] (containers handed back, by code) is negative, or
@@ -150,6 +160,17 @@ class StartRentalUseCase {
     final dispenser = offer.containerType;
     if (dispenserDelivered && dispenser == null) {
       throw const ValidationFailure(unknownDispenser);
+    }
+    if (dispenser != null) {
+      final held = (await _inventory.watchContainerBalances(customer.id).first)
+          .where((b) => b.containerType == dispenser)
+          .fold<int>(0, (sum, b) => sum + b.quantity);
+      if (held > 0 && dispenserDelivered) {
+        throw const ValidationFailure(dispenserAlreadyHeld);
+      }
+      if (held <= 0 && !dispenserDelivered) {
+        throw const ValidationFailure(dispenserRequired);
+      }
     }
     // The bidones go at the customer's price; prepaid, they charge nothing.
     final included = bidones == 0

@@ -24,13 +24,23 @@ abstract class RentalRepository {
   /// rental or the type is unknown on the device.
   Future<String?> rentalContainerType(String rentalId);
 
+  /// Catalog codes of the containers the active rentals of [customerId]
+  /// lend (the Frío y Calor dispenser): they only come back with the
+  /// ending, never with a loose return (S12 b). Empty without one.
+  Future<Set<String>> lentContainerTypes(String customerId);
+
+  /// [lentContainerTypes], again on every change.
+  Stream<Set<String>> watchLentContainerTypes(String customerId);
+
   /// Marks the active subscription [rentalId] ended at [at] with [reason]
-  /// and queues the ending for the server; run it inside the use case's
-  /// unit of work. Throws [NotFoundFailure] when it is not active.
+  /// and queues the ending for the server, linked to the [visitId] it was
+  /// made in (S12 d); run it inside the use case's unit of work. Throws
+  /// [NotFoundFailure] when it is not active.
   Future<void> endRental(
     String rentalId, {
     required String reason,
     required DateTime at,
+    String? visitId,
   });
 
   /// The enabled rental products the driver can start, with their container

@@ -22,7 +22,8 @@ Future<EndRentalChoice?> showEndRentalSheet(
 
 /// Asks why the rental ends (S13, S16 c): a fixed list plus free text for
 /// "Otro", which then cannot be empty, and whether the dispenser came back
-/// ("¿Devolvió el dispenser?"), which must be answered.
+/// ("¿Devolvió el dispenser?"). That starts on Sí (S12 c); choosing No asks
+/// first, since the dispenser then stays in custody without a rental.
 class EndRentalSheet extends StatefulWidget {
   const EndRentalSheet({super.key, required this.productName});
 
@@ -33,13 +34,17 @@ class EndRentalSheet extends StatefulWidget {
   static const returnedYesKey = Key('end-rental-returned-yes');
   static const returnedNoKey = Key('end-rental-returned-no');
 
+  /// What choosing No asks before it is taken.
+  static const keepDispenserQuestion =
+      'El dispenser queda en comodato sin alquiler. ¿Confirmás?';
+
   @override
   State<EndRentalSheet> createState() => _EndRentalSheetState();
 }
 
 class _EndRentalSheetState extends State<EndRentalSheet> {
   RentalEndReason? _reason;
-  bool? _returned;
+  bool _returned = true;
   final _other = TextEditingController();
 
   @override
@@ -48,8 +53,31 @@ class _EndRentalSheetState extends State<EndRentalSheet> {
     super.dispose();
   }
 
-  bool get _canConfirm =>
-      _reason?.reasonText(_other.text) != null && _returned != null;
+  bool get _canConfirm => _reason?.reasonText(_other.text) != null;
+
+  /// No only once the driver confirms the dispenser stays with the
+  /// customer.
+  Future<void> _chooseNotReturned() async {
+    if (!_returned) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        content: const Text(EndRentalSheet.keepDispenserQuestion),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _returned = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -110,14 +138,14 @@ class _EndRentalSheetState extends State<EndRentalSheet> {
               ChoiceChip(
                 key: EndRentalSheet.returnedYesKey,
                 label: const Text('Sí'),
-                selected: _returned == true,
+                selected: _returned,
                 onSelected: (_) => setState(() => _returned = true),
               ),
               ChoiceChip(
                 key: EndRentalSheet.returnedNoKey,
                 label: const Text('No'),
-                selected: _returned == false,
-                onSelected: (_) => setState(() => _returned = false),
+                selected: !_returned,
+                onSelected: (_) => _chooseNotReturned(),
               ),
             ],
           ),
@@ -130,7 +158,7 @@ class _EndRentalSheetState extends State<EndRentalSheet> {
                   ? () => Navigator.of(context).pop((
                       reason: _reason!,
                       otherText: _other.text,
-                      dispenserReturned: _returned!,
+                      dispenserReturned: _returned,
                     ))
                   : null,
               child: const Text('Dar de baja'),

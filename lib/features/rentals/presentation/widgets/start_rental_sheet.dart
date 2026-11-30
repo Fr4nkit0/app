@@ -43,10 +43,13 @@ Future<StartRentalChoice?> showStartRentalSheet(
   ),
 );
 
-/// "Dar de alta el alquiler" (S17 a): confirms the rental product, whether
-/// the dispenser is delivered now and how many of the included bidones the
-/// driver leaves now (0 up to the included quantity; the rest stays in
-/// favor).
+/// "Dar de alta el alquiler" (S17 a): confirms the rental product and how
+/// many of the included bidones the driver leaves now (0 up to the included
+/// quantity; the rest stays in favor).
+///
+/// The dispenser is not a choice (S12 a): "Se entrega el Dispenser Frío y
+/// Calor", or "Ya tiene el dispenser en comodato" when the customer holds
+/// one of the rental's type before the start, and then none goes.
 ///
 /// "Primera cuota" (S6 b, S9) shows the first fee of the chosen product and
 /// requires paying it now (efectivo, transferencia or mixto, the whole fee)
@@ -106,7 +109,6 @@ class StartRentalSheet extends StatefulWidget {
 
 class _StartRentalSheetState extends State<StartRentalSheet> {
   late RentalOffer _offer = widget.offers.first;
-  bool _dispenserDelivered = true;
   late int _bidones = _offer.includedQuantity;
   final _returns = <String, int>{};
 
@@ -118,6 +120,11 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
   PaymentMethod? _method;
   final _cash = TextEditingController();
   final _transfer = TextEditingController();
+
+  /// The start always delivers the dispenser, unless the customer already
+  /// holds one of the rental's type: then none goes again (S12 a).
+  bool get _dispenserDelivered =>
+      (widget.custody[_offer.containerType] ?? 0) <= 0;
 
   int? get _fee => widget.fees[_offer.productId];
   int get _cashPart => AmountField.parseAmount(_cash.text) ?? 0;
@@ -218,12 +225,14 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
               ],
             ),
             const SizedBox(height: 8),
-            SwitchListTile(
+            ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Entregó el dispenser'),
-              subtitle: const Text('Dispenser Frío y Calor'),
-              value: _dispenserDelivered,
-              onChanged: (v) => setState(() => _dispenserDelivered = v),
+              leading: const Icon(Icons.kitchen_outlined),
+              title: Text(
+                _dispenserDelivered
+                    ? 'Se entrega el Dispenser Frío y Calor'
+                    : 'Ya tiene el dispenser en comodato',
+              ),
             ),
             if (max > 0) ...[
               const SizedBox(height: 8),

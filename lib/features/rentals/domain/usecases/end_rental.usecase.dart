@@ -36,6 +36,9 @@ class EndRentalUseCase {
       'No se encontró el envase del dispenser en el catálogo. Sincronizá y '
       'reintentá.';
 
+  /// An ending made in a visit ([visitId], the stop being visited) is
+  /// linked to it, and so is the dispenser return (S12 d).
+  ///
   /// Throws [ValidationFailure] when [reason] is [RentalEndReason.other]
   /// without [otherText], or when [dispenserReturned] and the rental's
   /// container type is unknown on the device.
@@ -44,6 +47,7 @@ class EndRentalUseCase {
     required RentalEndReason reason,
     String? otherText,
     required bool dispenserReturned,
+    String? visitId,
   }) async {
     final text = reason.reasonText(otherText);
     if (text == null) {
@@ -53,7 +57,7 @@ class EndRentalUseCase {
     // The ending, the return and their queue entries land together or not
     // at all.
     await _transaction(() async {
-      await _repo.endRental(rentalId, reason: text, at: at);
+      await _repo.endRental(rentalId, reason: text, at: at, visitId: visitId);
       if (!dispenserReturned) return;
       final containerType = await _repo.rentalContainerType(rentalId);
       if (containerType == null) {
@@ -68,6 +72,7 @@ class EndRentalUseCase {
           deliveredQuantity: 0,
           returnedQuantity: 1,
           createdAt: at,
+          visitId: visitId,
         ),
       );
     });

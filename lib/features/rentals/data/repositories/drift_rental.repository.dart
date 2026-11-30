@@ -164,10 +164,37 @@ class DriftRentalRepository implements RentalRepository {
   }
 
   @override
+  Future<Set<String>> lentContainerTypes(String customerId) async =>
+      _lentTypes(await _lentContainerTypesQuery(customerId).get());
+
+  @override
+  Stream<Set<String>> watchLentContainerTypes(String customerId) =>
+      _lentContainerTypesQuery(customerId).watch().map(_lentTypes);
+
+  static Set<String> _lentTypes(List<QueryRow> rows) => {
+    for (final row in rows) row.read<String>('code'),
+  };
+
+  Selectable<QueryRow> _lentContainerTypesQuery(String customerId) =>
+      _db.customSelect(
+        'SELECT DISTINCT t.code AS code FROM customer_rentals r '
+        'JOIN products p ON p.product_id = r.product_id '
+        'JOIN container_types t ON t.id = p.container_type_id '
+        'WHERE r.customer_id = ?1 AND r.enabled = 1',
+        variables: [Variable.withString(customerId)],
+        readsFrom: {
+          _db.customerRentalTable,
+          _db.productTable,
+          _db.containerTypeTable,
+        },
+      );
+
+  @override
   Future<void> endRental(
     String rentalId, {
     required String reason,
     required DateTime at,
+    String? visitId,
   }) async {
     final rental = await (_db.select(
       _db.customerRentalTable,
@@ -189,7 +216,12 @@ class DriftRentalRepository implements RentalRepository {
       entity: PendingEntity.customerRentalEnding,
       entityId: rentalId,
       action: PendingAction.insert,
-      payload: {endedAtKey: at.toUtc().toIso8601String(), reasonKey: reason},
+      payload: {
+        endedAtKey: at.toUtc().toIso8601String(),
+        reasonKey: reason,
+        // Only from a visit, so an ending from the profile stays as before.
+        visitIdKey: ?visitId,
+      },
     );
   }
 

@@ -112,7 +112,8 @@ void main() {
     final choice = result();
     expect(choice!.returns, {'BIDON_20L': 1});
     expect(choice.bidones, 4);
-    expect(choice.dispenserDelivered, isTrue);
+    // Holds a dispenser already: none goes (S12 a).
+    expect(choice.dispenserDelivered, isFalse);
   });
 
   testWidgets('without custody the section is hidden and nothing is '

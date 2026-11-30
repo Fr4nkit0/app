@@ -4,6 +4,7 @@ import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
+import 'package:app/features/inventory/domain/return_locks.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental.repository.dart';
@@ -41,6 +42,29 @@ final customerUnitsInFavorProvider =
 final activeRentalUnitsProvider = StreamProvider<Map<String, int>>(
   (ref) => ref.watch(rentalRepositoryProvider).watchActiveRentalUnits(),
 );
+
+/// The container types the active rentals of a customer lend (the
+/// dispenser): a return dialog shows them locked (S12 b). With the rental
+/// subscription off there are no rentals, so the database is not read.
+final customerLentContainerTypesProvider =
+    StreamProvider.family<Set<String>, String>((ref, customerId) {
+      if (!ref.watch(rentalSubscriptionEnabledProvider)) {
+        return Stream.value(const {});
+      }
+      return ref
+          .watch(rentalRepositoryProvider)
+          .watchLentContainerTypes(customerId);
+    });
+
+/// Reads the types a customer cannot hand back with a loose return; the
+/// use cases of those returns refuse them (S12 b). None with the rental
+/// subscription off.
+final lockedReturnTypesProvider = Provider<LockedReturnTypes>((ref) {
+  if (!ref.watch(rentalSubscriptionEnabledProvider)) {
+    return noLockedReturnTypes;
+  }
+  return ref.watch(rentalRepositoryProvider).lentContainerTypes;
+});
 
 final endRentalUseCaseProvider = Provider<EndRentalUseCase>(
   (ref) => EndRentalUseCase(

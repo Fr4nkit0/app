@@ -9,9 +9,11 @@ import 'package:app/features/inventory/domain/models/customer_container_balance.
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/inventory/presentation/providers/register_container_return_usecase_provider.dart';
 import 'package:app/features/inventory/presentation/widgets/container_return_dialog.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 
 /// Records the containers a customer hands back without a sale, from the
-/// visit or the customer profile.
+/// visit or the customer profile. The dispenser of the customer's active
+/// rental is shown locked: it comes back with the ending (S12 b).
 class RegisterContainerReturnDialog extends ConsumerWidget {
   const RegisterContainerReturnDialog({
     super.key,
@@ -34,9 +36,14 @@ class RegisterContainerReturnDialog extends ConsumerWidget {
           orElse: () => <CustomerContainerBalance>[],
         );
 
+    final locked =
+        ref.watch(customerLentContainerTypesProvider(customerId)).value ??
+        const <String>{};
+
     return ContainerReturnDialog(
       containerTypes: containerTypes,
       custody: custodyByContainerType(balances),
+      lockedTypes: locked,
       onConfirm: (returns) => _save(context, ref, returns),
     );
   }

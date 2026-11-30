@@ -175,10 +175,13 @@ void main() {
       'Cerró el local',
     );
     await tester.pump();
-    // The dispenser question still needs an answer.
-    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    // The dispenser question starts on Sí (S12 c): the reason is enough.
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    // No asks first.
     await tester.tap(find.byKey(EndRentalSheet.returnedNoKey));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
 
     await tester.tap(confirm);
@@ -273,7 +276,7 @@ void main() {
       await settle(tester);
 
       expect(find.text('Alquiler'), findsWidgets);
-      expect(find.text('Entregó el dispenser'), findsOneWidget);
+      expect(find.text('Se entrega el Dispenser Frío y Calor'), findsOneWidget);
       expect(find.byKey(StartRentalSheet.bidonesCountKey), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey)).data,

@@ -96,7 +96,8 @@ void main() {
     return db;
   }
 
-  for (final dispenserDelivered in [true, false]) {
+  // Holding a dispenser, the start never delivers another (S12 a).
+  for (final dispenserDelivered in [false]) {
     test('dispenser-type return stays unlinked from the start delivery '
         '(dispenserDelivered: $dispenserDelivered)', () async {
       final db = await seed();

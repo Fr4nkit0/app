@@ -2,6 +2,7 @@ import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/presentation/failure_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/core/theme/sales_tokens.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/core/widgets/screen_header.dart';
@@ -860,12 +861,13 @@ class _FooterState extends ConsumerState<_Footer> {
   Future<void> _confirm(
     List<CustomerContainerBalance> balances,
     List<ContainerType> containerTypes,
+    Set<String> lockedTypes,
   ) async {
     if (_busy) return;
     setState(() => _busy = true);
     var saved = false;
     try {
-      saved = await _askAndCommit(balances, containerTypes);
+      saved = await _askAndCommit(balances, containerTypes, lockedTypes);
     } finally {
       if (!saved && mounted) {
         setState(() {
@@ -878,10 +880,13 @@ class _FooterState extends ConsumerState<_Footer> {
 
   /// Asks what the draft needs (money left as credit, a partial payment,
   /// the containers returned) and saves it. True once saved and the screen
-  /// is left; false when the driver backs out or the save fails.
+  /// is left; false when the driver backs out or the save fails. The types
+  /// in [lockedTypes] (the dispenser of the customer's active rental) are
+  /// never taken back here (S12 b).
   Future<bool> _askAndCommit(
     List<CustomerContainerBalance> balances,
     List<ContainerType> containerTypes,
+    Set<String> lockedTypes,
   ) async {
     // Read now: the draft starts over once saved.
     final isRentalDelivery = _isRentalDelivery;
@@ -926,6 +931,7 @@ class _FooterState extends ConsumerState<_Footer> {
               if (delivered.containsKey(type.code)) type,
           ],
           custody: custody,
+          lockedTypes: lockedTypes,
           // Returned = delivered by default, capped at what the customer
           // actually holds.
           initialReturns: {
@@ -1059,6 +1065,15 @@ class _FooterState extends ConsumerState<_Footer> {
                           data: (types) => types,
                           orElse: () => <ContainerType>[],
                         );
+                    final lockedTypes =
+                        ref
+                            .watch(
+                              customerLentContainerTypesProvider(
+                                draft.customer?.id ?? '',
+                              ),
+                            )
+                            .value ??
+                        const <String>{};
 
                     return FilledButton(
                       onPressed: _canConfirm && !_busy
@@ -1068,6 +1083,7 @@ class _FooterState extends ConsumerState<_Footer> {
                                 orElse: () => <CustomerContainerBalance>[],
                               ),
                               containerTypes,
+                              lockedTypes,
                             )
                           : null,
                       style: FilledButton.styleFrom(

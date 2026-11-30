@@ -85,6 +85,16 @@ void main() {
           );
     }
     await CustomerAccount(db).post('c-1', b0);
+    // Already holds a dispenser: the start delivers none (S12 a).
+    await db
+        .into(db.customerContainerBalanceTable)
+        .insert(
+          CustomerContainerBalanceTableCompanion.insert(
+            customerId: 'c-1',
+            containerType: 'FRIO_Y_CALOR',
+            quantity: const drift.Value(1),
+          ),
+        );
   });
   tearDown(() => db.close());
 

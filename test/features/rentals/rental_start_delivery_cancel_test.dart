@@ -140,13 +140,14 @@ void main() {
       await useCase.execute(
         customer: customer,
         productId: 'rental',
-        dispenserDelivered: true,
+        // Holding a dispenser, the start delivers none (S12 a).
+        dispenserDelivered: false,
         bidones: 2,
         visitId: 'stop-1',
         returns: {'BIDON_20L': 2, 'ESQUELETO': 1, 'FRIO_Y_CALOR': 1},
       );
       final afterStart = await custody();
-      expect(afterStart, {'BIDON_20L': 3, 'ESQUELETO': 0, 'FRIO_Y_CALOR': 1});
+      expect(afterStart, {'BIDON_20L': 3, 'ESQUELETO': 0, 'FRIO_Y_CALOR': 0});
       expect(await units(), 2);
       final stockAfterStart = await stock();
       final delivery = await db.select(db.rentalDeliveryTable).getSingle();
@@ -156,12 +157,12 @@ void main() {
         transaction: driftTransactionRunner(db),
         now: () => now,
       ).execute(delivery.rentalDeliveryId);
-      // Bidones and the skeleton return undone; the dispenser (delivered 1,
-      // returned 1) stays.
+      // Bidones and the skeleton return undone; the dispenser returned on
+      // its own stays returned.
       expect(await custody(), {
         'BIDON_20L': before['BIDON_20L'],
         'ESQUELETO': before['ESQUELETO'],
-        'FRIO_Y_CALOR': 1,
+        'FRIO_Y_CALOR': 0,
       });
       expect(await units(), 4);
       expect(await stock(), stockAfterStart + 2);

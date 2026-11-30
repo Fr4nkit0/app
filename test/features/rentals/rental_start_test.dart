@@ -281,7 +281,17 @@ void main() {
       expect(await unitsOfWater(), 4);
     });
 
-    test('without the dispenser no delivery of it is recorded', () async {
+    test('holding a dispenser already, no delivery of it is recorded '
+        '(S12 a)', () async {
+      await db
+          .into(db.customerContainerBalanceTable)
+          .insert(
+            CustomerContainerBalanceTableCompanion.insert(
+              customerId: 'c-1',
+              containerType: 'FRIO_Y_CALOR',
+              quantity: const drift.Value(1),
+            ),
+          );
       await start(bidones: 0, dispenser: false);
 
       expect(await db.select(db.containerMovementTable).get(), isEmpty);
@@ -404,13 +414,15 @@ void main() {
       },
     );
 
-    test('a returned dispenser goes on the dispenser delivery, and with no '
-        'bidones left the returned bidones get their own movement', () async {
+    test('holding a dispenser, none is delivered and a returned one goes '
+        'alone; with no bidones left the returned bidones get their own '
+        'movement', () async {
       await holds('BIDON_20L', 2);
       await holds('FRIO_Y_CALOR', 1);
 
       await start(
         bidones: 0,
+        dispenser: false,
         returns: {'BIDON_20L': 2, 'FRIO_Y_CALOR': 1, 'SIFON': 0},
       );
 
@@ -419,13 +431,13 @@ void main() {
       final dispenser = movements.singleWhere(
         (m) => m.containerType == 'FRIO_Y_CALOR',
       );
-      expect((dispenser.deliveredQuantity, dispenser.returnedQuantity), (1, 1));
+      expect((dispenser.deliveredQuantity, dispenser.returnedQuantity), (0, 1));
       final bidones = movements.singleWhere(
         (m) => m.containerType == 'BIDON_20L',
       );
       expect((bidones.deliveredQuantity, bidones.returnedQuantity), (0, 2));
       expect(await custodyOf('BIDON_20L'), 0);
-      expect(await custodyOf('FRIO_Y_CALOR'), 1);
+      expect(await custodyOf('FRIO_Y_CALOR'), 0);
     });
 
     test('a negative return is refused and writes nothing', () async {
@@ -487,12 +499,13 @@ void main() {
 
     Future<RentalStartResult> startWithDeliveries({
       int bidones = 2,
+      bool dispenser = true,
       String? visitId,
       Map<String, int> returns = const {},
     }) => deliveriesUseCase().execute(
       customer: customer,
       productId: 'rental',
-      dispenserDelivered: true,
+      dispenserDelivered: dispenser,
       bidones: bidones,
       visitId: visitId,
       returns: returns,
@@ -513,7 +526,9 @@ void main() {
             ),
           );
 
+      // Holding a dispenser, the start delivers none (S12 a).
       await startWithDeliveries(
+        dispenser: false,
         returns: {
           'BIDON_20L': 2,
           ContainerType.skeletonCode: 1,
@@ -538,7 +553,7 @@ void main() {
       final dispenser = movements.singleWhere(
         (m) => m.containerType == 'FRIO_Y_CALOR',
       );
-      expect((dispenser.deliveredQuantity, dispenser.returnedQuantity), (1, 1));
+      expect((dispenser.deliveredQuantity, dispenser.returnedQuantity), (0, 1));
       expect(dispenser.rentalDeliveryId, isNull);
       expect(dispenser.saleId, isNull);
 
@@ -551,7 +566,7 @@ void main() {
       ).plan(await movementChanges());
       expect(plan.rejections, isEmpty);
       final bodies = [for (final r in plan.records) r.body];
-      expect(bodies, hasLength(5));
+      expect(bodies, hasLength(4));
       for (final body in bodies) {
         final isDispenser = body['container_type_id'] == 5;
         expect(
@@ -821,10 +836,12 @@ void main() {
       ).execute(
         customer: customer,
         productId: 'rental',
-        dispenserDelivered: false,
+        dispenserDelivered: true,
         bidones: 0,
       );
-      final change = (await pending()).single;
+      final change = (await pending()).firstWhere(
+        (c) => c.entity == PendingEntity.customerRentalStart,
+      );
       final first = await CustomerRentalStartPusher(db).plan([change]);
       final again = await CustomerRentalStartPusher(db).plan([change]);
       final expected = DateTime(
