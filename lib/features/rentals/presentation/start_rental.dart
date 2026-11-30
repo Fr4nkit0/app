@@ -10,17 +10,67 @@ import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/domain/models/customer_container_balance.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
+import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dart';
 
+/// Customers whose start is in flight, per widget that asked for it: a
+/// second tap while one runs is ignored, so it opens one sheet and records
+/// one start (S10). Kept per widget so a widget disposed mid-start (its
+/// sheet never answered) locks nobody out of the next screen.
+final _startsInFlight = Expando<Set<String>>('startsInFlight');
+
+/// "Alquiler dado de alta. Dejaste 2 bidones; quedan 2 a favor.": what the
+/// start [result] left; each part is left out at 0.
+String rentalStartedMessage(RentalStartResult result) {
+  String bidones(int n) => n == 1 ? '1 bidón' : '$n bidones';
+  final left = result.bidonesLeft;
+  final inFavor = result.unitsInFavor;
+  final leftPart = left > 0 ? 'Dejaste ${bidones(left)}' : null;
+  final favorPart = inFavor > 0
+      ? '${inFavor == 1 ? 'queda' : 'quedan'} $inFavor a favor'
+      : null;
+  return switch ((leftPart, favorPart)) {
+    (null, null) => 'Alquiler dado de alta',
+    (final l?, null) => 'Alquiler dado de alta. $l.',
+    (null, final f?) =>
+      'Alquiler dado de alta. ${f[0].toUpperCase()}${f.substring(1)}.',
+    (final l?, final f?) => 'Alquiler dado de alta. $l; $f.',
+  };
+}
+
 /// "Dar de alta el alquiler" (S17 a): asks with the [StartRentalSheet] and
 /// starts the rental of [customer], linked to [visitId] when made in a visit.
+/// While one start of [customer] is in flight from the same widget, another
+/// call does nothing.
 ///
 /// The containers the customer can hand back are capped at the custody read
 /// before the sheet opens, so what the start leaves cannot be returned. The
 /// first fee of each offer is resolved before too, with the customer's
 /// price (S9); one that cannot be resolved leaves the system to charge it.
 Future<void> startRental(
+  BuildContext context,
+  WidgetRef ref, {
+  required Customer customer,
+  required List<RentalOffer> offers,
+  String? visitId,
+}) async {
+  final inFlight = _startsInFlight[ref] ??= <String>{};
+  if (!inFlight.add(customer.id)) return;
+  try {
+    await _startRental(
+      context,
+      ref,
+      customer: customer,
+      offers: offers,
+      visitId: visitId,
+    );
+  } finally {
+    inFlight.remove(customer.id);
+  }
+}
+
+Future<void> _startRental(
   BuildContext context,
   WidgetRef ref, {
   required Customer customer,
@@ -46,7 +96,7 @@ Future<void> startRental(
   );
   if (choice == null || !context.mounted) return;
   try {
-    await ref
+    final result = await ref
         .read(startRentalUseCaseProvider)
         .execute(
           customer: customer,
@@ -58,7 +108,7 @@ Future<void> startRental(
           feePayment: choice.feePayment,
         );
     if (!context.mounted) return;
-    TopToast.showSuccess(context, 'Alquiler dado de alta');
+    TopToast.showSuccess(context, rentalStartedMessage(result));
   } catch (e) {
     if (!context.mounted) return;
     TopToast.showError(

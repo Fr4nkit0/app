@@ -320,7 +320,12 @@ void main() {
         (await db.select(db.customerProductCreditTable).getSingle()).balance,
         5,
       );
-      expect(find.text('Alquiler dado de alta'), findsOneWidget);
+      expect(
+        find.text(
+          'Alquiler dado de alta. Dejaste 3 bidones; quedan 5 a favor.',
+        ),
+        findsOneWidget,
+      );
       await unmount(tester);
     });
 
@@ -377,7 +382,13 @@ void main() {
         db.customerContainerBalanceTable,
       )..where((t) => t.containerType.equals('BIDON_20L'))).getSingle();
       expect(custody.quantity, 4);
-      expect(find.text('Alquiler dado de alta'), findsOneWidget);
+      // 4 already in favor + 4 included - 4 left now.
+      expect(
+        find.text(
+          'Alquiler dado de alta. Dejaste 4 bidones; quedan 4 a favor.',
+        ),
+        findsOneWidget,
+      );
       await unmount(tester);
     });
 

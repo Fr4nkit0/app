@@ -110,6 +110,9 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
   late int _bidones = _offer.includedQuantity;
   final _returns = <String, int>{};
 
+  /// Set by the first "Dar de alta": the sheet closes once (S10).
+  bool _confirmed = false;
+
   /// Null until the driver chooses: true pays now, false leaves it as debt.
   bool? _payNow;
   PaymentMethod? _method;
@@ -271,18 +274,24 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
               width: double.infinity,
               child: FilledButton(
                 key: StartRentalSheet.confirmKey,
-                onPressed: !_canConfirm
+                onPressed: !_canConfirm || _confirmed
                     ? null
-                    : () => Navigator.of(context).pop((
-                        productId: _offer.productId,
-                        dispenserDelivered: _dispenserDelivered,
-                        bidones: _bidones,
-                        returns: {
-                          for (final entry in _returns.entries)
-                            if (entry.value > 0) entry.key: entry.value,
-                        },
-                        feePayment: _feePayment,
-                      )),
+                    : () {
+                        // A second tap before the sheet closes pops nothing
+                        // else.
+                        if (_confirmed) return;
+                        _confirmed = true;
+                        Navigator.of(context).pop((
+                          productId: _offer.productId,
+                          dispenserDelivered: _dispenserDelivered,
+                          bidones: _bidones,
+                          returns: {
+                            for (final entry in _returns.entries)
+                              if (entry.value > 0) entry.key: entry.value,
+                          },
+                          feePayment: _feePayment,
+                        ));
+                      },
                 child: const Text('Dar de alta'),
               ),
             ),

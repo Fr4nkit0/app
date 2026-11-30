@@ -233,6 +233,24 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a fast double tap on Confirmar asks once (S10)', (
+      tester,
+    ) async {
+      await pumpScreen(tester, method: PaymentMethod.cash);
+      await tester.enterText(collectedField, '6000');
+      await tester.pump();
+
+      await tester.ensureVisible(confirmButton);
+      await tester.tap(confirmButton);
+      await tester.tap(confirmButton, warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text(partialQuestion), findsOneWidget);
+      await tester.tap(inDialog(find.text('Confirmar')));
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+      expect(useCase.calls, hasLength(1));
+    });
+
     testWidgets('Cancelar goes back to step 3 and saves nothing', (
       tester,
     ) async {

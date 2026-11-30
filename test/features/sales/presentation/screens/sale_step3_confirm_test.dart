@@ -6,6 +6,7 @@ import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/domain/models/container_movement.dart';
 import 'package:app/features/inventory/domain/models/customer_container_balance.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
+import 'package:app/features/inventory/presentation/widgets/container_return_dialog.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/products/domain/models/product.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
@@ -271,5 +272,65 @@ void main() {
 
     fake.completer.complete();
     await tester.pumpAndSettle(const Duration(seconds: 4));
+  });
+
+  group('a fast double tap on Confirmar (S10)', () {
+    const custody = [
+      CustomerContainerBalance(
+        customerId: 'c-1',
+        containerType: 'BIDON_20L',
+        quantity: 5,
+      ),
+    ];
+
+    testWidgets('opens one returns dialog and records the sale once', (
+      tester,
+    ) async {
+      await pumpScreen(tester, containerType: 'BIDON_20L', custody: custody);
+
+      await tester.tap(confirmButton);
+      await tester.tap(confirmButton, warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ContainerReturnDialog), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, 'Confirmar'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(ContainerReturnDialog), findsNothing);
+      expect(fake.calls, 1);
+
+      fake.completer.complete();
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+      expect(fake.calls, 1);
+    });
+
+    testWidgets('closing the returns dialog saves nothing and Confirmar '
+        'works again', (tester) async {
+      await pumpScreen(tester, containerType: 'BIDON_20L', custody: custody);
+
+      await tester.tap(confirmButton);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ContainerReturnDialog), findsNothing);
+      expect(fake.calls, 0);
+      expect(tester.widget<FilledButton>(confirmButton).onPressed, isNotNull);
+      expect(tester.widget<OutlinedButton>(backButton).onPressed, isNotNull);
+
+      await tester.tap(confirmButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(ContainerReturnDialog), findsOneWidget);
+    });
   });
 }

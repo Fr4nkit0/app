@@ -134,9 +134,13 @@ void main() {
   }
 
   final confirmButton = find.widgetWithText(FilledButton, 'Confirmar');
+  final registerDeliveryButton = find.widgetWithText(
+    FilledButton,
+    'Registrar entrega',
+  );
 
   testWidgets('a rental delivery asks for no payment method and confirms '
-      'without one', (tester) async {
+      'without one with "Registrar entrega"', (tester) async {
     await pumpScreen(tester, deliveriesOn: true);
 
     expect(find.text('Entrega de alquiler'), findsOneWidget);
@@ -147,9 +151,13 @@ void main() {
     expect(find.text('Forma de pago'), findsNothing);
     expect(find.text('Efectivo'), findsNothing);
     expect(find.text('A cobrar'), findsNothing);
-    expect(tester.widget<FilledButton>(confirmButton).onPressed, isNotNull);
+    expect(confirmButton, findsNothing);
+    expect(
+      tester.widget<FilledButton>(registerDeliveryButton).onPressed,
+      isNotNull,
+    );
 
-    await tester.tap(confirmButton);
+    await tester.tap(registerDeliveryButton);
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1000));

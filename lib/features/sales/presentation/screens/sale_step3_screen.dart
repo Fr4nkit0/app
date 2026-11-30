@@ -840,7 +840,11 @@ class _Footer extends ConsumerStatefulWidget {
 }
 
 class _FooterState extends ConsumerState<_Footer> {
+  /// A confirmation is in progress: from the first tap to the save.
   bool _busy = false;
+
+  /// The draft is being saved: the button shows the spinner.
+  bool _saving = false;
 
   SaleDraftState get draft => widget.draft;
 
@@ -848,6 +852,141 @@ class _FooterState extends ConsumerState<_Footer> {
 
   bool get _canConfirm =>
       _isRentalDelivery ? draft.canProceedToStep3 : draft.canConfirm;
+
+  /// "Confirmar" (or "Registrar entrega"): locked from the first tap, before
+  /// any question, so a fast second tap can neither ask twice nor record
+  /// twice (S10). Unlocked again when the driver backs out of a question or
+  /// the save fails; a saved draft leaves the screen.
+  Future<void> _confirm(
+    List<CustomerContainerBalance> balances,
+    List<ContainerType> containerTypes,
+  ) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    var saved = false;
+    try {
+      saved = await _askAndCommit(balances, containerTypes);
+    } finally {
+      if (!saved && mounted) {
+        setState(() {
+          _busy = false;
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  /// Asks what the draft needs (money left as credit, a partial payment,
+  /// the containers returned) and saves it. True once saved and the screen
+  /// is left; false when the driver backs out or the save fails.
+  Future<bool> _askAndCommit(
+    List<CustomerContainerBalance> balances,
+    List<ContainerType> containerTypes,
+  ) async {
+    // Read now: the draft starts over once saved.
+    final isRentalDelivery = _isRentalDelivery;
+    final draft = this.draft;
+    final notifier = ref.read(saleDraftProvider.notifier);
+    // S6: money beyond the sale and the whole debt asks first, it may be a
+    // typing error; correcting stays here and saves nothing.
+    final breakdown = draft.receivedBreakdown(widget.balance);
+    if (!isRentalDelivery && breakdown.credit > 0) {
+      final owed = widget.balance > 0 ? widget.balance : 0;
+      final keep = await confirmLeavingCredit(
+        context,
+        received: breakdown.received,
+        covered: draft.amountDue + owed,
+        hasDebt: owed > 0,
+        credit: -breakdown.balanceAfter,
+      );
+      if (!keep || !mounted) return false;
+    }
+    // S4: a partial sale asks first; cancelling stays on this step and
+    // saves nothing.
+    if (!isRentalDelivery && draft.isPartialPayment) {
+      final confirmed = await confirmPartialPayment(
+        context,
+        draft.unpaidAmount,
+        previousDebt: widget.balance > 0 ? widget.balance : 0,
+      );
+      if (!confirmed || !mounted) return false;
+    }
+    final delivered = deliveredByContainerType(draft.containerDeliveries);
+    final hasActiveCustody = balances.any((b) => b.quantity > 0);
+    final visitId = draft.visitId;
+
+    if (delivered.isNotEmpty && hasActiveCustody) {
+      final custody = custodyByContainerType(balances);
+      final adjustedReturns = await showDialog<Map<String, int>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => ContainerReturnDialog(
+          containerTypes: [
+            for (final type in containerTypes)
+              if (delivered.containsKey(type.code)) type,
+          ],
+          custody: custody,
+          // Returned = delivered by default, capped at what the customer
+          // actually holds.
+          initialReturns: {
+            for (final MapEntry(:key, :value) in delivered.entries)
+              key: (draft.returnedContainers[key] ?? value).clamp(
+                0,
+                custody[key] ?? 0,
+              ),
+          },
+          title: 'Retorno de Envases',
+          message:
+              'Confirmá o ajustá la cantidad de envases retornados por el '
+              'cliente.',
+          confirmLabel: 'Confirmar',
+          onConfirm: (returns) => Navigator.of(dialogContext).pop(returns),
+        ),
+      );
+      // Closed without confirming: nothing is saved.
+      if (adjustedReturns == null || !mounted) return false;
+      for (final entry in adjustedReturns.entries) {
+        notifier.setReturnedQuantity(entry.key, entry.value);
+      }
+    } else {
+      for (final type in delivered.keys) {
+        notifier.setReturnedQuantity(type, 0);
+      }
+    }
+
+    setState(() => _saving = true);
+    try {
+      await notifier.commit();
+    } catch (e) {
+      if (mounted) {
+        TopToast.showError(
+          context,
+          failureMessage(
+            e,
+            fallback: isRentalDelivery
+                ? 'No se guardó la entrega. Reintentá.'
+                : 'No se guardó la venta. Reintentá.',
+          ),
+        );
+      }
+      return false;
+    }
+    if (visitId != null) ref.invalidate(visitMovementsProvider(visitId));
+    if (!mounted) return true;
+    final navigator = Navigator.of(context);
+    if (visitId != null) {
+      navigator.pop();
+      navigator.pop();
+    } else {
+      navigator.popUntil((route) => route.isFirst);
+      // The success toast only for sales outside a visit.
+      TopToast.showSuccess(
+        context,
+        isRentalDelivery ? 'Entrega registrada' : 'Venta registrada con éxito',
+      );
+    }
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -923,155 +1062,13 @@ class _FooterState extends ConsumerState<_Footer> {
 
                     return FilledButton(
                       onPressed: _canConfirm && !_busy
-                          ? () async {
-                              // Read now: the draft starts over once saved.
-                              final isRentalDelivery = _isRentalDelivery;
-                              // S6: money beyond the sale and the whole
-                              // debt asks first, it may be a typing error;
-                              // correcting stays here and saves nothing.
-                              final breakdown = draft.receivedBreakdown(
-                                widget.balance,
-                              );
-                              if (!isRentalDelivery && breakdown.credit > 0) {
-                                final owed = widget.balance > 0
-                                    ? widget.balance
-                                    : 0;
-                                final keep = await confirmLeavingCredit(
-                                  context,
-                                  received: breakdown.received,
-                                  covered: draft.amountDue + owed,
-                                  hasDebt: owed > 0,
-                                  credit: -breakdown.balanceAfter,
-                                );
-                                if (!keep || !context.mounted) return;
-                              }
-                              // S4: a partial sale asks first; cancelling
-                              // stays on this step and saves nothing.
-                              if (!isRentalDelivery && draft.isPartialPayment) {
-                                final confirmed = await confirmPartialPayment(
-                                  context,
-                                  draft.unpaidAmount,
-                                  previousDebt: widget.balance > 0
-                                      ? widget.balance
-                                      : 0,
-                                );
-                                if (!confirmed || !context.mounted) return;
-                              }
-                              final delivered = deliveredByContainerType(
-                                draft.containerDeliveries,
-                              );
-                              final hasContainers = delivered.isNotEmpty;
-                              final visitId = draft.visitId;
-
-                              final balances = balancesAsync.maybeWhen(
+                          ? () => _confirm(
+                              balancesAsync.maybeWhen(
                                 data: (list) => list,
                                 orElse: () => <CustomerContainerBalance>[],
-                              );
-                              final hasActiveCustody = balances.any(
-                                (b) => b.quantity > 0,
-                              );
-
-                              Future<void> handleCommit() async {
-                                if (_busy) return;
-                                setState(() => _busy = true);
-                                try {
-                                  await ref
-                                      .read(saleDraftProvider.notifier)
-                                      .commit();
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    setState(() => _busy = false);
-                                    TopToast.showError(
-                                      context,
-                                      failureMessage(
-                                        e,
-                                        fallback: isRentalDelivery
-                                            ? 'No se guardó la entrega. '
-                                                  'Reintentá.'
-                                            : 'No se guardó la venta. '
-                                                  'Reintentá.',
-                                      ),
-                                    );
-                                  }
-                                  return;
-                                }
-                                if (visitId != null) {
-                                  ref.invalidate(
-                                    visitMovementsProvider(visitId),
-                                  );
-                                }
-                                if (context.mounted) {
-                                  if (visitId != null) {
-                                    Navigator.of(context).pop();
-                                    Navigator.of(context).pop();
-                                  } else {
-                                    Navigator.of(
-                                      context,
-                                    ).popUntil((route) => route.isFirst);
-
-                                    // Show gorgeous premium top toast ONLY for general sales outside routes!
-                                    TopToast.showSuccess(
-                                      context,
-                                      isRentalDelivery
-                                          ? 'Entrega registrada'
-                                          : 'Venta registrada con éxito',
-                                    );
-                                  }
-                                }
-                              }
-
-                              if (hasContainers && hasActiveCustody) {
-                                final custody = custodyByContainerType(
-                                  balances,
-                                );
-                                showDialog(
-                                  context: context,
-                                  barrierDismissible: false,
-                                  builder: (dialogContext) => ContainerReturnDialog(
-                                    containerTypes: [
-                                      for (final type in containerTypes)
-                                        if (delivered.containsKey(type.code))
-                                          type,
-                                    ],
-                                    custody: custody,
-                                    // Returned = delivered by default, capped at
-                                    // what the customer actually holds.
-                                    initialReturns: {
-                                      for (final MapEntry(:key, :value)
-                                          in delivered.entries)
-                                        key:
-                                            (draft.returnedContainers[key] ??
-                                                    value)
-                                                .clamp(0, custody[key] ?? 0),
-                                    },
-                                    title: 'Retorno de Envases',
-                                    message:
-                                        'Confirmá o ajustá la cantidad de envases retornados por el cliente.',
-                                    confirmLabel: 'Confirmar',
-                                    onConfirm: (adjustedReturns) async {
-                                      Navigator.of(dialogContext).pop();
-                                      for (final entry
-                                          in adjustedReturns.entries) {
-                                        ref
-                                            .read(saleDraftProvider.notifier)
-                                            .setReturnedQuantity(
-                                              entry.key,
-                                              entry.value,
-                                            );
-                                      }
-                                      await handleCommit();
-                                    },
-                                  ),
-                                );
-                              } else {
-                                for (final type in delivered.keys) {
-                                  ref
-                                      .read(saleDraftProvider.notifier)
-                                      .setReturnedQuantity(type, 0);
-                                }
-                                await handleCommit();
-                              }
-                            }
+                              ),
+                              containerTypes,
+                            )
                           : null,
                       style: FilledButton.styleFrom(
                         backgroundColor: tokens.primary,
@@ -1081,7 +1078,7 @@ class _FooterState extends ConsumerState<_Footer> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      child: _busy
+                      child: _saving
                           ? const SizedBox(
                               width: 20,
                               height: 20,
@@ -1090,9 +1087,13 @@ class _FooterState extends ConsumerState<_Footer> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text(
-                              'Confirmar',
-                              style: TextStyle(
+                          : Text(
+                              // Nothing is sold: the units in favor are
+                              // handed over (S10).
+                              _isRentalDelivery
+                                  ? 'Registrar entrega'
+                                  : 'Confirmar',
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 15,
                               ),
