@@ -48,7 +48,6 @@ class SyncEngine {
     required SyncService sync,
     List<EntityPusher>? pushers,
     DateTime Function()? now,
-    bool rentalSubscription = rentalSubscriptionEnabled,
     bool rentalDeliveries = rentalDeliveriesEnabled,
   }) : _dio = dio,
        _db = db,
@@ -61,7 +60,6 @@ class SyncEngine {
            defaultPushers(
              db,
              today: now ?? DateTime.now,
-             rentalSubscription: rentalSubscription,
              rentalDeliveries: rentalDeliveries,
            ),
        _now = now ?? DateTime.now;
@@ -91,13 +89,11 @@ class SyncEngine {
     PendingEntity.customerPreference,
   };
 
-  /// Entity pushers in the server's dependency order; [rentalSubscription]
-  /// lets the sales carry their prepaid units (S14) and [rentalDeliveries]
+  /// Entity pushers in the server's dependency order; [rentalDeliveries]
   /// sends the rental deliveries and their cancellations (S5).
   static List<EntityPusher> defaultPushers(
     AppDatabase db, {
     DateTime Function()? today,
-    bool rentalSubscription = rentalSubscriptionEnabled,
     bool rentalDeliveries = rentalDeliveriesEnabled,
   }) => [
     CustomerPusher(db),
@@ -114,18 +110,16 @@ class SyncEngine {
     // movements made with the start (its bidones and the dispenser); only
     // the rental queues them. With rental deliveries on it references a
     // visit of the same request (S13).
-    if (rentalSubscription)
-      CustomerRentalStartPusher(
-        db,
-        today: today,
-        rentalDeliveries: rentalDeliveries,
-      ),
+    CustomerRentalStartPusher(
+      db,
+      today: today,
+      rentalDeliveries: rentalDeliveries,
+    ),
     // After the rental starts and before the sales; only with the server
     // deploy of rental deliveries (S15).
-    if (rentalSubscription && rentalDeliveries)
-      CustomerRentalQuantityChangePusher(db, today: today),
+    if (rentalDeliveries) CustomerRentalQuantityChangePusher(db, today: today),
     // Before the movements, so a movement made with a sale finds it.
-    SalePusher(db, today: today, rentalSubscription: rentalSubscription),
+    SalePusher(db, today: today),
     // After the rental starts and the visits and before the movements made
     // with them (S5).
     if (rentalDeliveries) RentalDeliveryPusher(db, today: today),
@@ -140,15 +134,14 @@ class SyncEngine {
     // After the container movements (S5).
     if (rentalDeliveries) RentalDeliveryCancellationPusher(db, today: today),
     BalanceCorrectionPusher(db, today: today),
-    // After the payments; only the rental subscription queues them.
-    if (rentalSubscription)
-      CustomerRentalEndingPusher(
-        db,
-        today: today,
-        rentalDeliveries: rentalDeliveries,
-      ),
+    // After the payments.
+    CustomerRentalEndingPusher(
+      db,
+      today: today,
+      rentalDeliveries: rentalDeliveries,
+    ),
     // Last in the server's order (S17 b).
-    if (rentalSubscription) CustomerRentalSchedulePusher(db),
+    CustomerRentalSchedulePusher(db),
   ];
 
   final Dio _dio;

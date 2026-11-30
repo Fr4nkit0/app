@@ -71,7 +71,6 @@ void main() {
   Future<void> pumpSale(
     WidgetTester tester, {
     bool deliveries = true,
-    bool subscription = true,
     List<RentalOffer>? offers,
   }) async {
     tester.view.physicalSize = const Size(800, 1600);
@@ -81,7 +80,6 @@ void main() {
       overrides: [
         databaseProvider.overrideWithValue(db),
         rentalDeliveriesEnabledProvider.overrideWithValue(deliveries),
-        rentalSubscriptionEnabledProvider.overrideWithValue(subscription),
         if (offers != null)
           rentalOffersProvider.overrideWith((ref) => Stream.value(offers)),
       ],
@@ -148,14 +146,6 @@ void main() {
   testWidgets('no banner with rental deliveries off', (tester) async {
     await holdsInFavor(2);
     await pumpSale(tester, deliveries: false);
-
-    expect(find.textContaining('a favor del alquiler'), findsNothing);
-    await unmount(tester);
-  });
-
-  testWidgets('no banner with the rental subscription off', (tester) async {
-    await holdsInFavor(2);
-    await pumpSale(tester, subscription: false);
 
     expect(find.textContaining('a favor del alquiler'), findsNothing);
     await unmount(tester);

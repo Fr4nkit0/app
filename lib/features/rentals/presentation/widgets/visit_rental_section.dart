@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/rental_summary.dart';
@@ -11,7 +10,7 @@ import 'package:app/features/rentals/presentation/widgets/rental_summary_label.d
 
 /// The rental of the visited customer: the summary when they hold an active
 /// rental (S16 a), otherwise the action to start one while the visit is open
-/// (S17 a); nothing with the rental flag off.
+/// (S17 a).
 class VisitRentalSection extends ConsumerWidget {
   const VisitRentalSection({
     super.key,
@@ -34,9 +33,6 @@ class VisitRentalSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(rentalSubscriptionEnabledProvider)) {
-      return const SizedBox.shrink();
-    }
     final rentals = ref.watch(customerActiveRentalsProvider(customer.id)).value;
     if (rentals == null) return const SizedBox.shrink();
     if (rentals.isEmpty) {

@@ -5,13 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 
-/// Whether the rental subscription, its units in favor and the prepaid
-/// units of a sale are on (S14). Off, the app behaves as before them: none
-/// of their entities is downloaded, shown or sent. Tests override it.
-final rentalSubscriptionEnabledProvider = Provider<bool>(
-  (ref) => rentalSubscriptionEnabled,
-);
-
 /// Whether rental deliveries are on, from what the build knows (S10): the
 /// [define] (`--dart-define=RENTAL_DELIVERIES=true`) always turns them on;
 /// without it, only a debug or profile build ([release] false) that is not

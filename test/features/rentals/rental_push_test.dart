@@ -124,29 +124,23 @@ void main() {
       expect(product.stock, 7);
     });
 
-    test('pushes prepaid_quantity only with the flag on', () async {
+    test('pushes prepaid_quantity', () async {
       await sellWithPrepaid();
       final changes = [
         for (final c in await pending())
           if (c.entity == PendingEntity.sale) c,
       ];
 
-      final on = await SalePusher(db, rentalSubscription: true).plan(changes);
+      final on = await SalePusher(db).plan(changes);
       final onDetail =
           (on.records.single.body['details'] as List).single as Map;
       expect(on.records.single.body['total'], 6500);
       expect(onDetail['quantity'], 3);
       expect(onDetail['unit_price'], 6500);
       expect(onDetail['prepaid_quantity'], 2);
-
-      final off = await SalePusher(db).plan(changes);
-      final offDetail =
-          (off.records.single.body['details'] as List).single as Map;
-      expect(offDetail.containsKey('prepaid_quantity'), isFalse);
     });
 
-    test('a sale without prepaid units sends prepaid_quantity 0 with the '
-        'flag on and nothing with it off', () async {
+    test('a sale without prepaid units sends prepaid_quantity 0', () async {
       await registerSale().execute(
         Sale(
           id: 'sale-2',
@@ -161,17 +155,11 @@ void main() {
         for (final c in await pending())
           if (c.entity == PendingEntity.sale) c,
       ];
-      final on = await SalePusher(db, rentalSubscription: true).plan(changes);
+      final on = await SalePusher(db).plan(changes);
       expect(
         ((on.records.single.body['details'] as List).single
             as Map)['prepaid_quantity'],
         0,
-      );
-      final off = await SalePusher(db).plan(changes);
-      expect(
-        ((off.records.single.body['details'] as List).single as Map)
-            .containsKey('prepaid_quantity'),
-        isFalse,
       );
     });
 
@@ -481,7 +469,7 @@ void main() {
             },
           }),
         );
-      await SyncService(dio, db, rentalSubscription: true).pull();
+      await SyncService(dio, db).pull();
 
       final rental = await db.select(db.customerRentalTable).getSingle();
       expect(rental.enabled, isFalse);
@@ -489,12 +477,8 @@ void main() {
     });
   });
 
-  test('the push order puts the rental endings after the payments, only '
-      'with the flag on', () {
-    final names = [
-      for (final p in SyncEngine.defaultPushers(db, rentalSubscription: true))
-        p.wireKey,
-    ];
+  test('the push order puts the rental endings after the payments', () {
+    final names = [for (final p in SyncEngine.defaultPushers(db)) p.wireKey];
     expect(
       names.indexOf('customer_rental_endings'),
       greaterThan(names.indexOf('payments')),
@@ -503,8 +487,5 @@ void main() {
     expect(names.sublist(names.indexOf('customer_rental_endings') + 1), [
       'customer_rental_schedules',
     ]);
-    expect([
-      for (final p in SyncEngine.defaultPushers(db)) p.wireKey,
-    ], isNot(contains('customer_rental_endings')));
   });
 }

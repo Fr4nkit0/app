@@ -19,8 +19,7 @@ import 'package:app/features/visits/presentation/providers/visit_repository_prov
 /// The customer's rental and units in favor on their card, with the actions
 /// to end it, load its charge day, change how many dispensers it covers
 /// (only with rental deliveries on, S14), or start one when there is none;
-/// an empty state when there is nothing of it, nothing with the rental
-/// subscription off. The content of the profile's "Alquiler" tab.
+/// an empty state when there is nothing of it. The content of the profile's "Alquiler" tab.
 ///
 /// The start, the ending and the quantity change made here are linked to
 /// the customer's visit of today when the device has one (S16); otherwise
@@ -88,9 +87,6 @@ class CustomerRentalSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(rentalSubscriptionEnabledProvider)) {
-      return const SizedBox.shrink();
-    }
     final rentals =
         ref.watch(customerActiveRentalsProvider(customerId)).value ??
         const <CustomerRental>[];

@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../support/container_types.dart';
 import '../../../../support/real_fonts.dart';
+import '../../../../support/customer_balances.dart';
 
 class _PreparedDraft extends SaleDraft {
   _PreparedDraft(this._initial);
@@ -61,6 +62,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          noLentContainerTypes,
           saleDraftProvider.overrideWith(() => _PreparedDraft(draft)),
           customerBalanceProvider.overrideWith(
             (ref, id) => Stream.value(draft.customer?.debtAmount ?? 0),

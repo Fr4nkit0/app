@@ -47,10 +47,9 @@ class SaleDraft extends Notifier<SaleDraftState> {
   }
 
   /// Follows the customer's units in favor, taken automatically by the
-  /// lines of their products (S13); only with the rental subscription on.
+  /// lines of their products (S13).
   void _followUnits(String customerId) {
     _stopFollowingUnits();
-    if (!ref.read(rentalSubscriptionEnabledProvider)) return;
     _units = ref.listen<AsyncValue<List<UnitsInFavor>>>(
       customerUnitsInFavorProvider(customerId),
       (_, next) {

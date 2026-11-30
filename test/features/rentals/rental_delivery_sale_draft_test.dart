@@ -94,7 +94,6 @@ void main() {
     ProviderContainer containerWith({required bool deliveriesOn}) {
       final container = ProviderContainer(
         overrides: [
-          rentalSubscriptionEnabledProvider.overrideWithValue(true),
           rentalDeliveriesEnabledProvider.overrideWithValue(deliveriesOn),
           registerSaleUseCaseProvider.overrideWithValue(sales),
           registerRentalDeliveryUseCaseProvider.overrideWithValue(deliveries),

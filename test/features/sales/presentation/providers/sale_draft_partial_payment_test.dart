@@ -50,6 +50,7 @@ void main() {
     useCase = _RecordingRegisterSale();
     container = ProviderContainer(
       overrides: [
+        unloadedUnitsInFavor,
         registerSaleUseCaseProvider.overrideWithValue(useCase),
         unloadedCustomerBalances,
       ],

@@ -16,7 +16,6 @@ import 'package:app/features/route/presentation/widgets/route_filter_bar.dart';
 import 'package:app/features/route/presentation/widgets/route_progress_line.dart';
 import 'package:app/features/route/presentation/widgets/route_stop_card.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
-import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/features/rentals/domain/rental_summary.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/auth/auth_controller.dart';
@@ -545,11 +544,10 @@ class _NextStopHero extends ConsumerWidget {
   }
 }
 
-/// The rental summary of a stop's customer (S16 a): null with the rental
-/// flag off, for a customer without an active rental or while it loads.
+/// The rental summary of a stop's customer (S16 a): null for a customer
+/// without an active rental or while it loads.
 /// One query serves the whole route.
 String? Function(RouteStop) _rentalSummaryOf(WidgetRef ref) {
-  if (!ref.watch(rentalSubscriptionEnabledProvider)) return (_) => null;
   final units = ref.watch(activeRentalUnitsProvider).value ?? const {};
   return (stop) => switch (units[stop.customer.id]) {
     final u? => rentalSummaryText(units: u, debt: stop.customer.debtAmount),

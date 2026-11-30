@@ -633,27 +633,17 @@ void main() {
     test('quantity changes go after the starts and before the sales, only '
         'with RENTAL_DELIVERIES on', () {
       final on = [
-        for (final p in SyncEngine.defaultPushers(
-          db,
-          rentalSubscription: true,
-          rentalDeliveries: true,
-        ))
+        for (final p in SyncEngine.defaultPushers(db, rentalDeliveries: true))
           p.wireKey,
       ];
       final changes = on.indexOf('customer_rental_quantity_changes');
       expect(changes, greaterThan(on.indexOf('customer_rental_starts')));
       expect(changes, lessThan(on.indexOf('sales')));
 
-      for (final rentalSubscription in [false, true]) {
-        expect([
-          for (final p in SyncEngine.defaultPushers(
-            db,
-            rentalSubscription: rentalSubscription,
-            rentalDeliveries: false,
-          ))
-            p.wireKey,
-        ], isNot(contains('customer_rental_quantity_changes')));
-      }
+      expect([
+        for (final p in SyncEngine.defaultPushers(db, rentalDeliveries: false))
+          p.wireKey,
+      ], isNot(contains('customer_rental_quantity_changes')));
     });
   });
 }

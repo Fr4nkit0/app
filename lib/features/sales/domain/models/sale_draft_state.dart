@@ -37,7 +37,7 @@ class SaleDraftState {
   final int customerBalance;
 
   /// The [customer]'s units in favor by local product id (S13); empty
-  /// without a customer or with the rental subscription off.
+  /// without a customer.
   final Map<String, int> unitsInFavor;
 
   /// Whether the [unitsInFavor] are taken in this sale; the driver can turn

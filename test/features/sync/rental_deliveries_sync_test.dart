@@ -285,11 +285,7 @@ void main() {
         'before the container movements; their cancellations after the '
         'container movements', () {
       final names = [
-        for (final p in SyncEngine.defaultPushers(
-          db,
-          rentalSubscription: true,
-          rentalDeliveries: true,
-        ))
+        for (final p in SyncEngine.defaultPushers(db, rentalDeliveries: true))
           p.wireKey,
       ];
       final deliveries = names.indexOf('rental_deliveries');
@@ -303,17 +299,12 @@ void main() {
     });
 
     test('with the flag off neither is pushed', () {
-      for (final rentalSubscription in [false, true]) {
-        final names = [
-          for (final p in SyncEngine.defaultPushers(
-            db,
-            rentalSubscription: rentalSubscription,
-          ))
-            p.wireKey,
-        ];
-        expect(names, isNot(contains('rental_deliveries')));
-        expect(names, isNot(contains('rental_delivery_cancellations')));
-      }
+      final names = [
+        for (final p in SyncEngine.defaultPushers(db, rentalDeliveries: false))
+          p.wireKey,
+      ];
+      expect(names, isNot(contains('rental_deliveries')));
+      expect(names, isNot(contains('rental_delivery_cancellations')));
     });
   });
 
@@ -863,13 +854,8 @@ void main() {
       'balance': balance,
       'last_movement_id': lastMovement,
     };
-    SyncService rentalSync() => SyncService(
-      dio,
-      db,
-      today: () => now,
-      rentalSubscription: true,
-      rentalDeliveries: true,
-    );
+    SyncService rentalSync() =>
+        SyncService(dio, db, today: () => now, rentalDeliveries: true);
 
     for (final dismissed in [false, true]) {
       test('P1 a delivery the server rejected cannot be cancelled'

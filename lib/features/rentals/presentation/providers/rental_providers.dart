@@ -45,25 +45,17 @@ final activeRentalUnitsProvider = StreamProvider<Map<String, int>>(
 );
 
 /// The container types the active rentals of a customer lend (the
-/// dispenser): a return dialog shows them locked (S12 b). With the rental
-/// subscription off there are no rentals, so the database is not read.
+/// dispenser): a return dialog shows them locked (S12 b).
 final customerLentContainerTypesProvider =
     StreamProvider.family<Set<String>, String>((ref, customerId) {
-      if (!ref.watch(rentalSubscriptionEnabledProvider)) {
-        return Stream.value(const {});
-      }
       return ref
           .watch(rentalRepositoryProvider)
           .watchLentContainerTypes(customerId);
     });
 
 /// Reads the types a customer cannot hand back with a loose return; the
-/// use cases of those returns refuse them (S12 b). None with the rental
-/// subscription off.
+/// use cases of those returns refuse them (S12 b).
 final lockedReturnTypesProvider = Provider<LockedReturnTypes>((ref) {
-  if (!ref.watch(rentalSubscriptionEnabledProvider)) {
-    return noLockedReturnTypes;
-  }
   return ref.watch(rentalRepositoryProvider).lentContainerTypes;
 });
 
