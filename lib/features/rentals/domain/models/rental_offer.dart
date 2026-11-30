@@ -11,6 +11,7 @@ class RentalOffer {
     this.containerType,
     this.includedProductId,
     this.includedProductName,
+    this.includedContainerType,
     this.includedQuantity = 0,
   });
 
@@ -26,6 +27,11 @@ class RentalOffer {
   final String? includedProductId;
   final String? includedProductName;
 
+  /// Catalog code of the included product's container (the 20L bidón): the
+  /// only container the customer hands back when the rental starts; null
+  /// when it has none.
+  final String? includedContainerType;
+
   /// Units of [includedProductId] credited when it starts.
   final int includedQuantity;
 
@@ -37,6 +43,7 @@ class RentalOffer {
       other.containerType == containerType &&
       other.includedProductId == includedProductId &&
       other.includedProductName == includedProductName &&
+      other.includedContainerType == includedContainerType &&
       other.includedQuantity == includedQuantity;
 
   @override
@@ -46,6 +53,7 @@ class RentalOffer {
     containerType,
     includedProductId,
     includedProductName,
+    includedContainerType,
     includedQuantity,
   );
 }

@@ -255,12 +255,19 @@ class DriftRentalRepository implements RentalRepository {
         : await (_db.select(_db.productTable)
                 ..where((t) => t.productId.equals(inclusion.includedProductId)))
               .getSingleOrNull();
+    final includedTypeId = included?.containerTypeId;
+    final includedType = includedTypeId == null
+        ? null
+        : await (_db.select(
+            _db.containerTypeTable,
+          )..where((t) => t.id.equals(includedTypeId))).getSingleOrNull();
     return RentalOffer(
       productId: product.productId,
       productName: product.name,
       containerType: type?.code,
       includedProductId: included?.productId,
       includedProductName: included?.name,
+      includedContainerType: includedType?.code,
       includedQuantity: included == null ? 0 : inclusion!.quantity,
     );
   }

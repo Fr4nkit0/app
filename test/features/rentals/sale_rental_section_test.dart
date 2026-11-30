@@ -69,29 +69,39 @@ void main() {
     expect(find.text('Alquiler dispenser'), findsWidgets);
   });
 
-  testWidgets('the sheet from the sale offers the containers the customer '
-      'holds back, read from the device though nothing else on screen '
-      'watches them (S6 a)', (tester) async {
+  testWidgets('the sheet from the sale offers back only the bidón the '
+      'rental lends, read from the device though nothing else on screen '
+      'watches the custody (S6 a, S11)', (tester) async {
+    const lending = RentalOffer(
+      productId: 'rental',
+      productName: 'Alquiler dispenser',
+      includedProductId: 'water',
+      includedProductName: 'Bidón 20L',
+      includedContainerType: 'BIDON_20L',
+      includedQuantity: 4,
+    );
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     await tester.runAsync(() async {
-      await db
-          .into(db.containerTypeTable)
-          .insert(
-            ContainerTypeTableCompanion.insert(
-              id: const drift.Value(1),
-              code: 'BIDON_20L',
-            ),
-          );
-      await db
-          .into(db.customerContainerBalanceTable)
-          .insert(
-            CustomerContainerBalanceTableCompanion.insert(
-              customerId: 'cust-1',
-              containerType: 'BIDON_20L',
-              quantity: const drift.Value(2),
-            ),
-          );
+      for (final (id, code) in [(1, 'BIDON_20L'), (2, 'SIFON')]) {
+        await db
+            .into(db.containerTypeTable)
+            .insert(
+              ContainerTypeTableCompanion.insert(
+                id: drift.Value(id),
+                code: code,
+              ),
+            );
+        await db
+            .into(db.customerContainerBalanceTable)
+            .insert(
+              CustomerContainerBalanceTableCompanion.insert(
+                customerId: 'cust-1',
+                containerType: code,
+                quantity: const drift.Value(2),
+              ),
+            );
+      }
     });
     await tester.pumpWidget(
       ProviderScope(
@@ -102,7 +112,7 @@ void main() {
             (ref, id) => Stream.value(const []),
           ),
           rentalOffersProvider.overrideWith(
-            (ref) => Stream.value(const [offer]),
+            (ref) => Stream.value(const [lending]),
           ),
         ],
         child: MaterialApp(
@@ -110,23 +120,32 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // A failed expectation must still unmount before the database closes:
+    // otherwise its watched queries keep it busy and the close never ends.
+    try {
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dar de alta el alquiler'));
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
 
-    await tester.tap(find.text('Dar de alta el alquiler'));
-    for (var i = 0; i < 5; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      expect(find.text('Envases que devuelve'), findsOneWidget);
+      expect(
+        find.byKey(StartRentalSheet.returnCountKey('BIDON_20L')),
+        findsOneWidget,
       );
-      await tester.pump(const Duration(milliseconds: 300));
+      // Held too, but not what the rental lends.
+      expect(
+        find.byKey(StartRentalSheet.returnCountKey('SIFON')),
+        findsNothing,
+      );
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(Duration.zero);
     }
-
-    expect(find.text('Envases que devuelve'), findsOneWidget);
-    expect(
-      find.byKey(StartRentalSheet.returnCountKey('BIDON_20L')),
-      findsOneWidget,
-    );
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(Duration.zero);
   });
 
   testWidgets('a customer with an active rental gets no start action', (

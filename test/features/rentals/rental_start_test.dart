@@ -306,6 +306,35 @@ void main() {
     });
   });
 
+  group('the rental offer (S11)', () {
+    test('carries the container of its included bidones, the only one '
+        'handed back at the start', () async {
+      final repository = DriftRentalRepository(db);
+
+      final watched = (await repository.watchRentalOffers().first).single;
+      final found = await repository.findOffer('rental');
+
+      for (final offer in [watched, found!]) {
+        expect(offer.containerType, 'FRIO_Y_CALOR');
+        expect(offer.includedProductId, 'water');
+        expect(offer.includedContainerType, 'BIDON_20L');
+      }
+    });
+
+    test('an included product without a container leaves it empty', () async {
+      await (db.update(
+        db.productTable,
+      )..where((t) => t.productId.equals('water'))).write(
+        const ProductTableCompanion(containerTypeId: drift.Value(null)),
+      );
+
+      final offer = await DriftRentalRepository(db).findOffer('rental');
+
+      expect(offer!.includedProductId, 'water');
+      expect(offer.includedContainerType, isNull);
+    });
+  });
+
   group('containers handed back at the start (S6 a)', () {
     Future<void> holds(String code, int quantity) => db
         .into(db.customerContainerBalanceTable)

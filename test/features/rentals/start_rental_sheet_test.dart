@@ -16,6 +16,7 @@ void main() {
     containerType: 'FRIO_Y_CALOR',
     includedProductId: 'water',
     includedProductName: 'Bidón 20L',
+    includedContainerType: 'BIDON_20L',
     includedQuantity: 4,
   );
   const types = [
@@ -74,33 +75,24 @@ void main() {
       .widget<Text>(find.byKey(StartRentalSheet.returnCountKey(code)))
       .data!;
 
-  testWidgets('lists only the types the customer holds, in catalog order, '
-      'each from 0 up to the custody', (tester) async {
+  testWidgets('lists only the bidón the rental lends, from 0 up to the '
+      'custody; other held types are not offered', (tester) async {
     final result = await pumpSheet(
       tester,
       custody: const {
         'FRIO_Y_CALOR': 1,
         'BIDON_20L': 2,
-        'SIFON': 0,
-        ContainerType.skeletonCode: -1,
+        'SIFON': 3,
+        ContainerType.skeletonCode: 1,
       },
     );
     await open(tester);
 
     expect(find.text('Envases que devuelve'), findsOneWidget);
-    expect(find.byKey(StartRentalSheet.returnCountKey('SIFON')), findsNothing);
-    expect(
-      find.byKey(StartRentalSheet.returnCountKey(ContainerType.skeletonCode)),
-      findsNothing,
-    );
-    expect(find.text('Bidón 20L'), findsOneWidget);
-    expect(find.text('Dispenser'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('Bidón 20L')).dy,
-      lessThan(tester.getTopLeft(find.text('Dispenser')).dy),
-    );
+    for (final code in ['SIFON', 'FRIO_Y_CALOR', ContainerType.skeletonCode]) {
+      expect(find.byKey(StartRentalSheet.returnCountKey(code)), findsNothing);
+    }
     expect(count(tester, 'BIDON_20L'), '0');
-    expect(count(tester, 'FRIO_Y_CALOR'), '0');
 
     final more = find.byKey(StartRentalSheet.returnMoreKey('BIDON_20L'));
     for (var i = 0; i < 3; i++) {

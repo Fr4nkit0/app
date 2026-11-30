@@ -53,9 +53,9 @@ Future<StartRentalChoice?> showStartRentalSheet(
 /// or leaving it as debt. Without a known fee there is nothing to choose:
 /// the system charges it.
 ///
-/// "Envases que devuelve" (S6 a) lists the catalog types the customer held
-/// before the start, each from 0 up to that custody; hidden when they hold
-/// nothing.
+/// "Envases que devuelve" (S6 a) lists only the container of the rental's
+/// included bidones (the 20L bidón), from 0 up to what the customer held
+/// before the start; hidden when they hold none.
 class StartRentalSheet extends StatefulWidget {
   const StartRentalSheet({
     super.key,
@@ -164,16 +164,21 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
     super.dispose();
   }
 
-  /// The catalog types held before the start, with their custody.
-  late final List<(ContainerType, int)> _returnable = [
+  /// The container the selected rental lends with its bidones (the 20L
+  /// bidón), when the customer held some before the start, with that
+  /// custody: nobody hands back more than they hold, nor other types.
+  List<(ContainerType, int)> get _returnable => [
     for (final type in widget.containerTypes)
-      if ((widget.custody[type.code] ?? 0) case final held when held > 0)
-        (type, held),
+      if (type.code == _offer.includedContainerType)
+        if ((widget.custody[type.code] ?? 0) case final held when held > 0)
+          (type, held),
   ];
 
   void _select(RentalOffer offer) => setState(() {
     _offer = offer;
     _bidones = offer.includedQuantity;
+    // Another product may lend another container.
+    _returns.clear();
     // Another product has another fee: the driver chooses again.
     _payNow = null;
     _resetMethod(null);
