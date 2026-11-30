@@ -1434,6 +1434,224 @@ void main() {
       expect(emissions.last.map((s) => s.id), ['stop-other', 'stop-closed']);
     });
   });
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // S7 — the customer's time window for the route date's weekday
+  // ──────────────────────────────────────────────────────────────────────────
+
+  group('watchDayStops — customer time window (S7)', () {
+    // Wednesday: the seeded mock-customer-3 prefers Wednesday 09:00–13:00,
+    // mock-customer-1 only Monday.
+    final wednesday = DateTime(2026, 10, 28, 7);
+    late RouteRepository repo;
+
+    setUp(() async {
+      repo = DriftRouteRepository(db, now: () => wednesday);
+      await insertRoute('route-wed', '2026-10-28');
+    });
+
+    Future<void> insertPreference(
+      String id,
+      String customerId, {
+      required int day,
+      required String start,
+      String? end,
+      bool enabled = true,
+    }) => db
+        .into(db.customerPreferenceTable)
+        .insert(
+          CustomerPreferenceTableCompanion.insert(
+            customerPreferenceId: drift.Value(id),
+            customerId: drift.Value(customerId),
+            dayOfWeek: drift.Value(day),
+            timeWindowStart: start,
+            timeWindowEnd: drift.Value(end),
+            enabled: drift.Value(enabled),
+          ),
+        );
+
+    Future<RouteStop> stopOf(String customerId) async {
+      final stops = await repo.watchDayStops().first;
+      return stops.singleWhere((s) => s.customer.id == customerId);
+    }
+
+    test('carries the window of the route weekday', () async {
+      await insertStop(
+        stopId: 'stop-3',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-3',
+        scheduledAt: DateTime(2026, 10, 28, 8, 15),
+        scheduledTime: '08:15:00',
+      );
+
+      final stop = await stopOf('mock-customer-3');
+
+      expect(stop.timeWindow?.start, '09:00');
+      expect(stop.timeWindow?.end, '13:00');
+      expect(stop.timeLabel, '09:00 – 13:00');
+    });
+
+    test('without a window that weekday it keeps the scheduled time', () async {
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(2026, 10, 28, 8, 15),
+        scheduledTime: '08:15:00',
+      );
+
+      final stop = await stopOf('mock-customer-1');
+
+      expect(stop.timeWindow, isNull);
+      expect(stop.timeLabel, '08:15');
+    });
+
+    test(
+      'a disabled window or one without an end or a start is not shown',
+      () async {
+        await insertPreference(
+          'p-off',
+          'mock-customer-1',
+          day: 3,
+          start: '08:00',
+          end: '10:00',
+          enabled: false,
+        );
+        await insertPreference(
+          'p-open',
+          'mock-customer-2',
+          day: 3,
+          start: '10:00',
+        );
+        await insertPreference(
+          'p-until',
+          'mock-customer-4',
+          day: 3,
+          start: '00:00',
+          end: '11:00',
+        );
+        for (final (i, customer) in [
+          'mock-customer-1',
+          'mock-customer-2',
+          'mock-customer-4',
+        ].indexed) {
+          await insertStop(
+            stopId: 'stop-$i',
+            routeId: 'route-wed',
+            customerId: customer,
+            sequence: i,
+            scheduledAt: DateTime(2026, 10, 28, 9),
+            scheduledTime: '09:00:00',
+          );
+        }
+
+        final stops = await repo.watchDayStops().first;
+
+        expect(stops.map((s) => s.timeWindow), everyElement(isNull));
+        expect(stops.map((s) => s.timeLabel), everyElement('09:00'));
+      },
+    );
+
+    test('with two windows that day the earliest is shown, as HH:mm', () async {
+      await insertPreference(
+        'p-late',
+        'mock-customer-1',
+        day: 3,
+        start: '16:00:00',
+        end: '18:00:00',
+      );
+      await insertPreference(
+        'p-early',
+        'mock-customer-1',
+        day: 3,
+        start: '8:15:00',
+        end: '10:30:00',
+      );
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(2026, 10, 28, 9),
+      );
+
+      expect((await stopOf('mock-customer-1')).timeLabel, '08:15 – 10:30');
+    });
+
+    test('a stop without a scheduled time shows the window', () async {
+      await insertStop(
+        stopId: 'stop-3',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-3',
+        scheduledAt: DateTime(2026, 10, 28),
+      );
+
+      final stop = await stopOf('mock-customer-3');
+
+      expect(stop.hasScheduledTime, isFalse);
+      expect(stop.timeLabel, '09:00 – 13:00');
+    });
+
+    test(
+      'the order still follows the scheduled time, not the window',
+      () async {
+        await insertPreference(
+          'p-1',
+          'mock-customer-1',
+          day: 3,
+          start: '07:00',
+          end: '08:00',
+        );
+        await insertStop(
+          stopId: 'stop-early-window-late-time',
+          routeId: 'route-wed',
+          customerId: 'mock-customer-1',
+          scheduledAt: DateTime(2026, 10, 28, 11),
+          scheduledTime: '11:00:00',
+        );
+        await insertStop(
+          stopId: 'stop-late-window-early-time',
+          routeId: 'route-wed',
+          customerId: 'mock-customer-3',
+          sequence: 2,
+          scheduledAt: DateTime(2026, 10, 28, 8),
+          scheduledTime: '08:00:00',
+        );
+
+        final stops = await repo.watchDayStops().first;
+
+        expect(stops.map((s) => s.id), [
+          'stop-late-window-early-time',
+          'stop-early-window-late-time',
+        ]);
+      },
+    );
+
+    test('re-emits when the customer changes the window', () async {
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-wed',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(2026, 10, 28, 9),
+        scheduledTime: '09:00:00',
+      );
+      final emissions = <List<RouteStop>>[];
+      final sub = repo.watchDayStops().listen(emissions.add);
+      addTearDown(sub.cancel);
+      await Future.delayed(const Duration(milliseconds: 30));
+      expect(emissions.last.single.timeLabel, '09:00');
+
+      await insertPreference(
+        'p-new',
+        'mock-customer-1',
+        day: 3,
+        start: '08:15',
+        end: '10:30',
+      );
+      await Future.delayed(const Duration(milliseconds: 30));
+
+      expect(emissions.last.single.timeLabel, '08:15 – 10:30');
+    });
+  });
 }
 
 // ──────────────────────────────────────────────────────────────────────────

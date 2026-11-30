@@ -45,10 +45,7 @@ class NextStopCard extends StatelessWidget {
         ? null
         : customer.addresses.first;
     final showsDebt = rentalSummary == null && customer.debtAmount > 0;
-    final time = stop.scheduledAt;
-    final timeLabel =
-        '${time.hour.toString().padLeft(2, '0')}:'
-        '${time.minute.toString().padLeft(2, '0')}';
+    final timeLabel = stop.timeLabel;
 
     return Container(
       decoration: _heroDecoration(context),
@@ -106,7 +103,7 @@ class NextStopCard extends StatelessWidget {
                 StopRequestedLabel(stop: stop, fontSize: 14),
                 if (rentalSummary case final summary?)
                   RentalSummaryLabel(text: summary, fontSize: 14),
-                if (stop.hasScheduledTime) ...[
+                if (timeLabel != null) ...[
                   const SizedBox(height: 8),
                   Text(
                     'Programada $timeLabel',

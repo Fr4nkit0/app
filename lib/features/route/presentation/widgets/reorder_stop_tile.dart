@@ -19,9 +19,10 @@ class ReorderStopTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.marilin;
     final street = _primaryStreet();
+    final timeLabel = stop.timeLabel;
     final details = [
       ?street,
-      if (stop.hasScheduledTime) '${_formatTime(stop.scheduledAt)} hs',
+      if (timeLabel != null) '$timeLabel hs',
     ].join(' · ');
 
     return Padding(
@@ -104,10 +105,6 @@ class ReorderStopTile extends StatelessWidget {
     final street = address.street?.trim();
     return (street == null || street.isEmpty) ? null : street;
   }
-
-  static String _formatTime(DateTime time) =>
-      '${time.hour.toString().padLeft(2, '0')}:'
-      '${time.minute.toString().padLeft(2, '0')}';
 }
 
 class _PositionBadge extends StatelessWidget {
