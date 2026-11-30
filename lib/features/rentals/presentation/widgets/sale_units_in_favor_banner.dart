@@ -5,13 +5,13 @@ import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 
-/// "Tiene 2 bidones a favor del alquiler. Si los entregás, se registran como
-/// entrega de alquiler, no como venta." for [units] above zero.
-String unitsInFavorBannerText(int units) => units == 1
-    ? 'Tiene 1 bidón a favor del alquiler. Si lo entregás, se registra como '
-          'entrega de alquiler, no como venta.'
-    : 'Tiene $units bidones a favor del alquiler. Si los entregás, se '
-          'registran como entrega de alquiler, no como venta.';
+/// "Tiene 2 bidones a favor del alquiler. Si todo lo que entregás sale de
+/// ahí, se registra como entrega de alquiler, sin cobro." for [units] above
+/// zero. A mixed sale stays a sale, hence the "si todo".
+String unitsInFavorBannerText(int units) =>
+    'Tiene ${units == 1 ? '1 bidón' : '$units bidones'} a favor del '
+    'alquiler. Si todo lo que entregás sale de ahí, se registra como entrega '
+    'de alquiler, sin cobro.';
 
 /// Inside a sale, tells the driver that the units in favor of [customerId]
 /// are handed over as a rental delivery, not sold (S10). Nothing without

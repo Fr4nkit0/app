@@ -101,8 +101,8 @@ void main() {
   }
 
   const twoInFavor =
-      'Tiene 2 bidones a favor del alquiler. Si los entregás, se registran '
-      'como entrega de alquiler, no como venta.';
+      'Tiene 2 bidones a favor del alquiler. Si todo lo que entregás sale de '
+      'ahí, se registra como entrega de alquiler, sin cobro.';
 
   testWidgets('a customer with units in favor sees the banner above '
       'PRODUCTOS', (tester) async {
@@ -124,8 +124,8 @@ void main() {
 
     expect(
       find.text(
-        'Tiene 1 bidón a favor del alquiler. Si lo entregás, se registra '
-        'como entrega de alquiler, no como venta.',
+        'Tiene 1 bidón a favor del alquiler. Si todo lo que entregás sale de '
+        'ahí, se registra como entrega de alquiler, sin cobro.',
       ),
       findsOneWidget,
     );

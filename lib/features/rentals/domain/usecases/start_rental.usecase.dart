@@ -198,6 +198,24 @@ class StartRentalUseCase {
             visitId: visitId,
           ),
         );
+      } else if (dispenser != null) {
+        // A returned dispenser goes alone either way: like the delivered
+        // one, it never travels with the rental delivery, so cancelling the
+        // delivery does not undo it.
+        final returnedDispensers = takeReturned(dispenser);
+        if (returnedDispensers > 0) {
+          await _inventory.recordContainerMovement(
+            ContainerMovement(
+              id: _newId(),
+              customerId: customer.id,
+              containerType: dispenser,
+              deliveredQuantity: 0,
+              returnedQuantity: returnedDispensers,
+              createdAt: at,
+              visitId: visitId,
+            ),
+          );
+        }
       }
       final bidonesMovements = [
         if (included?.containerType case final type?)
