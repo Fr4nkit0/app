@@ -37,7 +37,7 @@ class RouteStopCard extends StatelessWidget {
   final bool holdsRecords;
 
   /// The customer's rental summary, which carries the debt too; null for a
-  /// customer without an active rental or with the rental flag off.
+  /// customer without an active rental.
   final String? rentalSummary;
 
   /// The plain debt shows only when the rental summary does not carry it.

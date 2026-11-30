@@ -43,11 +43,10 @@ class SyncService {
     this._dio,
     this._db, {
     DateTime Function()? today,
-    this.rentalSubscription = rentalSubscriptionEnabled,
     this.rentalDeliveries = rentalDeliveriesEnabled,
   }) : _today = today ?? DateTime.now,
        _catalogs = CatalogsApplier(_db),
-       _products = ProductApplier(_db, readsRental: rentalSubscription),
+       _products = ProductApplier(_db),
        _inclusions = ProductInclusionApplier(_db),
        _productCredits = ProductCreditApplier(_db),
        _rentals = CustomerRentalApplier(_db),
@@ -74,12 +73,6 @@ class SyncService {
        _containerLoads = TruckContainerLoadApplier(_db);
 
   static const pullCursorKey = 'pull_cursor';
-
-  /// Whether the rental entities are downloaded (S14): `is_rental`,
-  /// `product_inclusions`, `customer_product_credits` and
-  /// `customer_rentals`. Off, they are ignored even when the server sends
-  /// them.
-  final bool rentalSubscription;
 
   /// Whether the rental deliveries are downloaded (S5): the bootstrap's
   /// `rental_deliveries`, the `rental_delivery_id` of its container
@@ -124,7 +117,9 @@ class SyncService {
     _agreements,
     _cancellations,
     _balances,
-    if (rentalSubscription) ...[_inclusions, _productCredits, _rentals],
+    _inclusions,
+    _productCredits,
+    _rentals,
     _routes,
     _stops,
     _truckInventory,
@@ -183,22 +178,18 @@ class SyncService {
           context,
         );
         await _balances.reconcileCustomer(customerId, c);
-        if (rentalSubscription) {
-          await _rentals.replaceForCustomer(
-            customerId,
-            _listOrNull(c, 'rentals'),
-            context,
-          );
-          await _productCredits.replaceForCustomer(
-            customerId,
-            _listOrNull(c, 'product_credits'),
-            context,
-          );
-        }
+        await _rentals.replaceForCustomer(
+          customerId,
+          _listOrNull(c, 'rentals'),
+          context,
+        );
+        await _productCredits.replaceForCustomer(
+          customerId,
+          _listOrNull(c, 'product_credits'),
+          context,
+        );
       }
-      if (rentalSubscription) {
-        await _inclusions.store(jsonList(data['product_inclusions']), context);
-      }
+      await _inclusions.store(jsonList(data['product_inclusions']), context);
       final route = data['route'] as Json?;
       if (route != null) {
         final routeId = await _routes.upsert(route, context);
@@ -299,7 +290,6 @@ final syncServiceProvider = Provider<SyncService>((ref) {
     ref.watch(dioProvider),
     ref.watch(databaseProvider),
     today: ref.watch(clockProvider),
-    rentalSubscription: ref.watch(rentalSubscriptionEnabledProvider),
     rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
   );
 });

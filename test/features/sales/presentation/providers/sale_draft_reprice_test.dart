@@ -20,7 +20,9 @@ void main() {
   SaleDraft draft() => container.read(saleDraftProvider.notifier);
 
   setUp(() {
-    container = ProviderContainer(overrides: [unloadedCustomerBalances]);
+    container = ProviderContainer(
+      overrides: [unloadedUnitsInFavor, unloadedCustomerBalances],
+    );
     addTearDown(container.dispose);
     draft().selectCustomer(
       Customer(

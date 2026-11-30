@@ -207,7 +207,6 @@ void main() {
       pushers: SyncEngine.defaultPushers(
         db,
         today: () => now,
-        rentalSubscription: true,
         rentalDeliveries: true,
       ),
     ).push();

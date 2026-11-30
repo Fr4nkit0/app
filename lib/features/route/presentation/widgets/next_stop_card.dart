@@ -29,7 +29,7 @@ class NextStopCard extends StatelessWidget {
   final RouteStop stop;
 
   /// The customer's rental summary, which carries the debt too; null for a
-  /// customer without an active rental or with the rental flag off.
+  /// customer without an active rental.
   final String? rentalSummary;
 
   /// Containers at the customer's location; the item is hidden at 0.

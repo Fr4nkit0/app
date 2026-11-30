@@ -359,13 +359,7 @@ void main() {
 
     test('the push order is unchanged', () {
       expect(
-        [
-          for (final p in SyncEngine.defaultPushers(
-            db,
-            rentalSubscription: true,
-          ))
-            p.wireKey,
-        ],
+        [for (final p in SyncEngine.defaultPushers(db)) p.wireKey],
         [
           'customers',
           'customer_addresses',
@@ -780,11 +774,7 @@ void main() {
     test('rental starts go after the visits and before the sales, the '
         'rental deliveries and the container movements', () {
       final names = [
-        for (final p in SyncEngine.defaultPushers(
-          db,
-          rentalSubscription: true,
-          rentalDeliveries: true,
-        ))
+        for (final p in SyncEngine.defaultPushers(db, rentalDeliveries: true))
           p.wireKey,
       ];
       final starts = names.indexOf('customer_rental_starts');

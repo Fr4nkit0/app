@@ -457,7 +457,6 @@ void main() {
         ProviderScope(
           overrides: [
             databaseProvider.overrideWithValue(db),
-            rentalSubscriptionEnabledProvider.overrideWithValue(true),
             rentalDeliveriesEnabledProvider.overrideWithValue(rentalDeliveries),
           ],
           child: MaterialApp(

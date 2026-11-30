@@ -26,7 +26,7 @@ void main() {
   late ProviderContainer container;
   setUp(
     () => container = ProviderContainer(
-      overrides: [unloadedCustomerBalances],
+      overrides: [unloadedUnitsInFavor, unloadedCustomerBalances],
     ),
   );
   tearDown(() => container.dispose());

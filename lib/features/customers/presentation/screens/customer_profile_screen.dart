@@ -1,6 +1,5 @@
 import 'package:app/features/customers/presentation/widgets/customer_name_text.dart';
 import 'package:app/core/providers/clock_provider.dart';
-import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
@@ -39,8 +38,7 @@ import 'package:app/features/payments/presentation/register_debt_payment.dart';
 import 'package:app/features/rentals/presentation/widgets/customer_rental_section.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
 
-/// The tabs under the profile header, in order. [rental] shows only with the
-/// rental subscription on.
+/// The tabs under the profile header, in order.
 enum _ProfileTab {
   history('Historial'),
   preferences('Preferencias'),
@@ -570,17 +568,8 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     );
   }
 
-  /// The tabs shown: the rental's own only with the subscription on.
-  List<_ProfileTab> get _tabs {
-    final rental = ref.watch(rentalSubscriptionEnabledProvider);
-    return [
-      for (final tab in _ProfileTab.values)
-        if (tab != _ProfileTab.rental || rental) tab,
-    ];
-  }
-
   Widget _buildTabBar() {
-    final tabs = _tabs;
+    const tabs = _ProfileTab.values;
     return Container(
       color: context.marilin.surface,
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -643,12 +632,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   Widget _buildTabContent(Customer customer) {
-    // A tab hidden since it was picked (the subscription turned off) falls
-    // back to the history.
-    final tab = _tabs.contains(_selectedTab)
-        ? _selectedTab
-        : _ProfileTab.history;
-    return switch (tab) {
+    return switch (_selectedTab) {
       _ProfileTab.history => _buildHistoryTab(customer),
       _ProfileTab.preferences => _buildPreferencesTab(customer),
       _ProfileTab.agreements => CustomerAgreementsTab(customerId: customer.id),

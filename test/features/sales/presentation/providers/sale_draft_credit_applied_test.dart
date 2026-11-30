@@ -15,6 +15,7 @@ import 'package:app/features/sales/domain/models/sale_item.dart';
 import 'package:app/features/sales/domain/usecases/register_sale.usecase.dart';
 import 'package:app/features/sales/presentation/providers/register_sale_usecase_provider.dart';
 import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
+import '../../../../support/customer_balances.dart';
 
 class _RecordingRegisterSale implements RegisterSaleUseCase {
   final calls = <({Sale sale, int debtAmount})>[];
@@ -33,12 +34,7 @@ class _RecordingRegisterSale implements RegisterSaleUseCase {
 /// Credit in the customer's favor applied to the sale (S2, S9): a sale of
 /// 17500 for a customer whose account is at [balance] before it.
 void main() {
-  const product = Product(
-    id: 'p1',
-    name: 'Pack',
-    unitLabel: 'u',
-    price: 17500,
-  );
+  const product = Product(id: 'p1', name: 'Pack', unitLabel: 'u', price: 17500);
   Customer customerFor(String id) =>
       Customer(id: id, name: id, addresses: const [], preferences: const []);
 
@@ -51,6 +47,7 @@ void main() {
     balances = {};
     container = ProviderContainer(
       overrides: [
+        unloadedUnitsInFavor,
         registerSaleUseCaseProvider.overrideWithValue(useCase),
         customerBalanceProvider.overrideWith(
           (ref, id) => balances
@@ -161,17 +158,20 @@ void main() {
       expect(state().customerBalance, 0, reason: 'the draft starts over');
     });
 
-    test('a partial commit sends the collected amount and the credit', () async {
-      notifier()
-        ..setPaymentMethod(PaymentMethod.cash)
-        ..setCollectedAmount(10000);
+    test(
+      'a partial commit sends the collected amount and the credit',
+      () async {
+        notifier()
+          ..setPaymentMethod(PaymentMethod.cash)
+          ..setCollectedAmount(10000);
 
-      await notifier().commit();
+        await notifier().commit();
 
-      final sale = useCase.calls.single.sale;
-      expect(sale.creditApplied, 500);
-      expect(sale.settlement.cash, 10000);
-    });
+        final sale = useCase.calls.single.sale;
+        expect(sale.creditApplied, 500);
+        expect(sale.settlement.cash, 10000);
+      },
+    );
 
     test('credit (fiado) also consumes the credit first', () async {
       notifier().setPaymentMethod(PaymentMethod.credit);

@@ -45,7 +45,6 @@ void main() {
       overrides: [
         databaseProvider.overrideWithValue(db),
         clockProvider.overrideWithValue(() => now),
-        rentalSubscriptionEnabledProvider.overrideWithValue(true),
         rentalDeliveriesEnabledProvider.overrideWithValue(true),
       ],
     );
@@ -210,7 +209,6 @@ void main() {
       db: db,
       sync: SyncService(dio, db),
       now: () => now,
-      rentalSubscription: true,
       rentalDeliveries: true,
     );
     try {

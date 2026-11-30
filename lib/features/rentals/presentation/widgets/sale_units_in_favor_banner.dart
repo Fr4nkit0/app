@@ -24,8 +24,7 @@ class SaleUnitsInFavorBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(rentalDeliveriesEnabledProvider) ||
-        !ref.watch(rentalSubscriptionEnabledProvider)) {
+    if (!ref.watch(rentalDeliveriesEnabledProvider)) {
       return const SizedBox.shrink();
     }
     final units =

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
@@ -126,7 +125,6 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          rentalSubscriptionEnabledProvider.overrideWithValue(true),
           customerActiveRentalsProvider.overrideWith(
             (ref, id) => Stream.value(const []),
           ),

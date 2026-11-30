@@ -33,8 +33,8 @@ void main() {
       'is_rental': true,
     };
 
-    test('is stored when the flag is on', () async {
-      await ProductApplier(db, readsRental: true).applyChanges({
+    test('is stored', () async {
+      await ProductApplier(db).applyChanges({
         'products': [row],
       }, await pullContext(db));
 
@@ -44,16 +44,6 @@ void main() {
       expect(product.isRental, isTrue);
     });
 
-    test('is ignored when the flag is off', () async {
-      await ProductApplier(db).applyChanges({
-        'products': [row],
-      }, await pullContext(db));
-
-      final product = await (db.select(
-        db.productTable,
-      )..where((t) => t.productId.equals('rental'))).getSingle();
-      expect(product.isRental, isFalse);
-    });
   });
 
   test('product_inclusions are stored by server id with local products', () async {
@@ -325,7 +315,7 @@ void main() {
       ],
     };
 
-    SyncService service({required bool flag}) {
+    SyncService service() {
       final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
         ..httpClientAdapter = FakeHttpAdapter(
           (_) => FakeHttpAdapter.json(200, {
@@ -338,11 +328,11 @@ void main() {
             },
           }),
         );
-      return SyncService(dio, db, rentalSubscription: flag);
+      return SyncService(dio, db);
     }
 
-    test('a pull stores the rental entities with the flag on', () async {
-      await service(flag: true).pull();
+    test('a pull stores the rental entities', () async {
+      await service().pull();
 
       expect(await db.select(db.productInclusionTable).get(), hasLength(1));
       expect(
@@ -356,17 +346,6 @@ void main() {
       expect(rental.isRental, isTrue);
     });
 
-    test('a pull ignores them with the flag off', () async {
-      await service(flag: false).pull();
-
-      expect(await db.select(db.productInclusionTable).get(), isEmpty);
-      expect(await db.select(db.customerProductCreditTable).get(), isEmpty);
-      expect(await db.select(db.customerRentalTable).get(), isEmpty);
-      final rental = await (db.select(
-        db.productTable,
-      )..where((t) => t.serverId.equals(3))).getSingle();
-      expect(rental.isRental, isFalse);
-    });
 
     test('a bootstrap without the rental entities stores none of them', () async {
       final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
@@ -383,7 +362,7 @@ void main() {
             },
           }),
         );
-      await SyncService(dio, db, rentalSubscription: true).bootstrap();
+      await SyncService(dio, db).bootstrap();
 
       expect(await db.select(db.customerRentalTable).get(), isEmpty);
       expect(await db.select(db.customerProductCreditTable).get(), isEmpty);
@@ -467,7 +446,7 @@ void main() {
             },
           }),
         );
-      await SyncService(dio, db, rentalSubscription: true).bootstrap();
+      await SyncService(dio, db).bootstrap();
 
       final rentals = await (db.select(
         db.customerRentalTable,
@@ -528,54 +507,9 @@ void main() {
             },
           }),
         );
-      await SyncService(dio, db, rentalSubscription: true).bootstrap();
-
-      expect(await db.select(db.customerProductCreditTable).get(), isEmpty);
-    });
-
-    test('a bootstrap with the flag off ignores them', () async {
-      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
-        ..httpClientAdapter = FakeHttpAdapter(
-          (_) => FakeHttpAdapter.json(200, {
-            'data': {
-              'products': [
-                {'id': 3, 'name': 'Alquiler', 'price': 43000, 'is_rental': true},
-              ],
-              'product_inclusions': [
-                {'id': 50, 'product_id': 3, 'included_product_id': 1, 'quantity': 4},
-              ],
-              'customers': [
-                {
-                  'id': 11,
-                  'name': 'Ana',
-                  'rentals': [
-                    {
-                      'id': 80,
-                      'customer_id': 11,
-                      'product_id': 3,
-                      'started_on': '2026-11-05',
-                      'next_charge_on': '2026-12-05',
-                      'enabled': true,
-                    },
-                  ],
-                  'product_credits': [
-                    {'id': 70, 'customer_id': 11, 'product_id': 1, 'balance': 4},
-                  ],
-                },
-              ],
-              'server_time': '2026-11-28T12:00:00+00:00',
-            },
-          }),
-        );
       await SyncService(dio, db).bootstrap();
 
-      expect(await db.select(db.customerRentalTable).get(), isEmpty);
       expect(await db.select(db.customerProductCreditTable).get(), isEmpty);
-      expect(await db.select(db.productInclusionTable).get(), isEmpty);
-      final rental = await (db.select(
-        db.productTable,
-      )..where((t) => t.serverId.equals(3))).getSingle();
-      expect(rental.isRental, isFalse);
     });
   });
 }

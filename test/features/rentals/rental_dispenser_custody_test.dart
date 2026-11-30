@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/errors/domain_failure.dart';
-import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
@@ -291,10 +290,7 @@ void main() {
 
     ProviderContainer providers() {
       final container = ProviderContainer(
-        overrides: [
-          databaseProvider.overrideWithValue(db),
-          rentalSubscriptionEnabledProvider.overrideWithValue(true),
-        ],
+        overrides: [databaseProvider.overrideWithValue(db)],
       );
       addTearDown(container.dispose);
       return container;

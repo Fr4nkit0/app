@@ -726,18 +726,12 @@ void main() {
       expect(plan.records.single.body['visit_uuid'], 'v-1');
     });
 
-    test('goes before sales and container movements, only with the flag', () {
-      final names = [
-        for (final p in SyncEngine.defaultPushers(db, rentalSubscription: true))
-          p.wireKey,
-      ];
+    test('goes before sales and container movements', () {
+      final names = [for (final p in SyncEngine.defaultPushers(db)) p.wireKey];
       final starts = names.indexOf('customer_rental_starts');
       expect(starts, isNonNegative);
       expect(starts, lessThan(names.indexOf('sales')));
       expect(starts, lessThan(names.indexOf('container_movements')));
-      expect([
-        for (final p in SyncEngine.defaultPushers(db)) p.wireKey,
-      ], isNot(contains('customer_rental_starts')));
     });
 
     Future<void> answer(String status, {int? serverId, String? error}) async {
@@ -922,15 +916,9 @@ void main() {
       expect(await pending(), isEmpty);
     });
 
-    test('goes last in the push, only with the flag', () {
-      final names = [
-        for (final p in SyncEngine.defaultPushers(db, rentalSubscription: true))
-          p.wireKey,
-      ];
+    test('goes last in the push', () {
+      final names = [for (final p in SyncEngine.defaultPushers(db)) p.wireKey];
       expect(names.last, 'customer_rental_schedules');
-      expect([
-        for (final p in SyncEngine.defaultPushers(db)) p.wireKey,
-      ], isNot(contains('customer_rental_schedules')));
     });
 
     for (final (error, shown) in [

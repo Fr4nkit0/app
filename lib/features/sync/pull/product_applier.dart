@@ -5,15 +5,11 @@ import 'pull_applier.dart';
 
 /// Products, matched by server id.
 class ProductApplier implements PullApplier {
-  ProductApplier(this._db, {this.readsRental = false});
+  ProductApplier(this._db);
 
   final AppDatabase _db;
 
-  /// Whether `is_rental` is stored (S14); off, every product stays a
-  /// regular one.
-  final bool readsRental;
-
-  Value<bool> _isRental(Json p) => readsRental && p.containsKey('is_rental')
+  Value<bool> _isRental(Json p) => p.containsKey('is_rental')
       ? Value(p['is_rental'] == true)
       : const Value.absent();
 

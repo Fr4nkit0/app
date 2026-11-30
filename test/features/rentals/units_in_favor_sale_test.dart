@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/domain/models/container_movement.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
@@ -128,10 +127,9 @@ void main() {
     late _RecordingRegisterSale useCase;
     late StreamController<List<UnitsInFavor>> units;
 
-    ProviderContainer containerWith({required bool flag}) {
+    ProviderContainer containerWith() {
       final container = ProviderContainer(
         overrides: [
-          rentalSubscriptionEnabledProvider.overrideWithValue(flag),
           registerSaleUseCaseProvider.overrideWithValue(useCase),
           customerBalanceProvider.overrideWith((ref, id) => Stream.value(0)),
           customerUnitsInFavorProvider.overrideWith((ref, id) => units.stream),
@@ -159,9 +157,9 @@ void main() {
       return notifier;
     }
 
-    test('with the flag on the units of the customer are applied and the '
-        'sale carries the prepaid units', () async {
-      final container = containerWith(flag: true);
+    test('the units of the customer are applied and the sale carries the '
+        'prepaid units', () async {
+      final container = containerWith();
       final notifier = await sell(container);
 
       expect(container.read(saleDraftProvider).total, 6500);
@@ -175,7 +173,7 @@ void main() {
     });
 
     test('the driver can turn them off for the sale', () async {
-      final container = containerWith(flag: true);
+      final container = containerWith();
       final notifier = await sell(container);
 
       notifier.setUseUnitsInFavor(false);
@@ -189,7 +187,7 @@ void main() {
 
     test('every unit from the units in favor is still a \$0 sale while '
         'rental deliveries are off (S1)', () async {
-      final container = containerWith(flag: true);
+      final container = containerWith();
       final notifier = container.read(saleDraftProvider.notifier)
         ..selectCustomer(customer('c-1'))
         ..setQuantity(const SaleItem(product: water, quantity: 0), 3);
@@ -205,17 +203,6 @@ void main() {
       expect(sale.total, 0);
       expect(sale.paymentMethod, PaymentMethod.cash);
       expect(sale.items.single.prepaidQuantity, 3);
-    });
-
-    test('with the flag off no units are applied', () async {
-      final container = containerWith(flag: false);
-      final notifier = await sell(container);
-
-      expect(container.read(saleDraftProvider).total, 19500);
-      expect(container.read(saleDraftProvider).unitsInFavor, isEmpty);
-      notifier.setPaymentMethod(PaymentMethod.cash);
-      await notifier.commit();
-      expect(useCase.sales.single.items.single.prepaidQuantity, 0);
     });
   });
 }

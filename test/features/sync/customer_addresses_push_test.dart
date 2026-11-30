@@ -333,12 +333,15 @@ void main() {
       'scheduled_visits',
       'route_stop_orders',
       'visits',
+      'customer_rental_starts',
       'sales',
       'container_movements',
       'payments',
       'sale_cancellations',
       'payment_cancellations',
       'balance_corrections',
+      'customer_rental_endings',
+      'customer_rental_schedules',
     ];
     expect(keys, [
       for (final k in serverOrder)

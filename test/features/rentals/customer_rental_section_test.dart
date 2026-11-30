@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
@@ -80,7 +79,6 @@ void main() {
 
   Future<void> pumpProfile(
     WidgetTester tester, {
-    required bool flag,
     bool openRentalTab = true,
   }) async {
     tester.view.physicalSize = const Size(1080, 2600);
@@ -88,10 +86,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          databaseProvider.overrideWithValue(db),
-          rentalSubscriptionEnabledProvider.overrideWithValue(flag),
-        ],
+        overrides: [databaseProvider.overrideWithValue(db)],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
           home: const CustomerProfileScreen(customerId: 'cust-1'),
@@ -99,7 +94,7 @@ void main() {
       ),
     );
     await settle(tester);
-    if (flag && openRentalTab) {
+    if (openRentalTab) {
       await tester.ensureVisible(find.text('Alquiler'));
       await tester.tap(find.text('Alquiler'));
       await settle(tester);
@@ -111,9 +106,9 @@ void main() {
     await tester.pump(Duration.zero);
   }
 
-  testWidgets('with the flag on the card shows the subscription and the '
+  testWidgets('the card shows the subscription and the '
       'units in favor', (tester) async {
-    await pumpProfile(tester, flag: true);
+    await pumpProfile(tester);
 
     expect(find.text('Alquiler del dispenser'), findsOneWidget);
     expect(find.text('Activo · Próximo cobro 05/12'), findsOneWidget);
@@ -125,7 +120,7 @@ void main() {
 
   testWidgets('the rental lives in its own "Alquiler" tab, not above the '
       'tabs', (tester) async {
-    await pumpProfile(tester, flag: true, openRentalTab: false);
+    await pumpProfile(tester, openRentalTab: false);
 
     expect(find.text('Alquiler'), findsOneWidget);
     expect(find.text('Alquiler del dispenser'), findsNothing);
@@ -142,18 +137,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('with the flag off nothing of it shows', (tester) async {
-    await pumpProfile(tester, flag: false);
-
-    expect(find.textContaining('Alquiler'), findsNothing);
-    expect(find.textContaining('a favor'), findsNothing);
-    expect(find.text('Dar de baja el alquiler'), findsNothing);
-    await unmount(tester);
-  });
-
   testWidgets('ending it asks for a reason and whether the dispenser came '
       'back, "Otro" needs the text, and the ending is queued', (tester) async {
-    await pumpProfile(tester, flag: true);
+    await pumpProfile(tester);
 
     await tester.ensureVisible(find.text('Dar de baja el alquiler'));
     await tester.tap(find.text('Dar de baja el alquiler'));
@@ -211,7 +197,7 @@ void main() {
     await (db.update(db.productTable)
           ..where((t) => t.productId.equals('rental')))
         .write(const ProductTableCompanion(containerTypeId: drift.Value(5)));
-    await pumpProfile(tester, flag: true);
+    await pumpProfile(tester);
 
     await tester.ensureVisible(find.text('Dar de baja el alquiler'));
     await tester.tap(find.text('Dar de baja el alquiler'));
@@ -267,7 +253,7 @@ void main() {
     testWidgets('a customer without an active rental can start one: product, '
         'dispenser and how many bidones to leave', (tester) async {
       await seedCatalog();
-      await pumpProfile(tester, flag: true);
+      await pumpProfile(tester);
 
       final action = find.text('Dar de alta el alquiler');
       expect(action, findsOneWidget);
@@ -346,7 +332,7 @@ void main() {
               quantity: const drift.Value(2),
             ),
           );
-      await pumpProfile(tester, flag: true);
+      await pumpProfile(tester);
 
       final action = find.text('Dar de alta el alquiler');
       await tester.ensureVisible(action);
@@ -395,14 +381,6 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('with the flag off there is no start action', (tester) async {
-      await seedCatalog();
-      await pumpProfile(tester, flag: false);
-
-      expect(find.text('Dar de alta el alquiler'), findsNothing);
-      await unmount(tester);
-    });
-
     testWidgets('an active rental shows no start action; an undated one '
         'offers to load the charge day', (tester) async {
       await (db.update(
@@ -414,7 +392,7 @@ void main() {
           fee: drift.Value(43000),
         ),
       );
-      await pumpProfile(tester, flag: true);
+      await pumpProfile(tester);
 
       expect(find.text('Dar de alta el alquiler'), findsNothing);
       expect(find.text('Sin día de cobro'), findsOneWidget);
@@ -448,7 +426,7 @@ void main() {
           ),
         ),
       );
-      await pumpProfile(tester, flag: true);
+      await pumpProfile(tester);
 
       expect(find.text('Cuota \$43.000'), findsOneWidget);
       expect(find.text('Día de cobro 5'), findsOneWidget);
