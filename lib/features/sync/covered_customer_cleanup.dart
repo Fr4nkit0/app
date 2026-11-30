@@ -78,7 +78,9 @@ class CoveredCustomerCleanup {
       "UNION ALL SELECT 'customer_rental_start', rental_id, customer_id "
       'FROM customer_rentals '
       "UNION ALL SELECT 'customer_rental_schedule', rental_id, customer_id "
-      'FROM customer_rentals)';
+      'FROM customer_rentals '
+      "UNION ALL SELECT 'customer_rental_quantity_change', change_id, "
+      'customer_id FROM customer_rental_quantity_changes)';
 
   /// Forgets every covered customer that is done with; returns their ids.
   /// Runs in one transaction: a failure leaves every row in place.
