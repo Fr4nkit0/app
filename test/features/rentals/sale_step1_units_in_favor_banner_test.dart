@@ -8,6 +8,8 @@ import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/rentals/domain/models/rental_offer.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
 import 'package:app/features/sales/presentation/screens/sale_step1_screen.dart';
 
@@ -70,6 +72,7 @@ void main() {
     WidgetTester tester, {
     bool deliveries = true,
     bool subscription = true,
+    List<RentalOffer>? offers,
   }) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1;
@@ -79,6 +82,8 @@ void main() {
         databaseProvider.overrideWithValue(db),
         rentalDeliveriesEnabledProvider.overrideWithValue(deliveries),
         rentalSubscriptionEnabledProvider.overrideWithValue(subscription),
+        if (offers != null)
+          rentalOffersProvider.overrideWith((ref) => Stream.value(offers)),
       ],
     );
     addTearDown(container.dispose);
@@ -153,6 +158,30 @@ void main() {
     await pumpSale(tester, subscription: false);
 
     expect(find.textContaining('a favor del alquiler'), findsNothing);
+    await unmount(tester);
+  });
+
+  // Starting a rental lives in the customer profile and the visit, not in
+  // the sale (S5 of ui-ux-improvements).
+  testWidgets('step 1 offers no rental start even with a rental offer and '
+      'no active rental, and keeps the units-in-favor banner', (tester) async {
+    await holdsInFavor(2);
+    await pumpSale(
+      tester,
+      offers: const [
+        RentalOffer(
+          productId: 'rental',
+          productName: 'Alquiler dispenser',
+          includedProductId: 'water',
+          includedProductName: 'Bidón 20L',
+          includedQuantity: 4,
+        ),
+      ],
+    );
+
+    expect(find.text('PRODUCTOS'), findsOneWidget);
+    expect(find.text('Dar de alta el alquiler'), findsNothing);
+    expect(find.text(twoInFavor), findsOneWidget);
     await unmount(tester);
   });
 }

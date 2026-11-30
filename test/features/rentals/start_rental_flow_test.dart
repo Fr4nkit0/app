@@ -13,7 +13,6 @@ import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/start_rental.dart';
-import 'package:app/features/rentals/presentation/widgets/sale_rental_section.dart';
 import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dart';
 
 class _FakeStartRental implements StartRentalUseCase {
@@ -41,6 +40,21 @@ class _FakeStartRental implements StartRentalUseCase {
 
   @override
   Future<int?> firstFee(String customerId, String productId) async => null;
+}
+
+/// Test-only host: the "Dar de alta el alquiler" button wired to
+/// [startRental], as the profile and the visit wire it.
+class _StartRentalHost extends ConsumerWidget {
+  const _StartRentalHost({required this.customer, required this.offers});
+
+  final Customer customer;
+  final List<RentalOffer> offers;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => StartRentalButton(
+    onPressed: () =>
+        startRental(context, ref, customer: customer, offers: offers),
+  );
 }
 
 /// Starting a rental once per tap and saying what it left (S10).
@@ -128,7 +142,9 @@ void main() {
           startRentalUseCaseProvider.overrideWithValue(fake),
         ],
         child: MaterialApp(
-          home: Scaffold(body: SaleRentalSection(customer: customer)),
+          home: Scaffold(
+            body: _StartRentalHost(customer: customer, offers: const [offer]),
+          ),
         ),
       ),
     );

@@ -9,7 +9,6 @@ import 'package:app/core/theme/sales_tokens.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/core/widgets/core_search_bar.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
-import 'package:app/features/rentals/presentation/widgets/sale_rental_section.dart';
 import 'package:app/features/rentals/presentation/widgets/sale_units_in_favor_banner.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/customers/presentation/screens/create_customer_screens.dart';
@@ -467,8 +466,6 @@ class _SelectedMode extends ConsumerWidget {
                     labels: customer.productLabels,
                     onApply: () => onApplyHabitual(customer, products),
                   ),
-                // Starts the dispenser rental without leaving the sale.
-                SaleRentalSection(customer: customer, visitId: draft.visitId),
                 // Units in favor go as a rental delivery, not a sale (S10).
                 SaleUnitsInFavorBanner(customerId: customer.id),
                 Padding(
