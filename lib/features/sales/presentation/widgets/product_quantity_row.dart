@@ -198,7 +198,7 @@ class ProductQuantityRow extends StatelessWidget {
                   child: Text(
                     'Stock $available',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: context.marilin.textMuted,
                       fontFeatures: tokens.tabularStyle.fontFeatures,
