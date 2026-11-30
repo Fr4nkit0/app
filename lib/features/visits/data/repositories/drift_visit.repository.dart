@@ -122,6 +122,8 @@ class DriftVisitRepository implements VisitRepository {
     String customerId, {
     required DateTime today,
   }) async {
+    final open = await _openVisitStopOf(customerId, today: today);
+    if (open != null) return open;
     final rows =
         await (_db.select(_db.visitTable).join([
                 innerJoin(
@@ -145,6 +147,54 @@ class DriftVisitRepository implements VisitRepository {
     return rows.isEmpty
         ? null
         : rows.first.readTable(_db.visitTable).routeStopId;
+  }
+
+  /// The stop of [customerId] on [today]'s route whose visit is in
+  /// progress: still pending, with no visit recorded (it is recorded when
+  /// the visit closes) and something already recorded in it (a sale, a
+  /// payment, a rental delivery, a container movement, a balance correction
+  /// or a rental quantity change carrying the stop's id). The latest
+  /// activity wins when there are several; null when there is none.
+  Future<String?> _openVisitStopOf(
+    String customerId, {
+    required DateTime today,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          'WITH activity(stop_id, at) AS ('
+          'SELECT visit_id, created_at FROM sales '
+          'UNION ALL SELECT visit_id, created_at FROM payments '
+          'UNION ALL SELECT visit_id, created_at FROM rental_deliveries '
+          'UNION ALL SELECT visit_id, created_at FROM container_movements '
+          'UNION ALL SELECT visit_id, created_at FROM balance_corrections '
+          'UNION ALL SELECT visit_id, created_at '
+          'FROM customer_rental_quantity_changes) '
+          'SELECT s.route_stop_id AS id, MAX(a.at) AS last_at '
+          'FROM route_stops s '
+          'JOIN routes r ON r.route_id = s.route_id '
+          'JOIN activity a ON a.stop_id = s.route_stop_id '
+          "WHERE s.customer_id = ?1 AND s.status = 'pending' "
+          'AND r.route_date = ?2 AND NOT EXISTS '
+          '(SELECT 1 FROM visits v WHERE v.route_stop_id = s.route_stop_id) '
+          'GROUP BY s.route_stop_id ORDER BY last_at DESC LIMIT 1',
+          variables: [
+            Variable.withString(customerId),
+            Variable.withString(dateOnly(today)),
+          ],
+          readsFrom: {
+            _db.routeStopTable,
+            _db.routeTable,
+            _db.visitTable,
+            _db.saleTable,
+            _db.paymentTable,
+            _db.rentalDeliveryTable,
+            _db.containerMovementTable,
+            _db.balanceCorrectionTable,
+            _db.customerRentalQuantityChangeTable,
+          },
+        )
+        .get();
+    return rows.isEmpty ? null : rows.first.read<String>('id');
   }
 
   @override

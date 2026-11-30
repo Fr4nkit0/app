@@ -16,10 +16,12 @@ abstract class VisitRepository {
   /// carry the stop's id.
   Future<bool> stopHasSales(String routeStopId);
 
-  /// The stop of [customerId] visited on [today]'s route, the latest when
-  /// there are several, as records made in a visit carry it; null when the
-  /// device has no visit of the customer that day. A stop not visited yet
-  /// has no visit recorded, so it answers null too.
+  /// The customer's visit of [today], as records made in a visit carry it
+  /// (its stop's id): the stop of [customerId] whose visit is in progress
+  /// (pending on [today]'s route, not closed, with something already
+  /// recorded in it), else the stop visited on [today]'s route, the latest
+  /// when there are several; null when the device has neither. A stop not
+  /// started yet links nothing, so it answers null too.
   Future<String?> todayVisitIdFor(String customerId, {required DateTime today});
 
   /// Replaces the outcome and notes of the visit (null [observations] clears
