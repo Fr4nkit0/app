@@ -102,7 +102,7 @@ void main() {
       expect(find.text('Ya tiene el dispenser en comodato'), findsNothing);
 
       await confirm(tester);
-      expect(result()!.dispenserDelivered, isTrue);
+      expect(result()!.dispensersDelivered, 1);
     });
 
     testWidgets('holding one already, none is delivered and the sheet says '
@@ -117,7 +117,7 @@ void main() {
       expect(find.byType(Switch), findsNothing);
 
       await confirm(tester);
-      expect(result()!.dispenserDelivered, isFalse);
+      expect(result()!.dispensersDelivered, 0);
     });
   });
 
@@ -250,7 +250,7 @@ void main() {
       await tester.tap(find.byKey(EndRentalSheet.confirmKey));
       await tester.pumpAndSettle();
 
-      expect(result()!.dispenserReturned, isTrue);
+      expect(result()!.dispensersReturned, 1);
       expect(result()!.reason, RentalEndReason.moved);
     });
 
@@ -282,7 +282,7 @@ void main() {
 
       await tester.tap(find.byKey(EndRentalSheet.confirmKey));
       await tester.pumpAndSettle();
-      expect(result()!.dispenserReturned, isFalse);
+      expect(result()!.dispensersReturned, 0);
     });
   });
 }

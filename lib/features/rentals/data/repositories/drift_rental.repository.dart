@@ -76,6 +76,8 @@ class DriftRentalRepository implements RentalRepository {
         fee: r.fee,
         chargeDay: r.chargeDay,
         lastCharges: decodeCharges(r.lastCharges),
+        quantity: r.quantity,
+        unitFee: r.unitFee,
       );
 
   /// The stored last charges; an empty list when absent or unreadable.
@@ -246,8 +248,9 @@ class DriftRentalRepository implements RentalRepository {
     );
   }
 
-  /// Deletes the movements a refused start or ending carried and takes
-  /// them out of custody: none of them reached the server.
+  /// Deletes the movements a refused start, ending or quantity change
+  /// carried and takes them out of custody: none of them reached the
+  /// server.
   Future<void> _dropCarried(
     Expression<bool> Function($ContainerMovementTableTable t) carried,
   ) async {
@@ -363,6 +366,8 @@ class DriftRentalRepository implements RentalRepository {
     required DateTime at,
     String? visitId,
     int? firstFee,
+    int quantity = 1,
+    int? unitFee,
   }) async {
     final rental = await _db
         .into(_db.customerRentalTable)
@@ -374,6 +379,8 @@ class DriftRentalRepository implements RentalRepository {
             nextChargeOn: Value(nextChargeOn),
             activatedAt: Value(at),
             fee: Value(firstFee),
+            quantity: Value(quantity),
+            unitFee: Value(unitFee),
           ),
         );
     // Counted in the account's pending delta while the start is unsent.
@@ -383,7 +390,7 @@ class DriftRentalRepository implements RentalRepository {
       await _credits.post(
         customerId,
         inclusion.includedProductId,
-        inclusion.quantity,
+        inclusion.quantity * quantity,
       );
     }
     await _queue.enqueue(
@@ -415,7 +422,7 @@ class DriftRentalRepository implements RentalRepository {
       await _credits.post(
         rental.customerId,
         inclusion.includedProductId,
-        -inclusion.quantity,
+        -inclusion.quantity * rental.quantity,
       );
     }
     if (rental.fee case final fee?) {
@@ -424,6 +431,94 @@ class DriftRentalRepository implements RentalRepository {
     await (_db.delete(
       _db.customerRentalTable,
     )..where((t) => t.rentalId.equals(rentalId))).go();
+  }
+
+  @override
+  Future<String> changeRentalQuantity(
+    String rentalId, {
+    required int quantity,
+    required int dispensersMoved,
+    required DateTime at,
+    String? visitId,
+  }) async {
+    final rental = await (_db.select(
+      _db.customerRentalTable,
+    )..where((t) => t.rentalId.equals(rentalId))).getSingleOrNull();
+    if (rental == null || !rental.enabled) {
+      throw const NotFoundFailure('alquiler activo');
+    }
+    final change = await _db
+        .into(_db.customerRentalQuantityChangeTable)
+        .insertReturning(
+          CustomerRentalQuantityChangeTableCompanion.insert(
+            rentalId: rentalId,
+            customerId: rental.customerId,
+            productId: rental.productId,
+            previousQuantity: rental.quantity,
+            quantity: quantity,
+            dispensersMoved: Value(dispensersMoved),
+            changedAt: at,
+            visitId: Value(visitId),
+          ),
+        );
+    await (_db.update(
+      _db.customerRentalTable,
+    )..where((t) => t.rentalId.equals(rentalId))).write(
+      CustomerRentalTableCompanion(
+        quantity: Value(quantity),
+        fee: _monthlyFee(rental, quantity),
+        lastModifiedDate: Value(DateTime.now()),
+      ),
+    );
+    await _queue.enqueue(
+      entity: PendingEntity.customerRentalQuantityChange,
+      entityId: change.changeId,
+      action: PendingAction.insert,
+    );
+    return change.changeId;
+  }
+
+  /// The monthly fee of [rental] covering [quantity] dispensers, as the
+  /// server sends it (its fee of one × the quantity, S15), for a rental the
+  /// server knows; a start not sent yet keeps its fee, which is the first
+  /// charge its pending start adds to the account, and so does a rental
+  /// without a known fee of one.
+  static Value<int?> _monthlyFee(CustomerRentalTableData rental, int quantity) {
+    final unitFee = rental.unitFee;
+    if (rental.serverId == null || unitFee == null) return const Value.absent();
+    return Value(unitFee * quantity);
+  }
+
+  /// Takes back a quantity change the server refused: the rental covers
+  /// what it covered before, and the dispensers the change moved go too,
+  /// since the server kept nothing of it. Nothing is queued.
+  Future<void> undoQuantityChange(String changeId) async {
+    final change = await (_db.select(
+      _db.customerRentalQuantityChangeTable,
+    )..where((t) => t.changeId.equals(changeId))).getSingleOrNull();
+    if (change == null) return;
+    await _dropCarried((t) => t.rentalQuantityChangeId.equals(changeId));
+    final rental = await (_db.select(
+      _db.customerRentalTable,
+    )..where((t) => t.rentalId.equals(change.rentalId))).getSingleOrNull();
+    if (rental == null) return;
+    await (_db.update(
+      _db.customerRentalTable,
+    )..where((t) => t.rentalId.equals(change.rentalId))).write(
+      CustomerRentalTableCompanion(
+        quantity: Value(change.previousQuantity),
+        fee: _monthlyFee(rental, change.previousQuantity),
+        lastModifiedDate: Value(DateTime.now()),
+      ),
+    );
+    await (_db.update(
+      _db.customerRentalQuantityChangeTable,
+    )..where((t) => t.changeId.equals(changeId))).write(
+      CustomerRentalQuantityChangeTableCompanion(
+        enabled: const Value(false),
+        lastModifiedDate: Value(DateTime.now()),
+      ),
+    );
   }
 
   @override

@@ -89,6 +89,7 @@ class DriftInventoryRepository implements InventoryRepository {
             rentalDeliveryId: Value(movement.rentalDeliveryId),
             rentalStartId: Value(movement.rentalStartId),
             rentalEndingId: Value(movement.rentalEndingId),
+            rentalQuantityChangeId: Value(movement.rentalQuantityChangeId),
           ),
         );
 
@@ -98,8 +99,8 @@ class DriftInventoryRepository implements InventoryRepository {
       movement.netQuantity,
     );
 
-    // Its rental start or ending takes it to the server (S13): custody
-    // counts it while that one is unsent.
+    // Its rental start, ending or quantity change takes it to the server
+    // (S13, S15): custody counts it while that one is unsent.
     if (movement.isCarriedByRental) return;
 
     await _queue.enqueue(
@@ -421,6 +422,7 @@ class DriftInventoryRepository implements InventoryRepository {
         rentalDeliveryId: row.rentalDeliveryId,
         rentalStartId: row.rentalStartId,
         rentalEndingId: row.rentalEndingId,
+        rentalQuantityChangeId: row.rentalQuantityChangeId,
       );
 
   RouteInventoryLoad _rowToLoad(RouteInventoryLoadTableData row) =>

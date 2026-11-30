@@ -27,7 +27,8 @@ class _FakeStartRental implements StartRentalUseCase {
   Future<RentalStartResult> execute({
     required Customer customer,
     required String productId,
-    required bool dispenserDelivered,
+    required int dispensersDelivered,
+    int quantity = 1,
     required int bidones,
     String? visitId,
     Map<String, int> returns = const {},

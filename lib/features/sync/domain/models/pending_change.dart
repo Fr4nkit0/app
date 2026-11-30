@@ -54,7 +54,11 @@ enum PendingEntity {
 
   /// The cancellation of a rental delivery; its entity id is the rental
   /// delivery's id.
-  rentalDeliveryCancellation('rental_delivery_cancellation');
+  rentalDeliveryCancellation('rental_delivery_cancellation'),
+
+  /// The driver changed how many dispensers a rental covers (S15); its
+  /// entity id is the change's id (`customer_rental_quantity_changes`).
+  customerRentalQuantityChange('customer_rental_quantity_change');
 
   const PendingEntity(this.wireName);
 

@@ -12,8 +12,9 @@ import 'references.dart';
 /// one, which brings the subscription back on the device.
 ///
 /// With [rentalDeliveries] (the server deploy of S13) it references the
-/// visit it was made in, waiting while that visit is open, and says whether
-/// the dispenser came back (`dispenser_returned`): the server records that
+/// visit it was made in, waiting while that visit is open, and says
+/// how many dispensers came back (`dispensers_returned`, S15, which wins
+/// over the older bool, so only the count goes): the server records that
 /// return with the ending, so the movement is never pushed on its own, and
 /// a refused ending takes it back too. Off, the body stays as before.
 class CustomerRentalEndingPusher implements EntityPusher, RejectionAware {
@@ -103,7 +104,7 @@ class CustomerRentalEndingPusher implements EntityPusher, RejectionAware {
                   serverId: visit.serverId,
                   uuid: visit.visitId,
                 ),
-              'dispenser_returned': await carriesDispenser(
+              'dispensers_returned': await carriedDispensers(
                 _db,
                 (t) => t.rentalEndingId.equals(rentalId),
               ),

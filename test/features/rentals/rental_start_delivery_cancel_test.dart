@@ -141,7 +141,7 @@ void main() {
         customer: customer,
         productId: 'rental',
         // Holding a dispenser, the start delivers none (S12 a).
-        dispenserDelivered: false,
+        dispensersDelivered: 0,
         bidones: 2,
         visitId: 'stop-1',
         returns: {'BIDON_20L': 2, 'ESQUELETO': 1, 'FRIO_Y_CALOR': 1},

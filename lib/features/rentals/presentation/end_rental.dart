@@ -20,6 +20,7 @@ Future<void> endRental(
   final choice = await showEndRentalSheet(
     context,
     productName: rental.productName,
+    quantity: rental.quantity,
   );
   if (choice == null || !context.mounted) return;
   try {
@@ -29,7 +30,7 @@ Future<void> endRental(
           rentalId: rental.id,
           reason: choice.reason,
           otherText: choice.otherText,
-          dispenserReturned: choice.dispenserReturned,
+          dispensersReturned: choice.dispensersReturned,
           visitId: visitId,
         );
     if (!context.mounted) return;

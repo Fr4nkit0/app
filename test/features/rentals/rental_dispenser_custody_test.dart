@@ -135,7 +135,7 @@ void main() {
       startUseCase().execute(
         customer: customer,
         productId: 'rental',
-        dispenserDelivered: dispenser,
+        dispensersDelivered: dispenser ? 1 : 0,
         bidones: bidones,
       );
 
@@ -453,7 +453,7 @@ void main() {
       await endUseCase().execute(
         rentalId: 'rent-1',
         reason: RentalEndReason.moved,
-        dispenserReturned: true,
+        dispensersReturned: 1,
         visitId: 'stop-1',
       );
 
@@ -470,7 +470,7 @@ void main() {
       await endUseCase().execute(
         rentalId: 'rent-1',
         reason: RentalEndReason.moved,
-        dispenserReturned: true,
+        dispensersReturned: 1,
       );
 
       final movement = await db.select(db.containerMovementTable).getSingle();

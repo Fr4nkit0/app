@@ -75,7 +75,8 @@ class Custody {
 
   /// Delivered minus returned containers of [containerType] in the
   /// movements of [customerId] the server has not received yet (their own
-  /// push, or the rental start or ending that carries them, S13), and in
+  /// push, or the rental start, ending or quantity change that carries
+  /// them, S13, S15), and in
   /// the local reversals of the sales and rental deliveries whose
   /// cancellation it has not received, plus the difference of the custody
   /// corrections it has not received.
@@ -91,6 +92,7 @@ class Custody {
           'AND (m.container_movement_id IN ${pendingIds(3)} '
           ' OR m.rental_start_id IN ${pendingIds(8)} '
           ' OR m.rental_ending_id IN ${pendingIds(9)} '
+          ' OR m.rental_quantity_change_id IN ${pendingIds(10)} '
           ' OR (m.reverses_movement_id IS NOT NULL AND m.server_id IS NULL '
           '  AND (m.sale_id IN ${pendingIds(5)} '
           '   OR m.rental_delivery_id IN ${pendingIds(7)})))) '
@@ -111,6 +113,9 @@ class Custody {
             ),
             Variable.withString(PendingEntity.customerRentalStart.wireName),
             Variable.withString(PendingEntity.customerRentalEnding.wireName),
+            Variable.withString(
+              PendingEntity.customerRentalQuantityChange.wireName,
+            ),
           ],
           readsFrom: {
             _db.containerMovementTable,

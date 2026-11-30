@@ -58,9 +58,11 @@ abstract class RentalRepository {
   /// [startedOn] (first charge [nextChargeOn]), credits the units its
   /// inclusion leaves in favor, and queues the start for the server with
   /// [at] and the [visitId] it was made in; returns the rental's local id.
-  /// A [firstFee] is kept as the rental's fee and charged to the customer
-  /// account now, as the server does when it accepts the start (S9); null
-  /// charges nothing locally. Run it inside the use case's unit of work.
+  /// A [firstFee] (the whole fee, [unitFee] × [quantity]) is kept as the
+  /// rental's fee and charged to the customer account now, as the server
+  /// does when it accepts the start (S9); null charges nothing locally. The
+  /// rental covers [quantity] dispensers (S14): its inclusion is credited
+  /// that many times. Run it inside the use case's unit of work.
   Future<String> startRental({
     required String customerId,
     required String productId,
@@ -69,6 +71,24 @@ abstract class RentalRepository {
     required DateTime at,
     String? visitId,
     int? firstFee,
+    int quantity = 1,
+    int? unitFee,
+  });
+
+  /// Changes how many dispensers the active rental [rentalId] covers to
+  /// [quantity] (S14, S15), at once on the device, and queues the change
+  /// for the server with [at], the [dispensersMoved] now and the [visitId]
+  /// they moved in; returns the change's id, which links the dispenser
+  /// movement it carries. Nothing is charged: the new fee runs from the
+  /// next charge (a rental the server knows shows it at once, its fee of
+  /// one × [quantity]). Run it inside the use case's unit of work. Throws
+  /// [NotFoundFailure] when the rental is not active.
+  Future<String> changeRentalQuantity(
+    String rentalId, {
+    required int quantity,
+    required int dispensersMoved,
+    required DateTime at,
+    String? visitId,
   });
 
   /// Loads the charge day [chargeOn] ('YYYY-MM-DD') of the active undated

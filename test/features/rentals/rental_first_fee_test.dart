@@ -111,7 +111,7 @@ void main() {
   }) => useCase(payments: payments).execute(
     customer: customer,
     productId: 'rental',
-    dispenserDelivered: true,
+    dispensersDelivered: 1,
     bidones: 0,
     visitId: visitId,
     feePayment: feePayment,

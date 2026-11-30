@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import 'package:app/core/presentation/failure_message.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/domain/custody.dart';
@@ -96,6 +97,8 @@ Future<void> _startRental(
     custody: custodyByContainerType(balances),
     fees: fees,
     truck: truck,
+    // More than one dispenser needs the server deploy (S15).
+    quantityEnabled: ref.read(rentalDeliveriesEnabledProvider),
   );
   if (choice == null || !context.mounted) return;
   try {
@@ -104,7 +107,8 @@ Future<void> _startRental(
         .execute(
           customer: customer,
           productId: choice.productId,
-          dispenserDelivered: choice.dispenserDelivered,
+          quantity: choice.quantity,
+          dispensersDelivered: choice.dispensersDelivered,
           bidones: choice.bidones,
           visitId: visitId,
           returns: choice.returns,

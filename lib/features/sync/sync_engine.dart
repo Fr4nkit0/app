@@ -20,6 +20,7 @@ import 'push/customer_address_pusher.dart';
 import 'push/customer_preference_pusher.dart';
 import 'push/customer_rental_ending_pusher.dart';
 import 'push/customer_rental_schedule_pusher.dart';
+import 'push/customer_rental_quantity_change_pusher.dart';
 import 'push/customer_rental_start_pusher.dart';
 import 'push/customer_pusher.dart';
 import 'push/entity_pusher.dart';
@@ -119,6 +120,10 @@ class SyncEngine {
         today: today,
         rentalDeliveries: rentalDeliveries,
       ),
+    // After the rental starts and before the sales; only with the server
+    // deploy of rental deliveries (S15).
+    if (rentalSubscription && rentalDeliveries)
+      CustomerRentalQuantityChangePusher(db, today: today),
     // Before the movements, so a movement made with a sale finds it.
     SalePusher(db, today: today, rentalSubscription: rentalSubscription),
     // After the rental starts and the visits and before the movements made

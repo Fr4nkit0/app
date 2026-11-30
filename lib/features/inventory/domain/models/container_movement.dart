@@ -15,6 +15,7 @@ class ContainerMovement {
     this.rentalDeliveryId,
     this.rentalStartId,
     this.rentalEndingId,
+    this.rentalQuantityChangeId,
   });
 
   final String id;
@@ -43,8 +44,16 @@ class ContainerMovement {
   /// `dispenser_returned` (S13); never queued on its own either.
   final String? rentalEndingId;
 
-  /// Whether a rental start or ending carries it instead of its own push.
-  bool get isCarriedByRental => rentalStartId != null || rentalEndingId != null;
+  /// The rental quantity change that carries this movement to the server,
+  /// with `dispensers_moved` (S15); never queued on its own either.
+  final String? rentalQuantityChangeId;
+
+  /// Whether a rental start, ending or quantity change carries it instead
+  /// of its own push.
+  bool get isCarriedByRental =>
+      rentalStartId != null ||
+      rentalEndingId != null ||
+      rentalQuantityChangeId != null;
 
   /// This movement, recorded with the sale [saleId].
   ContainerMovement withSale(String saleId) => ContainerMovement(

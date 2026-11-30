@@ -25,11 +25,11 @@ import 'pull_applier.dart';
 /// both halves of the movement; the server's reversals are linked to it
 /// instead, so the cancellation shows once.
 ///
-/// The dispenser a rental start delivered or an ending took back travels
-/// with that record (S13) and the server writes its movement itself, under
-/// the client uuid of that start or ending: it is linked to the local
-/// movement the start or ending carried instead of being stored twice. The
-/// device never gives one of its own movements a start's or ending's uuid,
+/// The dispensers a rental start delivered, an ending took back or a
+/// quantity change moved travel with that record (S13, S15) and the server
+/// writes its movement itself, under the client uuid of that record: it is
+/// linked to the local movement that record carried instead of being stored
+/// twice. The device never gives one of its own movements such a uuid,
 /// which the server holds as unique.
 class ContainerMovementApplier {
   ContainerMovementApplier(this._db);
@@ -190,16 +190,21 @@ class ContainerMovementApplier {
     return null;
   }
 
-  /// The local movement a rental start ([side] delivered) or ending
-  /// (returned) carried, when [clientUuid] is that start's or ending's push
-  /// uuid: the server writes the dispenser movement itself under the uuid of
-  /// the record that created it (S13). Another device's uuid or none never
-  /// matches.
+  /// The local movement a rental start ([side] delivered), ending
+  /// (returned) or quantity change (either) carried, when [clientUuid] is
+  /// that record's push uuid: the server writes the dispenser movement
+  /// itself under the uuid of the record that created it (S13, S15).
+  /// Another device's uuid or none never matches.
   Future<ContainerMovementTableData?> _carriedBy(
     String? clientUuid,
     String side,
   ) async {
     if (clientUuid == null) return null;
+    // A quantity change travels under its own id.
+    final ofChange = await _oldestCarried(
+      (t) => t.rentalQuantityChangeId.equals(clientUuid),
+    );
+    if (ofChange != null) return ofChange;
     if (side == _delivered) {
       // A start travels under its rental's id.
       return _oldestCarried((t) => t.rentalStartId.equals(clientUuid));

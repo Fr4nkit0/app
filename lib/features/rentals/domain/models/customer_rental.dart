@@ -38,6 +38,8 @@ class CustomerRental {
     this.fee,
     this.chargeDay,
     this.lastCharges = const [],
+    this.quantity = 1,
+    this.unitFee,
   });
 
   /// Local id.
@@ -55,8 +57,20 @@ class CustomerRental {
   /// charge day (the server charges nothing until then).
   final String? nextChargeOn;
 
-  /// Monthly fee in whole pesos; null when the server did not send it.
+  /// Monthly fee in whole pesos of the whole rental (every dispenser);
+  /// null when the server did not send it.
   final int? fee;
+
+  /// Dispensers the rental covers (S14), 1..20.
+  final int quantity;
+
+  /// Fee of one dispenser in whole pesos; null when unknown.
+  final int? unitFee;
+
+  /// Fee of one dispenser: [unitFee], else the whole [fee] split by the
+  /// dispensers; null when neither is known.
+  int? get feePerDispenser =>
+      unitFee ?? (fee == null ? null : fee! ~/ quantity);
 
   /// Day of the month it is charged; null while undated.
   final int? chargeDay;

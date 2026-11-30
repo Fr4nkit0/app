@@ -9,14 +9,16 @@ import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
+import 'package:app/features/rentals/presentation/change_rental_quantity.dart';
 import 'package:app/features/rentals/presentation/end_rental.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/start_rental.dart';
 import 'package:app/features/rentals/presentation/widgets/rental_subscription_card.dart';
 
 /// The customer's rental and units in favor on their card, with the actions
-/// to end it, load its charge day, or start one when there is none; an
-/// empty state when there is nothing of it, nothing with the rental
+/// to end it, load its charge day, change how many dispensers it covers
+/// (only with rental deliveries on, S14), or start one when there is none;
+/// an empty state when there is nothing of it, nothing with the rental
 /// subscription off. The content of the profile's "Alquiler" tab.
 class CustomerRentalSection extends ConsumerWidget {
   const CustomerRentalSection({super.key, required this.customerId});
@@ -70,6 +72,8 @@ class CustomerRentalSection extends ConsumerWidget {
     final customer = ref.watch(customerByIdProvider(customerId)).value;
     final canStart = rentals.isEmpty && offers.isNotEmpty && customer != null;
     final hasCard = rentals.isNotEmpty || units.any((u) => u.units != 0);
+    // The quantity travels only with the server deploy (S15).
+    final canChangeQuantity = ref.watch(rentalDeliveriesEnabledProvider);
     if (!hasCard && !canStart) {
       return const EmptyState(
         icon: Icons.autorenew,
@@ -90,6 +94,10 @@ class CustomerRentalSection extends ConsumerWidget {
               // The profile is no visit: the ending goes unlinked (S12 d).
               onEnd: (rental) => endRental(context, ref, rental),
               onSchedule: (rental) => _schedule(context, ref, rental),
+              // The profile is no visit: the dispensers move unlinked.
+              onChangeQuantity: canChangeQuantity
+                  ? (rental) => changeRentalQuantity(context, ref, rental)
+                  : null,
             ),
           if (canStart) ...[
             if (hasCard) const SizedBox(height: 8),

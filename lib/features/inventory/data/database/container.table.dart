@@ -42,6 +42,11 @@ class ContainerMovementTable extends Table with Timestamps {
   /// dispenser it takes back, S13): never queued on its own.
   late final rentalEndingId = text().nullable()();
 
+  /// The rental quantity change that carries this movement to the server
+  /// (the dispensers it delivers or takes back, S15): never queued on its
+  /// own.
+  late final rentalQuantityChangeId = text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {containerMovementId};
 }

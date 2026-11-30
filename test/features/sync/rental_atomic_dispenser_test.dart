@@ -31,7 +31,7 @@ import '../../support/fake_http_adapter.dart';
 import 'pull/pull_support.dart';
 
 /// The rental start and ending carry the dispenser (S13 CONTRATO): with
-/// RENTAL_DELIVERIES on, `dispenser_delivered` / `dispenser_returned` and
+/// RENTAL_DELIVERIES on, `dispensers_delivered` / `dispensers_returned` and
 /// the visit travel with them and the dispenser movement is never pushed
 /// on its own; off, every body stays as before.
 void main() {
@@ -167,7 +167,7 @@ void main() {
       ).execute(
         customer: who ?? customer,
         productId: 'rental',
-        dispenserDelivered: true,
+        dispensersDelivered: 1,
         bidones: 0,
         visitId: visitId,
       );
@@ -202,7 +202,7 @@ void main() {
       ).execute(
         rentalId: 'rent-1',
         reason: RentalEndReason.moved,
-        dispenserReturned: returned,
+        dispensersReturned: returned ? 1 : 0,
         visitId: visitId,
       );
 
@@ -488,29 +488,33 @@ void main() {
       expect(movement.containerMovementId, isNot(rental.rentalId));
     });
 
-    test('dispenser_delivered and the visit by server id; the movement '
-        'counts in custody and on the truck but is never queued', () async {
-      await recordVisit(serverId: 77);
-      await start(carry: true, visitId: 'stop-1');
+    test(
+      'quantity, dispensers_delivered and the visit by server id; the movement '
+      'counts in custody and on the truck but is never queued',
+      () async {
+        await recordVisit(serverId: 77);
+        await start(carry: true, visitId: 'stop-1');
 
-      final body = await startBody(flag: true);
-      final rental = await db.select(db.customerRentalTable).getSingle();
-      expect(body, {
-        'uuid': rental.rentalId,
-        'customer_id': 10,
-        'product_id': 3,
-        'started_at': now.toUtc().toIso8601String(),
-        'visit_id': 77,
-        'dispenser_delivered': true,
-      });
-      final movement = (await dispenserMovements()).single;
-      expect(movement.rentalStartId, rental.rentalId);
-      expect(movement.visitId, 'stop-1');
-      expect((movement.deliveredQuantity, movement.returnedQuantity), (1, 0));
-      expect(await pendingOf(PendingEntity.containerMovement), isEmpty);
-      expect(await custody(), 1);
-      expect(await truck(), 2);
-    });
+        final body = await startBody(flag: true);
+        final rental = await db.select(db.customerRentalTable).getSingle();
+        expect(body, {
+          'uuid': rental.rentalId,
+          'customer_id': 10,
+          'product_id': 3,
+          'started_at': now.toUtc().toIso8601String(),
+          'visit_id': 77,
+          'quantity': 1,
+          'dispensers_delivered': 1,
+        });
+        final movement = (await dispenserMovements()).single;
+        expect(movement.rentalStartId, rental.rentalId);
+        expect(movement.visitId, 'stop-1');
+        expect((movement.deliveredQuantity, movement.returnedQuantity), (1, 0));
+        expect(await pendingOf(PendingEntity.containerMovement), isEmpty);
+        expect(await custody(), 1);
+        expect(await truck(), 2);
+      },
+    );
 
     test('a visit not sent yet goes by uuid', () async {
       await recordVisit();
@@ -527,10 +531,11 @@ void main() {
       final body = await startBody(flag: true);
       expect(body.containsKey('visit_id'), isFalse);
       expect(body.containsKey('visit_uuid'), isFalse);
-      expect(body['dispenser_delivered'], isTrue);
+      expect(body['dispensers_delivered'], 1);
+      expect(body.containsKey('dispenser_delivered'), isFalse);
     });
 
-    test('holding a dispenser, dispenser_delivered is false', () async {
+    test('holding a dispenser, dispensers_delivered is 0', () async {
       await Custody(db).post('c-1', dispenser, 1);
       await StartRentalUseCase(
         DriftRentalRepository(db),
@@ -552,11 +557,11 @@ void main() {
       ).execute(
         customer: customer,
         productId: 'rental',
-        dispenserDelivered: false,
+        dispensersDelivered: 0,
         bidones: 0,
       );
 
-      expect((await startBody(flag: true))['dispenser_delivered'], isFalse);
+      expect((await startBody(flag: true))['dispensers_delivered'], 0);
       expect(await dispenserMovements(), isEmpty);
     });
 
@@ -620,7 +625,7 @@ void main() {
   group('with RENTAL_DELIVERIES on the ending carries the dispenser', () {
     setUp(seedActiveRental);
 
-    test('dispenser_returned and the visit; the return counts but is never '
+    test('dispensers_returned and the visit; the return counts but is never '
         'queued', () async {
       await recordVisit(serverId: 77);
       await end(carry: true, visitId: 'stop-1');
@@ -633,7 +638,7 @@ void main() {
         'ended_at': now.toUtc().toIso8601String(),
         'reason': 'Se mudó',
         'visit_id': 77,
-        'dispenser_returned': true,
+        'dispensers_returned': 1,
       });
       final movement = (await dispenserMovements()).single;
       expect(movement.rentalEndingId, 'rent-1');
@@ -643,11 +648,12 @@ void main() {
       expect(await truck(), 4);
     });
 
-    test('"No" sends dispenser_returned false and moves nothing', () async {
+    test('"No" sends dispensers_returned 0 and moves nothing', () async {
       await end(carry: true, returned: false);
 
       final body = (await endingPlan(flag: true)).records.single.body;
-      expect(body['dispenser_returned'], isFalse);
+      expect(body['dispensers_returned'], 0);
+      expect(body.containsKey('dispenser_returned'), isFalse);
       expect(body.containsKey('visit_id'), isFalse);
       expect(body.containsKey('visit_uuid'), isFalse);
       expect(await dispenserMovements(), isEmpty);

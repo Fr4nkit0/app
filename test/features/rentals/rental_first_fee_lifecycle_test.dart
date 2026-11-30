@@ -120,7 +120,7 @@ void main() {
   Future<void> start({PaymentSplit? pay}) => useCase().execute(
     customer: customer,
     productId: 'rental',
-    dispenserDelivered: false,
+    dispensersDelivered: 0,
     bidones: 0,
     visitId: 'stop-1',
     feePayment: pay,

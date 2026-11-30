@@ -27,6 +27,7 @@ import 'package:app/features/visits/data/database/visit_outcome.table.dart';
 import 'package:app/features/balance_corrections/data/database/balance_correction.table.dart';
 import 'package:app/features/rentals/data/database/customer_product_credit.table.dart';
 import 'package:app/features/rentals/data/database/customer_rental.table.dart';
+import 'package:app/features/rentals/data/database/customer_rental_quantity_change.table.dart';
 import 'package:app/features/rentals/data/database/product_inclusion.table.dart';
 import 'package:app/features/rentals/data/database/rental_delivery.table.dart';
 
@@ -67,6 +68,7 @@ part 'database.helper.g.dart';
     CustomerRentalTable,
     RentalDeliveryTable,
     RentalDeliveryLineTable,
+    CustomerRentalQuantityChangeTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -80,12 +82,15 @@ class AppDatabase extends _$AppDatabase {
   /// 27 adds `customer_rentals.fee`, `charge_day` and `last_charges`;
   /// 28 adds `rental_deliveries`, `rental_delivery_lines` and
   /// `container_movements.rental_delivery_id`; 29 adds
-  /// `container_movements.rental_start_id` and `rental_ending_id`.
+  /// `container_movements.rental_start_id` and `rental_ending_id`; 30 adds
+  /// `customer_rentals.quantity` (1 for the existing ones) and `unit_fee`,
+  /// `customer_rental_quantity_changes` and
+  /// `container_movements.rental_quantity_change_id`.
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 29;
+  int get schemaVersion => 30;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -115,6 +120,17 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(
             containerMovementTable,
             containerMovementTable.rentalEndingId,
+          );
+        }
+        // 29 -> 30: a rental covers N dispensers (S14, S15); the existing
+        // ones cover 1.
+        if (from < 30) {
+          await m.addColumn(customerRentalTable, customerRentalTable.quantity);
+          await m.addColumn(customerRentalTable, customerRentalTable.unitFee);
+          await m.createTable(customerRentalQuantityChangeTable);
+          await m.addColumn(
+            containerMovementTable,
+            containerMovementTable.rentalQuantityChangeId,
           );
         }
         return;

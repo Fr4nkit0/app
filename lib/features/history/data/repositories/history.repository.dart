@@ -541,12 +541,23 @@ class DriftHistoryRepository implements HistoryRepository {
         PendingEntity.rentalDeliveryCancellation => await _rentalDeliveries(
           ids,
         ),
+        PendingEntity.customerRentalQuantityChange =>
+          await _rentalQuantityChanges(ids),
       };
       for (final MapEntry(:key, :value) in found.entries) {
         details[_key(entity, key)] = value;
       }
     }
     return details;
+  }
+
+  Future<Map<String, _Detail>> _rentalQuantityChanges(Set<String> ids) async {
+    final rows = await (_db.select(
+      _db.customerRentalQuantityChangeTable,
+    )..where((t) => t.changeId.isIn(ids))).get();
+    return {
+      for (final r in rows) r.changeId: _Detail(customerId: r.customerId),
+    };
   }
 
   Future<Map<String, _Detail>> _rentals(Set<String> ids) async {
@@ -760,7 +771,8 @@ class DriftHistoryRepository implements HistoryRepository {
     PendingEntity.balanceCorrection ||
     PendingEntity.customerRentalEnding ||
     PendingEntity.customerRentalStart ||
-    PendingEntity.customerRentalSchedule => HistoryEntryType.customer,
+    PendingEntity.customerRentalSchedule ||
+    PendingEntity.customerRentalQuantityChange => HistoryEntryType.customer,
   };
 
   static String _describe(PendingEntity entity, PendingAction action) =>
@@ -793,6 +805,8 @@ class DriftHistoryRepository implements HistoryRepository {
         (PendingEntity.rentalDelivery, _) => 'Entrega de alquiler',
         (PendingEntity.rentalDeliveryCancellation, _) =>
           'Entrega de alquiler anulada',
+        (PendingEntity.customerRentalQuantityChange, _) =>
+          'Cantidad del alquiler cambiada',
       };
 }
 

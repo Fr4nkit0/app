@@ -132,7 +132,7 @@ void main() {
       await useCase.execute(
         customer: customer,
         productId: 'rental',
-        dispenserDelivered: dispenserDelivered,
+        dispensersDelivered: dispenserDelivered ? 1 : 0,
         bidones: 2,
         visitId: 'stop-1',
         returns: {'BIDON_20L': 1, 'FRIO_Y_CALOR': 1},

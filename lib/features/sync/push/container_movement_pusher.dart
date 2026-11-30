@@ -16,8 +16,9 @@ import 'references.dart';
 /// sale reference it, and those of a movement made with a rental delivery
 /// reference the delivery instead, never a sale (S5). The local reversal of
 /// a cancelled sale or rental delivery is never queued: the server writes
-/// its own. With rental deliveries on, a movement carried by a rental start
-/// or ending travels with it (S13): it is never queued, and one found in
+/// its own. With rental deliveries on, a movement carried by a rental start,
+/// ending or quantity change travels with it (S13, S15): it is never queued,
+/// and one found in
 /// the queue anyway is settled without being sent, so it is neither sent
 /// twice nor left pending.
 class ContainerMovementPusher implements EntityPusher {
@@ -70,7 +71,9 @@ class ContainerMovementPusher implements EntityPusher {
         continue;
       }
       if (rentalDeliveries &&
-          (movement.rentalStartId != null || movement.rentalEndingId != null)) {
+          (movement.rentalStartId != null ||
+              movement.rentalEndingId != null ||
+              movement.rentalQuantityChangeId != null)) {
         settled.addAll(ids);
         continue;
       }

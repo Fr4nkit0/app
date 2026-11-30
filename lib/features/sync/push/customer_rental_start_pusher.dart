@@ -12,11 +12,13 @@ import 'references.dart';
 /// before the sales and container movements made with them. A refused start
 /// takes the local rental and its credited units back.
 ///
-/// With [rentalDeliveries] (the server deploy of S13) it references its
-/// visit by server id or uuid and says whether it delivered the dispenser
-/// (`dispenser_delivered`): the server records that delivery with the
-/// start, so the movement is never pushed on its own, and a refused start
-/// takes it back too. Off, the body stays as before.
+/// With [rentalDeliveries] (the server deploy of S13, S15) it references
+/// its visit by server id or uuid, says how many dispensers the rental
+/// covers (`quantity`) and how many it delivered (`dispensers_delivered`,
+/// which wins over the older bool, so only the count goes): the server
+/// records that delivery with the start, so the movement is never pushed
+/// on its own, and a refused start takes it back too. Off, the body stays
+/// as before.
 class CustomerRentalStartPusher implements EntityPusher, RejectionAware {
   CustomerRentalStartPusher(
     this._db, {
@@ -93,7 +95,8 @@ class CustomerRentalStartPusher implements EntityPusher, RejectionAware {
                   serverId: visit.serverId,
                   uuid: visit.visitId,
                 ),
-              'dispenser_delivered': await carriesDispenser(
+              'quantity': rental.quantity,
+              'dispensers_delivered': await carriedDispensers(
                 _db,
                 (t) => t.rentalStartId.equals(rentalId),
               ),

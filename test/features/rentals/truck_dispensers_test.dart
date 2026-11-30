@@ -144,7 +144,7 @@ void main() {
       ).execute(
         customer: customer,
         productId: 'rental',
-        dispenserDelivered: true,
+        dispensersDelivered: 1,
         bidones: 0,
         visitId: 'stop-1',
       );
@@ -159,7 +159,7 @@ void main() {
       ).execute(
         rentalId: rental.rentalId,
         reason: RentalEndReason.moved,
-        dispenserReturned: true,
+        dispensersReturned: 1,
         visitId: 'stop-1',
       );
       expect((await dispensers())!.remaining, 3);

@@ -15,6 +15,7 @@ class RentalSubscriptionCard extends StatelessWidget {
     required this.units,
     required this.onEnd,
     this.onSchedule,
+    this.onChangeQuantity,
   });
 
   final List<CustomerRental> rentals;
@@ -26,6 +27,10 @@ class RentalSubscriptionCard extends StatelessWidget {
   /// The driver asks to load the charge day of an undated [rental]
   /// ("Cargar día de cobro", S17 b); null hides the action.
   final ValueChanged<CustomerRental>? onSchedule;
+
+  /// The driver asks to change how many dispensers [rental] covers
+  /// ("Cambiar cantidad", S14); null hides the action.
+  final ValueChanged<CustomerRental>? onChangeQuantity;
 
   static const title = 'Alquiler del dispenser';
 
@@ -43,9 +48,14 @@ class RentalSubscriptionCard extends StatelessWidget {
   static String? missingDateHint(CustomerRental rental) =>
       rental.hasChargeDate ? null : 'Preguntar qué día paga el alquiler';
 
-  /// "Cuota $43.000"; null without a fee.
-  static String? feeText(CustomerRental rental) =>
-      rental.fee == null ? null : 'Cuota ${formatMoney(rental.fee!)}';
+  /// "Cuota $43.000", the whole fee; with more than one dispenser (S14)
+  /// "3 dispensers · Cuota $129.000". Null with one and no fee.
+  static String? feeText(CustomerRental rental) {
+    final fee = rental.fee == null ? null : 'Cuota ${formatMoney(rental.fee!)}';
+    if (rental.quantity <= 1) return fee;
+    final dispensers = '${rental.quantity} dispensers';
+    return fee == null ? dispensers : '$dispensers · $fee';
+  }
 
   /// "Día de cobro 5"; null while undated.
   static String? chargeDayText(CustomerRental rental) =>
@@ -197,6 +207,23 @@ class RentalSubscriptionCard extends StatelessWidget {
                       ),
                     ),
                   ),
+            if (onChangeQuantity case final change?)
+              for (final rental in rentals)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => change(rental),
+                      icon: const Icon(Icons.exposure_rounded),
+                      label: Text(
+                        rentals.length > 1
+                            ? 'Cambiar cantidad (${rental.productName})'
+                            : 'Cambiar cantidad',
+                      ),
+                    ),
+                  ),
+                ),
             for (final rental in rentals)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

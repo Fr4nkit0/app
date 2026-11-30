@@ -13,6 +13,7 @@ import 'package:app/features/rentals/domain/models/customer_rental.dart';
 import 'package:app/features/rentals/domain/models/units_in_favor.dart';
 import 'package:app/features/products/data/repositories/drift.product.repository.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
+import 'package:app/features/rentals/domain/usecases/change_rental_quantity.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/end_rental.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/schedule_rental.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
@@ -77,6 +78,19 @@ final endRentalUseCaseProvider = Provider<EndRentalUseCase>(
     now: ref.watch(clockProvider),
   ),
 );
+
+/// Changes how many dispensers a rental covers (S14, S15); only with the
+/// server deploy of rental deliveries.
+final changeRentalQuantityUseCaseProvider =
+    Provider<ChangeRentalQuantityUseCase>(
+      (ref) => ChangeRentalQuantityUseCase(
+        ref.watch(rentalRepositoryProvider),
+        inventory: ref.watch(inventoryRepositoryProvider),
+        enabled: ref.watch(rentalDeliveriesEnabledProvider),
+        transaction: ref.watch(transactionRunnerProvider),
+        now: ref.watch(clockProvider),
+      ),
+    );
 
 /// The rental products the driver can start (S17 a).
 final rentalOffersProvider = StreamProvider<List<RentalOffer>>(

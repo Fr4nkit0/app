@@ -10574,6 +10574,17 @@ class $ContainerMovementTableTable extends ContainerMovementTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _rentalQuantityChangeIdMeta =
+      const VerificationMeta('rentalQuantityChangeId');
+  @override
+  late final GeneratedColumn<String> rentalQuantityChangeId =
+      GeneratedColumn<String>(
+        'rental_quantity_change_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -10592,6 +10603,7 @@ class $ContainerMovementTableTable extends ContainerMovementTable
     reversesMovementId,
     rentalStartId,
     rentalEndingId,
+    rentalQuantityChangeId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -10736,6 +10748,15 @@ class $ContainerMovementTableTable extends ContainerMovementTable
         ),
       );
     }
+    if (data.containsKey('rental_quantity_change_id')) {
+      context.handle(
+        _rentalQuantityChangeIdMeta,
+        rentalQuantityChangeId.isAcceptableOrUnknown(
+          data['rental_quantity_change_id']!,
+          _rentalQuantityChangeIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -10812,6 +10833,10 @@ class $ContainerMovementTableTable extends ContainerMovementTable
         DriftSqlType.string,
         data['${effectivePrefix}rental_ending_id'],
       ),
+      rentalQuantityChangeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rental_quantity_change_id'],
+      ),
     );
   }
 
@@ -10845,6 +10870,11 @@ class ContainerMovementTableData extends DataClass
   /// The rental whose ending carries this movement to the server (the
   /// dispenser it takes back, S13): never queued on its own.
   final String? rentalEndingId;
+
+  /// The rental quantity change that carries this movement to the server
+  /// (the dispensers it delivers or takes back, S15): never queued on its
+  /// own.
+  final String? rentalQuantityChangeId;
   const ContainerMovementTableData({
     required this.createdAt,
     required this.lastModifiedDate,
@@ -10862,6 +10892,7 @@ class ContainerMovementTableData extends DataClass
     this.reversesMovementId,
     this.rentalStartId,
     this.rentalEndingId,
+    this.rentalQuantityChangeId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -10897,6 +10928,11 @@ class ContainerMovementTableData extends DataClass
     }
     if (!nullToAbsent || rentalEndingId != null) {
       map['rental_ending_id'] = Variable<String>(rentalEndingId);
+    }
+    if (!nullToAbsent || rentalQuantityChangeId != null) {
+      map['rental_quantity_change_id'] = Variable<String>(
+        rentalQuantityChangeId,
+      );
     }
     return map;
   }
@@ -10935,6 +10971,9 @@ class ContainerMovementTableData extends DataClass
       rentalEndingId: rentalEndingId == null && nullToAbsent
           ? const Value.absent()
           : Value(rentalEndingId),
+      rentalQuantityChangeId: rentalQuantityChangeId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rentalQuantityChangeId),
     );
   }
 
@@ -10964,6 +11003,9 @@ class ContainerMovementTableData extends DataClass
       ),
       rentalStartId: serializer.fromJson<String?>(json['rentalStartId']),
       rentalEndingId: serializer.fromJson<String?>(json['rentalEndingId']),
+      rentalQuantityChangeId: serializer.fromJson<String?>(
+        json['rentalQuantityChangeId'],
+      ),
     );
   }
   @override
@@ -10986,6 +11028,9 @@ class ContainerMovementTableData extends DataClass
       'reversesMovementId': serializer.toJson<String?>(reversesMovementId),
       'rentalStartId': serializer.toJson<String?>(rentalStartId),
       'rentalEndingId': serializer.toJson<String?>(rentalEndingId),
+      'rentalQuantityChangeId': serializer.toJson<String?>(
+        rentalQuantityChangeId,
+      ),
     };
   }
 
@@ -11006,6 +11051,7 @@ class ContainerMovementTableData extends DataClass
     Value<String?> reversesMovementId = const Value.absent(),
     Value<String?> rentalStartId = const Value.absent(),
     Value<String?> rentalEndingId = const Value.absent(),
+    Value<String?> rentalQuantityChangeId = const Value.absent(),
   }) => ContainerMovementTableData(
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
@@ -11031,6 +11077,9 @@ class ContainerMovementTableData extends DataClass
     rentalEndingId: rentalEndingId.present
         ? rentalEndingId.value
         : this.rentalEndingId,
+    rentalQuantityChangeId: rentalQuantityChangeId.present
+        ? rentalQuantityChangeId.value
+        : this.rentalQuantityChangeId,
   );
   ContainerMovementTableData copyWithCompanion(
     ContainerMovementTableCompanion data,
@@ -11072,6 +11121,9 @@ class ContainerMovementTableData extends DataClass
       rentalEndingId: data.rentalEndingId.present
           ? data.rentalEndingId.value
           : this.rentalEndingId,
+      rentalQuantityChangeId: data.rentalQuantityChangeId.present
+          ? data.rentalQuantityChangeId.value
+          : this.rentalQuantityChangeId,
     );
   }
 
@@ -11093,7 +11145,8 @@ class ContainerMovementTableData extends DataClass
           ..write('rentalDeliveryId: $rentalDeliveryId, ')
           ..write('reversesMovementId: $reversesMovementId, ')
           ..write('rentalStartId: $rentalStartId, ')
-          ..write('rentalEndingId: $rentalEndingId')
+          ..write('rentalEndingId: $rentalEndingId, ')
+          ..write('rentalQuantityChangeId: $rentalQuantityChangeId')
           ..write(')'))
         .toString();
   }
@@ -11116,6 +11169,7 @@ class ContainerMovementTableData extends DataClass
     reversesMovementId,
     rentalStartId,
     rentalEndingId,
+    rentalQuantityChangeId,
   );
   @override
   bool operator ==(Object other) =>
@@ -11136,7 +11190,8 @@ class ContainerMovementTableData extends DataClass
           other.rentalDeliveryId == this.rentalDeliveryId &&
           other.reversesMovementId == this.reversesMovementId &&
           other.rentalStartId == this.rentalStartId &&
-          other.rentalEndingId == this.rentalEndingId);
+          other.rentalEndingId == this.rentalEndingId &&
+          other.rentalQuantityChangeId == this.rentalQuantityChangeId);
 }
 
 class ContainerMovementTableCompanion
@@ -11157,6 +11212,7 @@ class ContainerMovementTableCompanion
   final Value<String?> reversesMovementId;
   final Value<String?> rentalStartId;
   final Value<String?> rentalEndingId;
+  final Value<String?> rentalQuantityChangeId;
   final Value<int> rowid;
   const ContainerMovementTableCompanion({
     this.createdAt = const Value.absent(),
@@ -11175,6 +11231,7 @@ class ContainerMovementTableCompanion
     this.reversesMovementId = const Value.absent(),
     this.rentalStartId = const Value.absent(),
     this.rentalEndingId = const Value.absent(),
+    this.rentalQuantityChangeId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ContainerMovementTableCompanion.insert({
@@ -11194,6 +11251,7 @@ class ContainerMovementTableCompanion
     this.reversesMovementId = const Value.absent(),
     this.rentalStartId = const Value.absent(),
     this.rentalEndingId = const Value.absent(),
+    this.rentalQuantityChangeId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : customerId = Value(customerId),
        containerType = Value(containerType),
@@ -11216,6 +11274,7 @@ class ContainerMovementTableCompanion
     Expression<String>? reversesMovementId,
     Expression<String>? rentalStartId,
     Expression<String>? rentalEndingId,
+    Expression<String>? rentalQuantityChangeId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -11237,6 +11296,8 @@ class ContainerMovementTableCompanion
         'reverses_movement_id': reversesMovementId,
       if (rentalStartId != null) 'rental_start_id': rentalStartId,
       if (rentalEndingId != null) 'rental_ending_id': rentalEndingId,
+      if (rentalQuantityChangeId != null)
+        'rental_quantity_change_id': rentalQuantityChangeId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -11258,6 +11319,7 @@ class ContainerMovementTableCompanion
     Value<String?>? reversesMovementId,
     Value<String?>? rentalStartId,
     Value<String?>? rentalEndingId,
+    Value<String?>? rentalQuantityChangeId,
     Value<int>? rowid,
   }) {
     return ContainerMovementTableCompanion(
@@ -11277,6 +11339,8 @@ class ContainerMovementTableCompanion
       reversesMovementId: reversesMovementId ?? this.reversesMovementId,
       rentalStartId: rentalStartId ?? this.rentalStartId,
       rentalEndingId: rentalEndingId ?? this.rentalEndingId,
+      rentalQuantityChangeId:
+          rentalQuantityChangeId ?? this.rentalQuantityChangeId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -11334,6 +11398,11 @@ class ContainerMovementTableCompanion
     if (rentalEndingId.present) {
       map['rental_ending_id'] = Variable<String>(rentalEndingId.value);
     }
+    if (rentalQuantityChangeId.present) {
+      map['rental_quantity_change_id'] = Variable<String>(
+        rentalQuantityChangeId.value,
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -11359,6 +11428,7 @@ class ContainerMovementTableCompanion
           ..write('reversesMovementId: $reversesMovementId, ')
           ..write('rentalStartId: $rentalStartId, ')
           ..write('rentalEndingId: $rentalEndingId, ')
+          ..write('rentalQuantityChangeId: $rentalQuantityChangeId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -17849,6 +17919,29 @@ class $CustomerRentalTableTable extends CustomerRentalTable
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _quantityMeta = const VerificationMeta(
+    'quantity',
+  );
+  @override
+  late final GeneratedColumn<int> quantity = GeneratedColumn<int>(
+    'quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _unitFeeMeta = const VerificationMeta(
+    'unitFee',
+  );
+  @override
+  late final GeneratedColumn<int> unitFee = GeneratedColumn<int>(
+    'unit_fee',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _chargeDayMeta = const VerificationMeta(
     'chargeDay',
   );
@@ -17886,6 +17979,8 @@ class $CustomerRentalTableTable extends CustomerRentalTable
     endedAt,
     endReason,
     fee,
+    quantity,
+    unitFee,
     chargeDay,
     lastCharges,
   ];
@@ -17992,6 +18087,18 @@ class $CustomerRentalTableTable extends CustomerRentalTable
         fee.isAcceptableOrUnknown(data['fee']!, _feeMeta),
       );
     }
+    if (data.containsKey('quantity')) {
+      context.handle(
+        _quantityMeta,
+        quantity.isAcceptableOrUnknown(data['quantity']!, _quantityMeta),
+      );
+    }
+    if (data.containsKey('unit_fee')) {
+      context.handle(
+        _unitFeeMeta,
+        unitFee.isAcceptableOrUnknown(data['unit_fee']!, _unitFeeMeta),
+      );
+    }
     if (data.containsKey('charge_day')) {
       context.handle(
         _chargeDayMeta,
@@ -18071,6 +18178,14 @@ class $CustomerRentalTableTable extends CustomerRentalTable
         DriftSqlType.int,
         data['${effectivePrefix}fee'],
       ),
+      quantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity'],
+      )!,
+      unitFee: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}unit_fee'],
+      ),
       chargeDay: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}charge_day'],
@@ -18111,9 +18226,17 @@ class CustomerRentalTableData extends DataClass
   final DateTime? endedAt;
   final String? endReason;
 
-  /// Monthly fee in whole pesos, as the server charges it; null from a
-  /// server that does not send it.
+  /// Monthly fee in whole pesos of the whole rental (every dispenser), as
+  /// the server charges it; null from a server that does not send it.
   final int? fee;
+
+  /// Dispensers the rental covers (S14), 1..20; 1 from a server that does
+  /// not send it.
+  final int quantity;
+
+  /// Fee of one dispenser in whole pesos (`unit_fee`, S15); null from a
+  /// server that does not send it.
+  final int? unitFee;
 
   /// Day of the month it is charged; null while undated.
   final int? chargeDay;
@@ -18135,6 +18258,8 @@ class CustomerRentalTableData extends DataClass
     this.endedAt,
     this.endReason,
     this.fee,
+    required this.quantity,
+    this.unitFee,
     this.chargeDay,
     this.lastCharges,
   });
@@ -18167,6 +18292,10 @@ class CustomerRentalTableData extends DataClass
     }
     if (!nullToAbsent || fee != null) {
       map['fee'] = Variable<int>(fee);
+    }
+    map['quantity'] = Variable<int>(quantity);
+    if (!nullToAbsent || unitFee != null) {
+      map['unit_fee'] = Variable<int>(unitFee);
     }
     if (!nullToAbsent || chargeDay != null) {
       map['charge_day'] = Variable<int>(chargeDay);
@@ -18204,6 +18333,10 @@ class CustomerRentalTableData extends DataClass
           ? const Value.absent()
           : Value(endReason),
       fee: fee == null && nullToAbsent ? const Value.absent() : Value(fee),
+      quantity: Value(quantity),
+      unitFee: unitFee == null && nullToAbsent
+          ? const Value.absent()
+          : Value(unitFee),
       chargeDay: chargeDay == null && nullToAbsent
           ? const Value.absent()
           : Value(chargeDay),
@@ -18232,6 +18365,8 @@ class CustomerRentalTableData extends DataClass
       endedAt: serializer.fromJson<DateTime?>(json['endedAt']),
       endReason: serializer.fromJson<String?>(json['endReason']),
       fee: serializer.fromJson<int?>(json['fee']),
+      quantity: serializer.fromJson<int>(json['quantity']),
+      unitFee: serializer.fromJson<int?>(json['unitFee']),
       chargeDay: serializer.fromJson<int?>(json['chargeDay']),
       lastCharges: serializer.fromJson<String?>(json['lastCharges']),
     );
@@ -18253,6 +18388,8 @@ class CustomerRentalTableData extends DataClass
       'endedAt': serializer.toJson<DateTime?>(endedAt),
       'endReason': serializer.toJson<String?>(endReason),
       'fee': serializer.toJson<int?>(fee),
+      'quantity': serializer.toJson<int>(quantity),
+      'unitFee': serializer.toJson<int?>(unitFee),
       'chargeDay': serializer.toJson<int?>(chargeDay),
       'lastCharges': serializer.toJson<String?>(lastCharges),
     };
@@ -18272,6 +18409,8 @@ class CustomerRentalTableData extends DataClass
     Value<DateTime?> endedAt = const Value.absent(),
     Value<String?> endReason = const Value.absent(),
     Value<int?> fee = const Value.absent(),
+    int? quantity,
+    Value<int?> unitFee = const Value.absent(),
     Value<int?> chargeDay = const Value.absent(),
     Value<String?> lastCharges = const Value.absent(),
   }) => CustomerRentalTableData(
@@ -18288,6 +18427,8 @@ class CustomerRentalTableData extends DataClass
     endedAt: endedAt.present ? endedAt.value : this.endedAt,
     endReason: endReason.present ? endReason.value : this.endReason,
     fee: fee.present ? fee.value : this.fee,
+    quantity: quantity ?? this.quantity,
+    unitFee: unitFee.present ? unitFee.value : this.unitFee,
     chargeDay: chargeDay.present ? chargeDay.value : this.chargeDay,
     lastCharges: lastCharges.present ? lastCharges.value : this.lastCharges,
   );
@@ -18314,6 +18455,8 @@ class CustomerRentalTableData extends DataClass
       endedAt: data.endedAt.present ? data.endedAt.value : this.endedAt,
       endReason: data.endReason.present ? data.endReason.value : this.endReason,
       fee: data.fee.present ? data.fee.value : this.fee,
+      quantity: data.quantity.present ? data.quantity.value : this.quantity,
+      unitFee: data.unitFee.present ? data.unitFee.value : this.unitFee,
       chargeDay: data.chargeDay.present ? data.chargeDay.value : this.chargeDay,
       lastCharges: data.lastCharges.present
           ? data.lastCharges.value
@@ -18337,6 +18480,8 @@ class CustomerRentalTableData extends DataClass
           ..write('endedAt: $endedAt, ')
           ..write('endReason: $endReason, ')
           ..write('fee: $fee, ')
+          ..write('quantity: $quantity, ')
+          ..write('unitFee: $unitFee, ')
           ..write('chargeDay: $chargeDay, ')
           ..write('lastCharges: $lastCharges')
           ..write(')'))
@@ -18358,6 +18503,8 @@ class CustomerRentalTableData extends DataClass
     endedAt,
     endReason,
     fee,
+    quantity,
+    unitFee,
     chargeDay,
     lastCharges,
   );
@@ -18378,6 +18525,8 @@ class CustomerRentalTableData extends DataClass
           other.endedAt == this.endedAt &&
           other.endReason == this.endReason &&
           other.fee == this.fee &&
+          other.quantity == this.quantity &&
+          other.unitFee == this.unitFee &&
           other.chargeDay == this.chargeDay &&
           other.lastCharges == this.lastCharges);
 }
@@ -18397,6 +18546,8 @@ class CustomerRentalTableCompanion
   final Value<DateTime?> endedAt;
   final Value<String?> endReason;
   final Value<int?> fee;
+  final Value<int> quantity;
+  final Value<int?> unitFee;
   final Value<int?> chargeDay;
   final Value<String?> lastCharges;
   final Value<int> rowid;
@@ -18414,6 +18565,8 @@ class CustomerRentalTableCompanion
     this.endedAt = const Value.absent(),
     this.endReason = const Value.absent(),
     this.fee = const Value.absent(),
+    this.quantity = const Value.absent(),
+    this.unitFee = const Value.absent(),
     this.chargeDay = const Value.absent(),
     this.lastCharges = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -18432,6 +18585,8 @@ class CustomerRentalTableCompanion
     this.endedAt = const Value.absent(),
     this.endReason = const Value.absent(),
     this.fee = const Value.absent(),
+    this.quantity = const Value.absent(),
+    this.unitFee = const Value.absent(),
     this.chargeDay = const Value.absent(),
     this.lastCharges = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -18451,6 +18606,8 @@ class CustomerRentalTableCompanion
     Expression<DateTime>? endedAt,
     Expression<String>? endReason,
     Expression<int>? fee,
+    Expression<int>? quantity,
+    Expression<int>? unitFee,
     Expression<int>? chargeDay,
     Expression<String>? lastCharges,
     Expression<int>? rowid,
@@ -18469,6 +18626,8 @@ class CustomerRentalTableCompanion
       if (endedAt != null) 'ended_at': endedAt,
       if (endReason != null) 'end_reason': endReason,
       if (fee != null) 'fee': fee,
+      if (quantity != null) 'quantity': quantity,
+      if (unitFee != null) 'unit_fee': unitFee,
       if (chargeDay != null) 'charge_day': chargeDay,
       if (lastCharges != null) 'last_charges': lastCharges,
       if (rowid != null) 'rowid': rowid,
@@ -18489,6 +18648,8 @@ class CustomerRentalTableCompanion
     Value<DateTime?>? endedAt,
     Value<String?>? endReason,
     Value<int?>? fee,
+    Value<int>? quantity,
+    Value<int?>? unitFee,
     Value<int?>? chargeDay,
     Value<String?>? lastCharges,
     Value<int>? rowid,
@@ -18507,6 +18668,8 @@ class CustomerRentalTableCompanion
       endedAt: endedAt ?? this.endedAt,
       endReason: endReason ?? this.endReason,
       fee: fee ?? this.fee,
+      quantity: quantity ?? this.quantity,
+      unitFee: unitFee ?? this.unitFee,
       chargeDay: chargeDay ?? this.chargeDay,
       lastCharges: lastCharges ?? this.lastCharges,
       rowid: rowid ?? this.rowid,
@@ -18555,6 +18718,12 @@ class CustomerRentalTableCompanion
     if (fee.present) {
       map['fee'] = Variable<int>(fee.value);
     }
+    if (quantity.present) {
+      map['quantity'] = Variable<int>(quantity.value);
+    }
+    if (unitFee.present) {
+      map['unit_fee'] = Variable<int>(unitFee.value);
+    }
     if (chargeDay.present) {
       map['charge_day'] = Variable<int>(chargeDay.value);
     }
@@ -18583,6 +18752,8 @@ class CustomerRentalTableCompanion
           ..write('endedAt: $endedAt, ')
           ..write('endReason: $endReason, ')
           ..write('fee: $fee, ')
+          ..write('quantity: $quantity, ')
+          ..write('unitFee: $unitFee, ')
           ..write('chargeDay: $chargeDay, ')
           ..write('lastCharges: $lastCharges, ')
           ..write('rowid: $rowid')
@@ -19837,6 +20008,798 @@ class RentalDeliveryLineTableCompanion
   }
 }
 
+class $CustomerRentalQuantityChangeTableTable
+    extends CustomerRentalQuantityChangeTable
+    with
+        TableInfo<
+          $CustomerRentalQuantityChangeTableTable,
+          CustomerRentalQuantityChangeTableData
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomerRentalQuantityChangeTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _lastModifiedDateMeta = const VerificationMeta(
+    'lastModifiedDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastModifiedDate =
+      GeneratedColumn<DateTime>(
+        'last_modified_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+        defaultValue: currentDateAndTime,
+      );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<int> serverId = GeneratedColumn<int>(
+    'server_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _changeIdMeta = const VerificationMeta(
+    'changeId',
+  );
+  @override
+  late final GeneratedColumn<String> changeId = GeneratedColumn<String>(
+    'change_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: () => uuid.v4(),
+  );
+  static const VerificationMeta _rentalIdMeta = const VerificationMeta(
+    'rentalId',
+  );
+  @override
+  late final GeneratedColumn<String> rentalId = GeneratedColumn<String>(
+    'rental_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _customerIdMeta = const VerificationMeta(
+    'customerId',
+  );
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+    'customer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _previousQuantityMeta = const VerificationMeta(
+    'previousQuantity',
+  );
+  @override
+  late final GeneratedColumn<int> previousQuantity = GeneratedColumn<int>(
+    'previous_quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _quantityMeta = const VerificationMeta(
+    'quantity',
+  );
+  @override
+  late final GeneratedColumn<int> quantity = GeneratedColumn<int>(
+    'quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dispensersMovedMeta = const VerificationMeta(
+    'dispensersMoved',
+  );
+  @override
+  late final GeneratedColumn<int> dispensersMoved = GeneratedColumn<int>(
+    'dispensers_moved',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _changedAtMeta = const VerificationMeta(
+    'changedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> changedAt = GeneratedColumn<DateTime>(
+    'changed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _visitIdMeta = const VerificationMeta(
+    'visitId',
+  );
+  @override
+  late final GeneratedColumn<String> visitId = GeneratedColumn<String>(
+    'visit_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    changeId,
+    rentalId,
+    customerId,
+    productId,
+    previousQuantity,
+    quantity,
+    dispensersMoved,
+    changedAt,
+    visitId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'customer_rental_quantity_changes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomerRentalQuantityChangeTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('last_modified_date')) {
+      context.handle(
+        _lastModifiedDateMeta,
+        lastModifiedDate.isAcceptableOrUnknown(
+          data['last_modified_date']!,
+          _lastModifiedDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('change_id')) {
+      context.handle(
+        _changeIdMeta,
+        changeId.isAcceptableOrUnknown(data['change_id']!, _changeIdMeta),
+      );
+    }
+    if (data.containsKey('rental_id')) {
+      context.handle(
+        _rentalIdMeta,
+        rentalId.isAcceptableOrUnknown(data['rental_id']!, _rentalIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rentalIdMeta);
+    }
+    if (data.containsKey('customer_id')) {
+      context.handle(
+        _customerIdMeta,
+        customerId.isAcceptableOrUnknown(data['customer_id']!, _customerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_customerIdMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('previous_quantity')) {
+      context.handle(
+        _previousQuantityMeta,
+        previousQuantity.isAcceptableOrUnknown(
+          data['previous_quantity']!,
+          _previousQuantityMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_previousQuantityMeta);
+    }
+    if (data.containsKey('quantity')) {
+      context.handle(
+        _quantityMeta,
+        quantity.isAcceptableOrUnknown(data['quantity']!, _quantityMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_quantityMeta);
+    }
+    if (data.containsKey('dispensers_moved')) {
+      context.handle(
+        _dispensersMovedMeta,
+        dispensersMoved.isAcceptableOrUnknown(
+          data['dispensers_moved']!,
+          _dispensersMovedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('changed_at')) {
+      context.handle(
+        _changedAtMeta,
+        changedAt.isAcceptableOrUnknown(data['changed_at']!, _changedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_changedAtMeta);
+    }
+    if (data.containsKey('visit_id')) {
+      context.handle(
+        _visitIdMeta,
+        visitId.isAcceptableOrUnknown(data['visit_id']!, _visitIdMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {changeId};
+  @override
+  CustomerRentalQuantityChangeTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomerRentalQuantityChangeTableData(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      lastModifiedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_modified_date'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_id'],
+      ),
+      changeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}change_id'],
+      )!,
+      rentalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rental_id'],
+      )!,
+      customerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      previousQuantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}previous_quantity'],
+      )!,
+      quantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity'],
+      )!,
+      dispensersMoved: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}dispensers_moved'],
+      )!,
+      changedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}changed_at'],
+      )!,
+      visitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}visit_id'],
+      ),
+    );
+  }
+
+  @override
+  $CustomerRentalQuantityChangeTableTable createAlias(String alias) {
+    return $CustomerRentalQuantityChangeTableTable(attachedDatabase, alias);
+  }
+}
+
+class CustomerRentalQuantityChangeTableData extends DataClass
+    implements Insertable<CustomerRentalQuantityChangeTableData> {
+  final DateTime createdAt;
+  final DateTime lastModifiedDate;
+  final bool enabled;
+  final int? serverId;
+
+  /// Also the change's client uuid on the wire.
+  final String changeId;
+
+  /// Local id of the rental it changes.
+  final String rentalId;
+  final String customerId;
+
+  /// Local id of the rental product.
+  final String productId;
+  final int previousQuantity;
+  final int quantity;
+
+  /// Dispensers delivered (up) or taken back (down) now, 0..|difference|.
+  final int dispensersMoved;
+  final DateTime changedAt;
+
+  /// The visit (its stop's id) the dispensers moved in; null off a visit.
+  final String? visitId;
+  const CustomerRentalQuantityChangeTableData({
+    required this.createdAt,
+    required this.lastModifiedDate,
+    required this.enabled,
+    this.serverId,
+    required this.changeId,
+    required this.rentalId,
+    required this.customerId,
+    required this.productId,
+    required this.previousQuantity,
+    required this.quantity,
+    required this.dispensersMoved,
+    required this.changedAt,
+    this.visitId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['last_modified_date'] = Variable<DateTime>(lastModifiedDate);
+    map['enabled'] = Variable<bool>(enabled);
+    if (!nullToAbsent || serverId != null) {
+      map['server_id'] = Variable<int>(serverId);
+    }
+    map['change_id'] = Variable<String>(changeId);
+    map['rental_id'] = Variable<String>(rentalId);
+    map['customer_id'] = Variable<String>(customerId);
+    map['product_id'] = Variable<String>(productId);
+    map['previous_quantity'] = Variable<int>(previousQuantity);
+    map['quantity'] = Variable<int>(quantity);
+    map['dispensers_moved'] = Variable<int>(dispensersMoved);
+    map['changed_at'] = Variable<DateTime>(changedAt);
+    if (!nullToAbsent || visitId != null) {
+      map['visit_id'] = Variable<String>(visitId);
+    }
+    return map;
+  }
+
+  CustomerRentalQuantityChangeTableCompanion toCompanion(bool nullToAbsent) {
+    return CustomerRentalQuantityChangeTableCompanion(
+      createdAt: Value(createdAt),
+      lastModifiedDate: Value(lastModifiedDate),
+      enabled: Value(enabled),
+      serverId: serverId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverId),
+      changeId: Value(changeId),
+      rentalId: Value(rentalId),
+      customerId: Value(customerId),
+      productId: Value(productId),
+      previousQuantity: Value(previousQuantity),
+      quantity: Value(quantity),
+      dispensersMoved: Value(dispensersMoved),
+      changedAt: Value(changedAt),
+      visitId: visitId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(visitId),
+    );
+  }
+
+  factory CustomerRentalQuantityChangeTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomerRentalQuantityChangeTableData(
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      lastModifiedDate: serializer.fromJson<DateTime>(json['lastModifiedDate']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      serverId: serializer.fromJson<int?>(json['serverId']),
+      changeId: serializer.fromJson<String>(json['changeId']),
+      rentalId: serializer.fromJson<String>(json['rentalId']),
+      customerId: serializer.fromJson<String>(json['customerId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      previousQuantity: serializer.fromJson<int>(json['previousQuantity']),
+      quantity: serializer.fromJson<int>(json['quantity']),
+      dispensersMoved: serializer.fromJson<int>(json['dispensersMoved']),
+      changedAt: serializer.fromJson<DateTime>(json['changedAt']),
+      visitId: serializer.fromJson<String?>(json['visitId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'lastModifiedDate': serializer.toJson<DateTime>(lastModifiedDate),
+      'enabled': serializer.toJson<bool>(enabled),
+      'serverId': serializer.toJson<int?>(serverId),
+      'changeId': serializer.toJson<String>(changeId),
+      'rentalId': serializer.toJson<String>(rentalId),
+      'customerId': serializer.toJson<String>(customerId),
+      'productId': serializer.toJson<String>(productId),
+      'previousQuantity': serializer.toJson<int>(previousQuantity),
+      'quantity': serializer.toJson<int>(quantity),
+      'dispensersMoved': serializer.toJson<int>(dispensersMoved),
+      'changedAt': serializer.toJson<DateTime>(changedAt),
+      'visitId': serializer.toJson<String?>(visitId),
+    };
+  }
+
+  CustomerRentalQuantityChangeTableData copyWith({
+    DateTime? createdAt,
+    DateTime? lastModifiedDate,
+    bool? enabled,
+    Value<int?> serverId = const Value.absent(),
+    String? changeId,
+    String? rentalId,
+    String? customerId,
+    String? productId,
+    int? previousQuantity,
+    int? quantity,
+    int? dispensersMoved,
+    DateTime? changedAt,
+    Value<String?> visitId = const Value.absent(),
+  }) => CustomerRentalQuantityChangeTableData(
+    createdAt: createdAt ?? this.createdAt,
+    lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+    enabled: enabled ?? this.enabled,
+    serverId: serverId.present ? serverId.value : this.serverId,
+    changeId: changeId ?? this.changeId,
+    rentalId: rentalId ?? this.rentalId,
+    customerId: customerId ?? this.customerId,
+    productId: productId ?? this.productId,
+    previousQuantity: previousQuantity ?? this.previousQuantity,
+    quantity: quantity ?? this.quantity,
+    dispensersMoved: dispensersMoved ?? this.dispensersMoved,
+    changedAt: changedAt ?? this.changedAt,
+    visitId: visitId.present ? visitId.value : this.visitId,
+  );
+  CustomerRentalQuantityChangeTableData copyWithCompanion(
+    CustomerRentalQuantityChangeTableCompanion data,
+  ) {
+    return CustomerRentalQuantityChangeTableData(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      lastModifiedDate: data.lastModifiedDate.present
+          ? data.lastModifiedDate.value
+          : this.lastModifiedDate,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      changeId: data.changeId.present ? data.changeId.value : this.changeId,
+      rentalId: data.rentalId.present ? data.rentalId.value : this.rentalId,
+      customerId: data.customerId.present
+          ? data.customerId.value
+          : this.customerId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      previousQuantity: data.previousQuantity.present
+          ? data.previousQuantity.value
+          : this.previousQuantity,
+      quantity: data.quantity.present ? data.quantity.value : this.quantity,
+      dispensersMoved: data.dispensersMoved.present
+          ? data.dispensersMoved.value
+          : this.dispensersMoved,
+      changedAt: data.changedAt.present ? data.changedAt.value : this.changedAt,
+      visitId: data.visitId.present ? data.visitId.value : this.visitId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerRentalQuantityChangeTableData(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('changeId: $changeId, ')
+          ..write('rentalId: $rentalId, ')
+          ..write('customerId: $customerId, ')
+          ..write('productId: $productId, ')
+          ..write('previousQuantity: $previousQuantity, ')
+          ..write('quantity: $quantity, ')
+          ..write('dispensersMoved: $dispensersMoved, ')
+          ..write('changedAt: $changedAt, ')
+          ..write('visitId: $visitId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    changeId,
+    rentalId,
+    customerId,
+    productId,
+    previousQuantity,
+    quantity,
+    dispensersMoved,
+    changedAt,
+    visitId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomerRentalQuantityChangeTableData &&
+          other.createdAt == this.createdAt &&
+          other.lastModifiedDate == this.lastModifiedDate &&
+          other.enabled == this.enabled &&
+          other.serverId == this.serverId &&
+          other.changeId == this.changeId &&
+          other.rentalId == this.rentalId &&
+          other.customerId == this.customerId &&
+          other.productId == this.productId &&
+          other.previousQuantity == this.previousQuantity &&
+          other.quantity == this.quantity &&
+          other.dispensersMoved == this.dispensersMoved &&
+          other.changedAt == this.changedAt &&
+          other.visitId == this.visitId);
+}
+
+class CustomerRentalQuantityChangeTableCompanion
+    extends UpdateCompanion<CustomerRentalQuantityChangeTableData> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> lastModifiedDate;
+  final Value<bool> enabled;
+  final Value<int?> serverId;
+  final Value<String> changeId;
+  final Value<String> rentalId;
+  final Value<String> customerId;
+  final Value<String> productId;
+  final Value<int> previousQuantity;
+  final Value<int> quantity;
+  final Value<int> dispensersMoved;
+  final Value<DateTime> changedAt;
+  final Value<String?> visitId;
+  final Value<int> rowid;
+  const CustomerRentalQuantityChangeTableCompanion({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.changeId = const Value.absent(),
+    this.rentalId = const Value.absent(),
+    this.customerId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.previousQuantity = const Value.absent(),
+    this.quantity = const Value.absent(),
+    this.dispensersMoved = const Value.absent(),
+    this.changedAt = const Value.absent(),
+    this.visitId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomerRentalQuantityChangeTableCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.changeId = const Value.absent(),
+    required String rentalId,
+    required String customerId,
+    required String productId,
+    required int previousQuantity,
+    required int quantity,
+    this.dispensersMoved = const Value.absent(),
+    required DateTime changedAt,
+    this.visitId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : rentalId = Value(rentalId),
+       customerId = Value(customerId),
+       productId = Value(productId),
+       previousQuantity = Value(previousQuantity),
+       quantity = Value(quantity),
+       changedAt = Value(changedAt);
+  static Insertable<CustomerRentalQuantityChangeTableData> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? lastModifiedDate,
+    Expression<bool>? enabled,
+    Expression<int>? serverId,
+    Expression<String>? changeId,
+    Expression<String>? rentalId,
+    Expression<String>? customerId,
+    Expression<String>? productId,
+    Expression<int>? previousQuantity,
+    Expression<int>? quantity,
+    Expression<int>? dispensersMoved,
+    Expression<DateTime>? changedAt,
+    Expression<String>? visitId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (lastModifiedDate != null) 'last_modified_date': lastModifiedDate,
+      if (enabled != null) 'enabled': enabled,
+      if (serverId != null) 'server_id': serverId,
+      if (changeId != null) 'change_id': changeId,
+      if (rentalId != null) 'rental_id': rentalId,
+      if (customerId != null) 'customer_id': customerId,
+      if (productId != null) 'product_id': productId,
+      if (previousQuantity != null) 'previous_quantity': previousQuantity,
+      if (quantity != null) 'quantity': quantity,
+      if (dispensersMoved != null) 'dispensers_moved': dispensersMoved,
+      if (changedAt != null) 'changed_at': changedAt,
+      if (visitId != null) 'visit_id': visitId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomerRentalQuantityChangeTableCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? lastModifiedDate,
+    Value<bool>? enabled,
+    Value<int?>? serverId,
+    Value<String>? changeId,
+    Value<String>? rentalId,
+    Value<String>? customerId,
+    Value<String>? productId,
+    Value<int>? previousQuantity,
+    Value<int>? quantity,
+    Value<int>? dispensersMoved,
+    Value<DateTime>? changedAt,
+    Value<String?>? visitId,
+    Value<int>? rowid,
+  }) {
+    return CustomerRentalQuantityChangeTableCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+      enabled: enabled ?? this.enabled,
+      serverId: serverId ?? this.serverId,
+      changeId: changeId ?? this.changeId,
+      rentalId: rentalId ?? this.rentalId,
+      customerId: customerId ?? this.customerId,
+      productId: productId ?? this.productId,
+      previousQuantity: previousQuantity ?? this.previousQuantity,
+      quantity: quantity ?? this.quantity,
+      dispensersMoved: dispensersMoved ?? this.dispensersMoved,
+      changedAt: changedAt ?? this.changedAt,
+      visitId: visitId ?? this.visitId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (lastModifiedDate.present) {
+      map['last_modified_date'] = Variable<DateTime>(lastModifiedDate.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (serverId.present) {
+      map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (changeId.present) {
+      map['change_id'] = Variable<String>(changeId.value);
+    }
+    if (rentalId.present) {
+      map['rental_id'] = Variable<String>(rentalId.value);
+    }
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (previousQuantity.present) {
+      map['previous_quantity'] = Variable<int>(previousQuantity.value);
+    }
+    if (quantity.present) {
+      map['quantity'] = Variable<int>(quantity.value);
+    }
+    if (dispensersMoved.present) {
+      map['dispensers_moved'] = Variable<int>(dispensersMoved.value);
+    }
+    if (changedAt.present) {
+      map['changed_at'] = Variable<DateTime>(changedAt.value);
+    }
+    if (visitId.present) {
+      map['visit_id'] = Variable<String>(visitId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerRentalQuantityChangeTableCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('changeId: $changeId, ')
+          ..write('rentalId: $rentalId, ')
+          ..write('customerId: $customerId, ')
+          ..write('productId: $productId, ')
+          ..write('previousQuantity: $previousQuantity, ')
+          ..write('quantity: $quantity, ')
+          ..write('dispensersMoved: $dispensersMoved, ')
+          ..write('changedAt: $changedAt, ')
+          ..write('visitId: $visitId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -19893,6 +20856,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $RentalDeliveryTableTable(this);
   late final $RentalDeliveryLineTableTable rentalDeliveryLineTable =
       $RentalDeliveryLineTableTable(this);
+  late final $CustomerRentalQuantityChangeTableTable
+  customerRentalQuantityChangeTable = $CustomerRentalQuantityChangeTableTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -19929,6 +20896,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     customerRentalTable,
     rentalDeliveryTable,
     rentalDeliveryLineTable,
+    customerRentalQuantityChangeTable,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -30296,6 +31264,7 @@ typedef $$ContainerMovementTableTableCreateCompanionBuilder =
       Value<String?> reversesMovementId,
       Value<String?> rentalStartId,
       Value<String?> rentalEndingId,
+      Value<String?> rentalQuantityChangeId,
       Value<int> rowid,
     });
 typedef $$ContainerMovementTableTableUpdateCompanionBuilder =
@@ -30316,6 +31285,7 @@ typedef $$ContainerMovementTableTableUpdateCompanionBuilder =
       Value<String?> reversesMovementId,
       Value<String?> rentalStartId,
       Value<String?> rentalEndingId,
+      Value<String?> rentalQuantityChangeId,
       Value<int> rowid,
     });
 
@@ -30473,6 +31443,11 @@ class $$ContainerMovementTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get rentalQuantityChangeId => $composableBuilder(
+    column: $table.rentalQuantityChangeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$CustomerTableTableFilterComposer get customerId {
     final $$CustomerTableTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -30617,6 +31592,11 @@ class $$ContainerMovementTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get rentalQuantityChangeId => $composableBuilder(
+    column: $table.rentalQuantityChangeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CustomerTableTableOrderingComposer get customerId {
     final $$CustomerTableTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -30753,6 +31733,11 @@ class $$ContainerMovementTableTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get rentalQuantityChangeId => $composableBuilder(
+    column: $table.rentalQuantityChangeId,
+    builder: (column) => column,
+  );
+
   $$CustomerTableTableAnnotationComposer get customerId {
     final $$CustomerTableTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -30878,6 +31863,7 @@ class $$ContainerMovementTableTableTableManager
                 Value<String?> reversesMovementId = const Value.absent(),
                 Value<String?> rentalStartId = const Value.absent(),
                 Value<String?> rentalEndingId = const Value.absent(),
+                Value<String?> rentalQuantityChangeId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ContainerMovementTableCompanion(
                 createdAt: createdAt,
@@ -30896,6 +31882,7 @@ class $$ContainerMovementTableTableTableManager
                 reversesMovementId: reversesMovementId,
                 rentalStartId: rentalStartId,
                 rentalEndingId: rentalEndingId,
+                rentalQuantityChangeId: rentalQuantityChangeId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -30916,6 +31903,7 @@ class $$ContainerMovementTableTableTableManager
                 Value<String?> reversesMovementId = const Value.absent(),
                 Value<String?> rentalStartId = const Value.absent(),
                 Value<String?> rentalEndingId = const Value.absent(),
+                Value<String?> rentalQuantityChangeId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ContainerMovementTableCompanion.insert(
                 createdAt: createdAt,
@@ -30934,6 +31922,7 @@ class $$ContainerMovementTableTableTableManager
                 reversesMovementId: reversesMovementId,
                 rentalStartId: rentalStartId,
                 rentalEndingId: rentalEndingId,
+                rentalQuantityChangeId: rentalQuantityChangeId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -35376,6 +36365,8 @@ typedef $$CustomerRentalTableTableCreateCompanionBuilder =
       Value<DateTime?> endedAt,
       Value<String?> endReason,
       Value<int?> fee,
+      Value<int> quantity,
+      Value<int?> unitFee,
       Value<int?> chargeDay,
       Value<String?> lastCharges,
       Value<int> rowid,
@@ -35395,6 +36386,8 @@ typedef $$CustomerRentalTableTableUpdateCompanionBuilder =
       Value<DateTime?> endedAt,
       Value<String?> endReason,
       Value<int?> fee,
+      Value<int> quantity,
+      Value<int?> unitFee,
       Value<int?> chargeDay,
       Value<String?> lastCharges,
       Value<int> rowid,
@@ -35471,6 +36464,16 @@ class $$CustomerRentalTableTableFilterComposer
 
   ColumnFilters<int> get fee => $composableBuilder(
     column: $table.fee,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get unitFee => $composableBuilder(
+    column: $table.unitFee,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -35559,6 +36562,16 @@ class $$CustomerRentalTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get unitFee => $composableBuilder(
+    column: $table.unitFee,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get chargeDay => $composableBuilder(
     column: $table.chargeDay,
     builder: (column) => ColumnOrderings(column),
@@ -35626,6 +36639,12 @@ class $$CustomerRentalTableTableAnnotationComposer
   GeneratedColumn<int> get fee =>
       $composableBuilder(column: $table.fee, builder: (column) => column);
 
+  GeneratedColumn<int> get quantity =>
+      $composableBuilder(column: $table.quantity, builder: (column) => column);
+
+  GeneratedColumn<int> get unitFee =>
+      $composableBuilder(column: $table.unitFee, builder: (column) => column);
+
   GeneratedColumn<int> get chargeDay =>
       $composableBuilder(column: $table.chargeDay, builder: (column) => column);
 
@@ -35691,6 +36710,8 @@ class $$CustomerRentalTableTableTableManager
                 Value<DateTime?> endedAt = const Value.absent(),
                 Value<String?> endReason = const Value.absent(),
                 Value<int?> fee = const Value.absent(),
+                Value<int> quantity = const Value.absent(),
+                Value<int?> unitFee = const Value.absent(),
                 Value<int?> chargeDay = const Value.absent(),
                 Value<String?> lastCharges = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -35708,6 +36729,8 @@ class $$CustomerRentalTableTableTableManager
                 endedAt: endedAt,
                 endReason: endReason,
                 fee: fee,
+                quantity: quantity,
+                unitFee: unitFee,
                 chargeDay: chargeDay,
                 lastCharges: lastCharges,
                 rowid: rowid,
@@ -35727,6 +36750,8 @@ class $$CustomerRentalTableTableTableManager
                 Value<DateTime?> endedAt = const Value.absent(),
                 Value<String?> endReason = const Value.absent(),
                 Value<int?> fee = const Value.absent(),
+                Value<int> quantity = const Value.absent(),
+                Value<int?> unitFee = const Value.absent(),
                 Value<int?> chargeDay = const Value.absent(),
                 Value<String?> lastCharges = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -35744,6 +36769,8 @@ class $$CustomerRentalTableTableTableManager
                 endedAt: endedAt,
                 endReason: endReason,
                 fee: fee,
+                quantity: quantity,
+                unitFee: unitFee,
                 chargeDay: chargeDay,
                 lastCharges: lastCharges,
                 rowid: rowid,
@@ -36864,6 +37891,385 @@ typedef $$RentalDeliveryLineTableTableProcessedTableManager =
       RentalDeliveryLineTableData,
       PrefetchHooks Function({bool rentalDeliveryId, bool productId})
     >;
+typedef $$CustomerRentalQuantityChangeTableTableCreateCompanionBuilder =
+    CustomerRentalQuantityChangeTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> changeId,
+      required String rentalId,
+      required String customerId,
+      required String productId,
+      required int previousQuantity,
+      required int quantity,
+      Value<int> dispensersMoved,
+      required DateTime changedAt,
+      Value<String?> visitId,
+      Value<int> rowid,
+    });
+typedef $$CustomerRentalQuantityChangeTableTableUpdateCompanionBuilder =
+    CustomerRentalQuantityChangeTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> changeId,
+      Value<String> rentalId,
+      Value<String> customerId,
+      Value<String> productId,
+      Value<int> previousQuantity,
+      Value<int> quantity,
+      Value<int> dispensersMoved,
+      Value<DateTime> changedAt,
+      Value<String?> visitId,
+      Value<int> rowid,
+    });
+
+class $$CustomerRentalQuantityChangeTableTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomerRentalQuantityChangeTableTable> {
+  $$CustomerRentalQuantityChangeTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get changeId => $composableBuilder(
+    column: $table.changeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rentalId => $composableBuilder(
+    column: $table.rentalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get previousQuantity => $composableBuilder(
+    column: $table.previousQuantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dispensersMoved => $composableBuilder(
+    column: $table.dispensersMoved,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get visitId => $composableBuilder(
+    column: $table.visitId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomerRentalQuantityChangeTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomerRentalQuantityChangeTableTable> {
+  $$CustomerRentalQuantityChangeTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get changeId => $composableBuilder(
+    column: $table.changeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rentalId => $composableBuilder(
+    column: $table.rentalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get previousQuantity => $composableBuilder(
+    column: $table.previousQuantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get dispensersMoved => $composableBuilder(
+    column: $table.dispensersMoved,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get visitId => $composableBuilder(
+    column: $table.visitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomerRentalQuantityChangeTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomerRentalQuantityChangeTableTable> {
+  $$CustomerRentalQuantityChangeTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<int> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get changeId =>
+      $composableBuilder(column: $table.changeId, builder: (column) => column);
+
+  GeneratedColumn<String> get rentalId =>
+      $composableBuilder(column: $table.rentalId, builder: (column) => column);
+
+  GeneratedColumn<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get productId =>
+      $composableBuilder(column: $table.productId, builder: (column) => column);
+
+  GeneratedColumn<int> get previousQuantity => $composableBuilder(
+    column: $table.previousQuantity,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quantity =>
+      $composableBuilder(column: $table.quantity, builder: (column) => column);
+
+  GeneratedColumn<int> get dispensersMoved => $composableBuilder(
+    column: $table.dispensersMoved,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get changedAt =>
+      $composableBuilder(column: $table.changedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get visitId =>
+      $composableBuilder(column: $table.visitId, builder: (column) => column);
+}
+
+class $$CustomerRentalQuantityChangeTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomerRentalQuantityChangeTableTable,
+          CustomerRentalQuantityChangeTableData,
+          $$CustomerRentalQuantityChangeTableTableFilterComposer,
+          $$CustomerRentalQuantityChangeTableTableOrderingComposer,
+          $$CustomerRentalQuantityChangeTableTableAnnotationComposer,
+          $$CustomerRentalQuantityChangeTableTableCreateCompanionBuilder,
+          $$CustomerRentalQuantityChangeTableTableUpdateCompanionBuilder,
+          (
+            CustomerRentalQuantityChangeTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $CustomerRentalQuantityChangeTableTable,
+              CustomerRentalQuantityChangeTableData
+            >,
+          ),
+          CustomerRentalQuantityChangeTableData,
+          PrefetchHooks Function()
+        > {
+  $$CustomerRentalQuantityChangeTableTableTableManager(
+    _$AppDatabase db,
+    $CustomerRentalQuantityChangeTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomerRentalQuantityChangeTableTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$CustomerRentalQuantityChangeTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CustomerRentalQuantityChangeTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> changeId = const Value.absent(),
+                Value<String> rentalId = const Value.absent(),
+                Value<String> customerId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<int> previousQuantity = const Value.absent(),
+                Value<int> quantity = const Value.absent(),
+                Value<int> dispensersMoved = const Value.absent(),
+                Value<DateTime> changedAt = const Value.absent(),
+                Value<String?> visitId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerRentalQuantityChangeTableCompanion(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                changeId: changeId,
+                rentalId: rentalId,
+                customerId: customerId,
+                productId: productId,
+                previousQuantity: previousQuantity,
+                quantity: quantity,
+                dispensersMoved: dispensersMoved,
+                changedAt: changedAt,
+                visitId: visitId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> changeId = const Value.absent(),
+                required String rentalId,
+                required String customerId,
+                required String productId,
+                required int previousQuantity,
+                required int quantity,
+                Value<int> dispensersMoved = const Value.absent(),
+                required DateTime changedAt,
+                Value<String?> visitId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerRentalQuantityChangeTableCompanion.insert(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                changeId: changeId,
+                rentalId: rentalId,
+                customerId: customerId,
+                productId: productId,
+                previousQuantity: previousQuantity,
+                quantity: quantity,
+                dispensersMoved: dispensersMoved,
+                changedAt: changedAt,
+                visitId: visitId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomerRentalQuantityChangeTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomerRentalQuantityChangeTableTable,
+      CustomerRentalQuantityChangeTableData,
+      $$CustomerRentalQuantityChangeTableTableFilterComposer,
+      $$CustomerRentalQuantityChangeTableTableOrderingComposer,
+      $$CustomerRentalQuantityChangeTableTableAnnotationComposer,
+      $$CustomerRentalQuantityChangeTableTableCreateCompanionBuilder,
+      $$CustomerRentalQuantityChangeTableTableUpdateCompanionBuilder,
+      (
+        CustomerRentalQuantityChangeTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $CustomerRentalQuantityChangeTableTable,
+          CustomerRentalQuantityChangeTableData
+        >,
+      ),
+      CustomerRentalQuantityChangeTableData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -36961,5 +38367,11 @@ class $AppDatabaseManager {
       $$RentalDeliveryLineTableTableTableManager(
         _db,
         _db.rentalDeliveryLineTable,
+      );
+  $$CustomerRentalQuantityChangeTableTableTableManager
+  get customerRentalQuantityChangeTable =>
+      $$CustomerRentalQuantityChangeTableTableTableManager(
+        _db,
+        _db.customerRentalQuantityChangeTable,
       );
 }

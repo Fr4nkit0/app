@@ -158,7 +158,7 @@ void main() {
   }) => startUseCase().execute(
     customer: customer,
     productId: 'rental',
-    dispenserDelivered: dispenser,
+    dispensersDelivered: dispenser ? 1 : 0,
     bidones: bidones,
     visitId: visitId,
     returns: returns,
@@ -244,7 +244,7 @@ void main() {
       ).execute(
         customer: customer,
         productId: 'rental',
-        dispenserDelivered: true,
+        dispensersDelivered: 1,
         bidones: 3,
         visitId: 'stop-1',
       );
@@ -505,7 +505,7 @@ void main() {
     }) => deliveriesUseCase().execute(
       customer: customer,
       productId: 'rental',
-      dispenserDelivered: dispenser,
+      dispensersDelivered: dispenser ? 1 : 0,
       bidones: bidones,
       visitId: visitId,
       returns: returns,
@@ -836,7 +836,7 @@ void main() {
       ).execute(
         customer: customer,
         productId: 'rental',
-        dispenserDelivered: true,
+        dispensersDelivered: 1,
         bidones: 0,
       );
       final change = (await pending()).firstWhere(

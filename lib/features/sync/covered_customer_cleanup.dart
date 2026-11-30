@@ -217,6 +217,11 @@ class CoveredCustomerCleanup {
       PendingEntity.customerRentalEnding: rentals,
       PendingEntity.customerRentalStart: rentals,
       PendingEntity.customerRentalSchedule: rentals,
+      PendingEntity.customerRentalQuantityChange: await idsOf(
+        _db.customerRentalQuantityChangeTable,
+        _db.customerRentalQuantityChangeTable.changeId,
+        _db.customerRentalQuantityChangeTable.customerId,
+      ),
     };
 
     for (final MapEntry(key: entity, value: ids) in owned.entries) {
@@ -271,6 +276,9 @@ class CoveredCustomerCleanup {
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
       _db.customerAgreementTable,
+    )..where((t) => t.customerId.equals(customerId))).go();
+    await (_db.delete(
+      _db.customerRentalQuantityChangeTable,
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
       _db.customerRentalTable,

@@ -39,8 +39,11 @@ typedef RentalStartResult = ({int bidonesLeft, int unitsInFavor});
 /// same unit of work; left as debt, nothing else is recorded.
 ///
 /// With [carryDispenser] (rental deliveries on), the dispenser delivery
-/// travels with the start itself (`dispenser_delivered`, S13): it is
-/// recorded linked to the rental and never queued on its own.
+/// travels with the start itself (`dispensers_delivered`, S13, S15): it is
+/// recorded linked to the rental and never queued on its own. Only then
+/// can one rental cover more than one dispenser (S14): the fee is the
+/// customer's price × the quantity, the included units are credited × the
+/// quantity, and the start delivers the dispensers the customer lacks.
 ///
 /// With rental deliveries on ([registerDelivery] set), those bidones are a
 /// rental delivery instead of a $0 sale (S1): they travel as their own
@@ -101,6 +104,28 @@ class StartRentalUseCase {
       'El alta entrega el dispenser: el cliente no tiene uno en comodato.';
   static const dispenserAlreadyHeld =
       'El cliente ya tiene el dispenser en comodato: no se entrega otro.';
+  static String dispensersAlreadyHeld(int quantity) =>
+      'El cliente ya tiene los $quantity dispensers en comodato: no se '
+      'entregan más.';
+  static String dispensersToDeliver(int count, {required int held}) =>
+      'El alta entrega ${dispensersPhrase(count)}: el cliente ya tiene '
+      '$held en comodato.';
+  static const quantityOutOfRange =
+      'La cantidad de dispensers va de 1 a $maxQuantity.';
+  static const quantityNeedsServer =
+      'Por ahora el alquiler cubre un solo dispenser.';
+
+  /// The most dispensers one rental covers (S15).
+  static const maxQuantity = 20;
+
+  /// "1 dispenser", "3 dispensers".
+  static String dispensersPhrase(int n) =>
+      n == 1 ? '1 dispenser' : '$n dispensers';
+
+  /// The dispensers a start of [quantity] delivers when the customer holds
+  /// [held] of the rental's type: the ones they lack, never fewer than 0.
+  static int dispensersToDeliverFor(int quantity, int held) =>
+      held >= quantity ? 0 : quantity - (held < 0 ? 0 : held);
   static String bidonesOutOfRange(int max) =>
       'Podés dejar de 0 a $max bidones.';
   static const negativeReturn =
@@ -110,23 +135,27 @@ class StartRentalUseCase {
   static String feePaymentMismatch(int fee) =>
       'El pago tiene que ser la cuota completa: ${formatMoney(fee)}.';
 
-  /// The first fee of the rental [productId] for [customerId] today: the
-  /// agreement in force, else the list price, as the server resolves it
-  /// (S9). Null when it cannot be resolved (unknown product, no price).
+  /// The fee of one dispenser of the rental [productId] for [customerId]
+  /// today: the agreement in force, else the list price, as the server
+  /// resolves it (S9); the first fee is this × the quantity (S15). Null
+  /// when it cannot be resolved (unknown product, no price).
   Future<int?> firstFee(String customerId, String productId) async {
     final price = await _products.priceFor(customerId, productId, day: _now());
     return price == null || price <= 0 ? null : price;
   }
 
-  /// The dispenser is mandatory (S12 a): [dispenserDelivered] has to be
-  /// true, delivering exactly 1, unless the customer already holds one or
-  /// more of the rental's container type in custody before the start; then
-  /// it has to be false and none is delivered again.
+  /// The dispensers are mandatory (S12 a, S14): [dispensersDelivered] has
+  /// to be exactly the ones the customer lacks of [quantity]
+  /// ([dispensersToDeliverFor] with the custody of the rental's container
+  /// type before the start), so a start delivers fewer only when the
+  /// customer already holds them, and none when they hold them all.
   ///
   /// Throws [ValidationFailure] when [productId] is not a rental product on
-  /// the device, [customer] already holds an active rental of it, the
-  /// dispenser rule above is broken,
-  /// [bidones] is outside 0..its included quantity, or the dispenser or the
+  /// the device, [customer] already holds an active rental of it,
+  /// [quantity] is outside 1..[maxQuantity] (only 1 without
+  /// [carryDispenser]), the dispenser rule above is broken,
+  /// [bidones] is outside 0..its included quantity × [quantity], or the
+  /// dispenser or the
   /// included product is unknown on the device, or a quantity in
   /// [returns] (containers handed back, by code) is negative, or
   /// [feePayment] (the first fee paid now; null leaves it as debt) is not
@@ -134,12 +163,20 @@ class StartRentalUseCase {
   Future<RentalStartResult> execute({
     required Customer customer,
     required String productId,
-    required bool dispenserDelivered,
+    int quantity = 1,
+    required int dispensersDelivered,
     required int bidones,
     String? visitId,
     Map<String, int> returns = const {},
     PaymentSplit? feePayment,
   }) async {
+    if (quantity < 1 || quantity > maxQuantity) {
+      throw const ValidationFailure(quantityOutOfRange);
+    }
+    // Only the server deploy that carries the dispensers knows a quantity.
+    if (quantity > 1 && !_carryDispenser) {
+      throw const ValidationFailure(quantityNeedsServer);
+    }
     if (returns.values.any((q) => q < 0)) {
       throw const ValidationFailure(negativeReturn);
     }
@@ -152,13 +189,15 @@ class StartRentalUseCase {
 
     final offer = await _rentals.findOffer(productId);
     if (offer == null) throw const ValidationFailure(unknownProduct);
-    if (bidones < 0 || bidones > offer.includedQuantity) {
-      throw ValidationFailure(bidonesOutOfRange(offer.includedQuantity));
+    final includedBidones = offer.includedQuantity * quantity;
+    if (bidones < 0 || bidones > includedBidones) {
+      throw ValidationFailure(bidonesOutOfRange(includedBidones));
     }
     if (await _rentals.hasActiveRental(customer.id, productId)) {
       throw const ValidationFailure(alreadyActive);
     }
-    final fee = await firstFee(customer.id, productId);
+    final unitFee = await firstFee(customer.id, productId);
+    final fee = unitFee == null ? null : unitFee * quantity;
     if (feePayment != null) {
       if (fee == null) throw const ValidationFailure(feeUnresolved);
       if (feePayment.cash < 0 ||
@@ -168,19 +207,24 @@ class StartRentalUseCase {
       }
     }
     final dispenser = offer.containerType;
-    if (dispenserDelivered && dispenser == null) {
+    if (dispensersDelivered > 0 && dispenser == null) {
       throw const ValidationFailure(unknownDispenser);
     }
     if (dispenser != null) {
       final held = (await _inventory.watchContainerBalances(customer.id).first)
           .where((b) => b.containerType == dispenser)
           .fold<int>(0, (sum, b) => sum + b.quantity);
-      if (held > 0 && dispenserDelivered) {
-        throw const ValidationFailure(dispenserAlreadyHeld);
+      final toDeliver = dispensersToDeliverFor(quantity, held);
+      if (dispensersDelivered != toDeliver) {
+        throw ValidationFailure(switch ((quantity, toDeliver)) {
+          (1, 0) => dispenserAlreadyHeld,
+          (1, _) => dispenserRequired,
+          (_, 0) => dispensersAlreadyHeld(quantity),
+          _ => dispensersToDeliver(toDeliver, held: held < 0 ? 0 : held),
+        });
       }
-      if (held <= 0 && !dispenserDelivered) {
-        throw const ValidationFailure(dispenserRequired);
-      }
+    } else if (dispensersDelivered < 0) {
+      throw const ValidationFailure(unknownDispenser);
     }
     // The bidones go at the customer's price; prepaid, they charge nothing.
     final included = bidones == 0
@@ -207,6 +251,8 @@ class StartRentalUseCase {
         at: at,
         visitId: visitId,
         firstFee: fee,
+        quantity: quantity,
+        unitFee: unitFee,
       );
       // After the start, as the server takes them: the charge, then the
       // payment that settles it.
@@ -220,14 +266,14 @@ class StartRentalUseCase {
       if (dispenser != null) {
         // Carried by the start, the delivery is only that: a dispenser
         // handed back goes on its own movement.
-        final carried = dispenserDelivered && _carryDispenser;
-        if (dispenserDelivered) {
+        final carried = dispensersDelivered > 0 && _carryDispenser;
+        if (dispensersDelivered > 0) {
           await _inventory.recordContainerMovement(
             ContainerMovement(
               id: _newId(),
               customerId: customer.id,
               containerType: dispenser,
-              deliveredQuantity: 1,
+              deliveredQuantity: dispensersDelivered,
               returnedQuantity: carried ? 0 : takeReturned(dispenser),
               createdAt: at,
               visitId: visitId,
