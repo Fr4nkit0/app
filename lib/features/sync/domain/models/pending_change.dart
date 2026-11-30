@@ -45,7 +45,20 @@ enum PendingEntity {
 
   /// A visit the driver rescheduled to another day; its entity id is the
   /// scheduled visit's id.
-  scheduledVisit('scheduled_visit');
+  scheduledVisit('scheduled_visit'),
+
+  /// Units delivered fully paid with the customer's units in favor, with no
+  /// sale (S1); its entity id is the rental delivery's id and its payload
+  /// holds the lines.
+  rentalDelivery('rental_delivery'),
+
+  /// The cancellation of a rental delivery; its entity id is the rental
+  /// delivery's id.
+  rentalDeliveryCancellation('rental_delivery_cancellation'),
+
+  /// The driver changed how many dispensers a rental covers (S15); its
+  /// entity id is the change's id (`customer_rental_quantity_changes`).
+  customerRentalQuantityChange('customer_rental_quantity_change');
 
   const PendingEntity(this.wireName);
 

@@ -227,6 +227,25 @@ void main() {
           ),
         );
     await db
+        .into(db.rentalDeliveryTable)
+        .insert(
+          RentalDeliveryTableCompanion.insert(
+            rentalDeliveryId: Value('rd-$id'),
+            customerId: id,
+            visitId: Value('visit-$id'),
+          ),
+        );
+    await db
+        .into(db.rentalDeliveryLineTable)
+        .insert(
+          RentalDeliveryLineTableCompanion.insert(
+            rentalDeliveryLineId: Value('rdl-$id'),
+            rentalDeliveryId: 'rd-$id',
+            productId: 'p-1',
+            quantity: 3,
+          ),
+        );
+    await db
         .into(db.paymentTable)
         .insert(
           PaymentTableCompanion.insert(
@@ -340,12 +359,17 @@ void main() {
         'container_movements',
         'customer_container_balances',
         'balance_corrections',
+        'rental_deliveries',
       ])
         table: await count(
           "SELECT COUNT(*) AS n FROM $table WHERE customer_id = '$id'",
         ),
       'sale_items': await count(
         "SELECT COUNT(*) AS n FROM sale_items WHERE sale_id = 'sale-$id'",
+      ),
+      'rental_delivery_lines': await count(
+        'SELECT COUNT(*) AS n FROM rental_delivery_lines '
+        "WHERE rental_delivery_id = 'rd-$id'",
       ),
       'sync_state': await count(
         'SELECT COUNT(*) AS n FROM sync_state WHERE '
@@ -406,6 +430,16 @@ void main() {
         PendingEntity.balanceCorrection,
         'corr-cov',
         PendingStatus.sent,
+      );
+      await queueChange(
+        PendingEntity.rentalDelivery,
+        'rd-cov',
+        PendingStatus.sent,
+      );
+      await queueChange(
+        PendingEntity.rentalDeliveryCancellation,
+        'rd-cov',
+        PendingStatus.dismissed,
       );
       await queueChange(PendingEntity.sale, 'sale-own', PendingStatus.sent);
 
@@ -482,6 +516,8 @@ void main() {
     (PendingEntity.containerMovement, 'mov-cov'),
     (PendingEntity.paymentCancellation, 'pay-cov'),
     (PendingEntity.balanceCorrection, 'corr-cov'),
+    (PendingEntity.rentalDelivery, 'rd-cov'),
+    (PendingEntity.rentalDeliveryCancellation, 'rd-cov'),
   ]) {
     test('a rejected ${entity.wireName} keeps the customer', () async {
       await seedCustomer('cov', isCover: true);

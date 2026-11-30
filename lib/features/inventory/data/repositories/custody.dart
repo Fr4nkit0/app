@@ -74,9 +74,12 @@ class Custody {
   }
 
   /// Delivered minus returned containers of [containerType] in the
-  /// movements of [customerId] the server has not received yet, and in the
-  /// local reversals of the sales whose cancellation it has not received,
-  /// plus the difference of the custody corrections it has not received.
+  /// movements of [customerId] the server has not received yet (their own
+  /// push, or the rental start, ending or quantity change that carries
+  /// them, S13, S15), and in
+  /// the local reversals of the sales and rental deliveries whose
+  /// cancellation it has not received, plus the difference of the custody
+  /// corrections it has not received.
   Future<int> pendingMovements(String customerId, String containerType) async {
     String pendingIds(int entity) =>
         '(SELECT entity_id FROM pending_changes '
@@ -87,8 +90,12 @@ class Custody {
           'm.returned_quantity), 0) FROM container_movements m '
           'WHERE m.customer_id = ?1 AND m.container_type = ?2 '
           'AND (m.container_movement_id IN ${pendingIds(3)} '
+          ' OR m.rental_start_id IN ${pendingIds(8)} '
+          ' OR m.rental_ending_id IN ${pendingIds(9)} '
+          ' OR m.rental_quantity_change_id IN ${pendingIds(10)} '
           ' OR (m.reverses_movement_id IS NOT NULL AND m.server_id IS NULL '
-          '  AND m.sale_id IN ${pendingIds(5)}))) '
+          '  AND (m.sale_id IN ${pendingIds(5)} '
+          '   OR m.rental_delivery_id IN ${pendingIds(7)})))) '
           '+ (SELECT COALESCE(SUM(CAST(ROUND(b.counted - b.seen_balance) '
           'AS INTEGER)), 0) FROM balance_corrections b '
           "WHERE b.customer_id = ?1 AND b.target = 'containers' "
@@ -101,6 +108,14 @@ class Custody {
             Variable.withString(PendingStatus.pending.wireName),
             Variable.withString(PendingEntity.saleCancellation.wireName),
             Variable.withString(PendingEntity.balanceCorrection.wireName),
+            Variable.withString(
+              PendingEntity.rentalDeliveryCancellation.wireName,
+            ),
+            Variable.withString(PendingEntity.customerRentalStart.wireName),
+            Variable.withString(PendingEntity.customerRentalEnding.wireName),
+            Variable.withString(
+              PendingEntity.customerRentalQuantityChange.wireName,
+            ),
           ],
           readsFrom: {
             _db.containerMovementTable,
@@ -143,6 +158,16 @@ class Custody {
     String saleId,
   ) =>
       t.saleId.equals(saleId) &
+      t.reversesMovementId.isNotNull() &
+      t.serverId.isNull();
+
+  /// The reversals the device wrote when it cancelled the rental delivery
+  /// [rentalDeliveryId], the same as [isLocalReversalOf].
+  static Expression<bool> isLocalReversalOfRentalDelivery(
+    $ContainerMovementTableTable t,
+    String rentalDeliveryId,
+  ) =>
+      t.rentalDeliveryId.equals(rentalDeliveryId) &
       t.reversesMovementId.isNotNull() &
       t.serverId.isNull();
 

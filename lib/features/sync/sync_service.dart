@@ -20,6 +20,7 @@ import 'pull/product_applier.dart';
 import 'pull/product_credit_applier.dart';
 import 'pull/product_inclusion_applier.dart';
 import 'pull/pull_applier.dart';
+import 'pull/rental_delivery_applier.dart';
 import 'pull/route_applier.dart';
 import 'pull/sale_applier.dart';
 import 'pull/server_ids.dart';
@@ -43,29 +44,34 @@ class SyncService {
     this._db, {
     DateTime Function()? today,
     this.rentalSubscription = rentalSubscriptionEnabled,
+    this.rentalDeliveries = rentalDeliveriesEnabled,
   }) : _today = today ?? DateTime.now,
-      _catalogs = CatalogsApplier(_db),
-      _products = ProductApplier(_db, readsRental: rentalSubscription),
-      _inclusions = ProductInclusionApplier(_db),
-      _productCredits = ProductCreditApplier(_db),
-      _rentals = CustomerRentalApplier(_db),
-      _customers = CustomerApplier(_db),
-      _addresses = AddressApplier(_db),
-      _preferences = PreferenceApplier(_db),
-      _agreements = AgreementApplier(_db),
-      _cancellations = CancellationApplier(_db),
-      _balances = BalanceApplier(_db),
-      _routes = RouteApplier(_db),
-      _stops = StopApplier(_db),
-      _visits = VisitApplier(_db),
-      _sales = SaleApplier(_db),
-      _payments = PaymentApplier(_db),
-      _movements = ContainerMovementApplier(_db),
-      _truckInventory = TruckInventoryApplier(
-        _db,
-        today: today ?? DateTime.now,
-      ),
-      _containerLoads = TruckContainerLoadApplier(_db);
+       _catalogs = CatalogsApplier(_db),
+       _products = ProductApplier(_db, readsRental: rentalSubscription),
+       _inclusions = ProductInclusionApplier(_db),
+       _productCredits = ProductCreditApplier(_db),
+       _rentals = CustomerRentalApplier(_db),
+       _customers = CustomerApplier(_db),
+       _addresses = AddressApplier(_db),
+       _preferences = PreferenceApplier(_db),
+       _agreements = AgreementApplier(_db),
+       _cancellations = CancellationApplier(
+         _db,
+         rentalDeliveries: rentalDeliveries,
+       ),
+       _balances = BalanceApplier(_db),
+       _routes = RouteApplier(_db),
+       _stops = StopApplier(_db),
+       _visits = VisitApplier(_db),
+       _sales = SaleApplier(_db),
+       _rentalDeliveries = RentalDeliveryApplier(_db),
+       _payments = PaymentApplier(_db),
+       _movements = ContainerMovementApplier(_db),
+       _truckInventory = TruckInventoryApplier(
+         _db,
+         today: today ?? DateTime.now,
+       ),
+       _containerLoads = TruckContainerLoadApplier(_db);
 
   static const pullCursorKey = 'pull_cursor';
 
@@ -74,6 +80,12 @@ class SyncService {
   /// `customer_rentals`. Off, they are ignored even when the server sends
   /// them.
   final bool rentalSubscription;
+
+  /// Whether the rental deliveries are downloaded (S5): the bootstrap's
+  /// `rental_deliveries`, the `rental_delivery_id` of its container
+  /// movements and the pull's `rental_delivery_cancellations`. Off, they
+  /// are ignored even when the server sends them.
+  final bool rentalDeliveries;
 
   final Dio _dio;
   final AppDatabase _db;
@@ -93,6 +105,7 @@ class SyncService {
   final StopApplier _stops;
   final VisitApplier _visits;
   final SaleApplier _sales;
+  final RentalDeliveryApplier _rentalDeliveries;
   final PaymentApplier _payments;
   final ContainerMovementApplier _movements;
   final TruckInventoryApplier _truckInventory;
@@ -200,13 +213,20 @@ class SyncService {
           context,
         );
       }
-      // Only the bootstrap carries today's visits, sales, payments and
-      // container movements.
+      // Only the bootstrap carries today's visits, sales, rental
+      // deliveries, payments and container movements.
       await _visits.storeToday(jsonList(data['visits']), context);
       final newSales = await _sales.storeToday(
         jsonList(data['sales']),
         context,
       );
+      // Before the container movements, which reference them.
+      if (rentalDeliveries) {
+        await _rentalDeliveries.storeToday(
+          jsonList(data['rental_deliveries']),
+          context,
+        );
+      }
       await _payments.storeToday(jsonList(data['payments']), context);
       // A download without payments keeps the method its sales imply.
       if (data.containsKey('payments')) {
@@ -280,5 +300,6 @@ final syncServiceProvider = Provider<SyncService>((ref) {
     ref.watch(databaseProvider),
     today: ref.watch(clockProvider),
     rentalSubscription: ref.watch(rentalSubscriptionEnabledProvider),
+    rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
   );
 });

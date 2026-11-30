@@ -5,9 +5,10 @@ import 'package:app/features/rentals/domain/models/units_in_favor.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 
 /// The units of each product a customer holds in their favor: the balance
-/// downloaded from the server minus the prepaid units of the sales it has
-/// not received yet (a pending cancellation gives them back), the same rule
-/// as the customer account (ADR 0003).
+/// downloaded from the server minus the prepaid units of the sales and the
+/// units of the rental deliveries it has not received yet (a pending
+/// cancellation gives them back), the same rule as the customer account
+/// (ADR 0003).
 ///
 /// The only module that writes `customer_product_credits`.
 class ProductCredits {
@@ -89,27 +90,44 @@ class ProductCredits {
   }
 
   /// Minus the prepaid units of the pending sales of [customerId] and
-  /// [productId], plus those of the sales whose cancellation is pending.
+  /// [productId], plus those of the sales whose cancellation is pending; and
+  /// the same with the units of its pending rental deliveries and of those
+  /// whose cancellation is pending.
   Future<int> pendingDelta(String customerId, String productId) async {
+    String pendingIds(int entity) =>
+        '(SELECT entity_id FROM pending_changes '
+        'WHERE entity = ?$entity AND status = ?5)';
     String prepaid(int entity) =>
         '(SELECT COALESCE(SUM(i.prepaid_quantity), 0) FROM sale_items i '
         'JOIN sales s ON s.sale_id = i.sale_id '
         'WHERE s.customer_id = ?1 AND i.product_id = ?2 AND s.sale_id IN '
-        '(SELECT entity_id FROM pending_changes '
-        'WHERE entity = ?$entity AND status = ?5))';
+        '${pendingIds(entity)})';
+    String delivered(int entity) =>
+        '(SELECT COALESCE(SUM(l.quantity), 0) FROM rental_delivery_lines l '
+        'JOIN rental_deliveries d '
+        'ON d.rental_delivery_id = l.rental_delivery_id '
+        'WHERE d.customer_id = ?1 AND l.product_id = ?2 '
+        'AND d.rental_delivery_id IN ${pendingIds(entity)})';
     final row = await _db
         .customSelect(
-          'SELECT ${prepaid(4)} - ${prepaid(3)} AS delta',
+          'SELECT ${prepaid(4)} - ${prepaid(3)} '
+          '+ ${delivered(7)} - ${delivered(6)} AS delta',
           variables: [
             Variable.withString(customerId),
             Variable.withString(productId),
             Variable.withString(PendingEntity.sale.wireName),
             Variable.withString(PendingEntity.saleCancellation.wireName),
             Variable.withString(PendingStatus.pending.wireName),
+            Variable.withString(PendingEntity.rentalDelivery.wireName),
+            Variable.withString(
+              PendingEntity.rentalDeliveryCancellation.wireName,
+            ),
           ],
           readsFrom: {
             _db.saleTable,
             _db.saleItemTable,
+            _db.rentalDeliveryTable,
+            _db.rentalDeliveryLineTable,
             _db.pendingChangeTable,
           },
         )
@@ -134,16 +152,17 @@ class ProductCredits {
 
   /// The units of [customerId], one per product, with the product name.
   Stream<List<UnitsInFavor>> watch(String customerId) {
-    final query = _db.select(_db.customerProductCreditTable).join([
-      innerJoin(
-        _db.productTable,
-        _db.productTable.productId.equalsExp(
-          _db.customerProductCreditTable.productId,
-        ),
-      ),
-    ])
-      ..where(_db.customerProductCreditTable.customerId.equals(customerId))
-      ..orderBy([OrderingTerm.asc(_db.productTable.name)]);
+    final query =
+        _db.select(_db.customerProductCreditTable).join([
+            innerJoin(
+              _db.productTable,
+              _db.productTable.productId.equalsExp(
+                _db.customerProductCreditTable.productId,
+              ),
+            ),
+          ])
+          ..where(_db.customerProductCreditTable.customerId.equals(customerId))
+          ..orderBy([OrderingTerm.asc(_db.productTable.name)]);
     return query.watch().map(
       (rows) => [
         for (final row in rows)

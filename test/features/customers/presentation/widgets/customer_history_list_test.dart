@@ -11,10 +11,12 @@ void main() {
 
   late List<String> cancelledSales;
   late List<String> cancelledPayments;
+  late List<String> cancelledDeliveries;
 
   setUp(() {
     cancelledSales = [];
     cancelledPayments = [];
+    cancelledDeliveries = [];
   });
 
   Future<void> pump(WidgetTester tester, List<CustomerRecord> records) =>
@@ -29,6 +31,7 @@ void main() {
                 now: now,
                 onCancelSale: cancelledSales.add,
                 onCancelPayment: cancelledPayments.add,
+                onCancelRentalDelivery: cancelledDeliveries.add,
               ),
             ),
           ),
@@ -94,6 +97,57 @@ void main() {
 
     expect(find.text('Anular venta'), findsNothing);
     expect(find.text('Anular cobro'), findsNothing);
+  });
+
+  testWidgets('a rental delivery lists its units with no amount or method '
+      'and offers to be cancelled (S1)', (tester) async {
+    await pump(tester, [
+      CustomerRecord(
+        id: 'del-1',
+        type: CustomerRecordType.rentalDelivery,
+        date: today,
+        saleItems: const [
+          CustomerRecordItem(productName: 'Bidón 20L', quantity: 3),
+        ],
+      ),
+    ]);
+
+    expect(find.text('Entrega de alquiler'), findsOneWidget);
+    expect(find.textContaining('3 × Bidón 20L'), findsOneWidget);
+    expect(find.textContaining('Efectivo'), findsNothing);
+    expect(find.textContaining('\$'), findsNothing);
+    expect(find.text('Anular venta'), findsNothing);
+
+    await tester.tap(find.text('Anular entrega'));
+
+    expect(cancelledDeliveries, ['del-1']);
+    expect(cancelledSales, isEmpty);
+  });
+
+  testWidgets('a cancelled, old or visit rental delivery offers nothing and '
+      'a cancelled one says so', (tester) async {
+    await pump(tester, [
+      CustomerRecord(
+        id: 'cancelled',
+        type: CustomerRecordType.rentalDelivery,
+        date: today,
+        isCancelled: true,
+      ),
+      CustomerRecord(
+        id: 'old',
+        type: CustomerRecordType.rentalDelivery,
+        date: DateTime(2026, 10, 30, 9),
+      ),
+      CustomerRecord(
+        id: 'visit',
+        type: CustomerRecordType.rentalDelivery,
+        date: today,
+        visitId: 'stop-1',
+      ),
+    ]);
+
+    expect(find.text('Anular entrega'), findsNothing);
+    expect(find.text('Anulada'), findsOneWidget);
   });
 
   testWidgets('a record the office cancelled says so', (tester) async {

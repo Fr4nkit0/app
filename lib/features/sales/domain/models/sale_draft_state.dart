@@ -131,6 +131,12 @@ class SaleDraftState {
   int get prepaidUnits =>
       lines.fold(0, (sum, line) => sum + line.prepaidQuantity);
 
+  /// Whether every unit of every line comes from the customer's units in
+  /// favor: nothing is charged (S1). False without lines.
+  bool get isFullyPrepaid =>
+      items.isNotEmpty &&
+      lines.every((line) => line.prepaidQuantity == line.quantity);
+
   /// Whether any line could take units in favor, so the driver is offered
   /// to turn them off (or on again).
   bool get hasUnitsInFavorToApply =>

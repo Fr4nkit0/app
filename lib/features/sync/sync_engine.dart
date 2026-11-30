@@ -20,11 +20,14 @@ import 'push/customer_address_pusher.dart';
 import 'push/customer_preference_pusher.dart';
 import 'push/customer_rental_ending_pusher.dart';
 import 'push/customer_rental_schedule_pusher.dart';
+import 'push/customer_rental_quantity_change_pusher.dart';
 import 'push/customer_rental_start_pusher.dart';
 import 'push/customer_pusher.dart';
 import 'push/entity_pusher.dart';
 import 'push/payment_cancellation_pusher.dart';
 import 'push/payment_pusher.dart';
+import 'push/rental_delivery_cancellation_pusher.dart';
+import 'push/rental_delivery_pusher.dart';
 import 'push/route_stop_order_pusher.dart';
 import 'push/route_stop_pusher.dart';
 import 'push/scheduled_visit_pusher.dart';
@@ -46,6 +49,7 @@ class SyncEngine {
     List<EntityPusher>? pushers,
     DateTime Function()? now,
     bool rentalSubscription = rentalSubscriptionEnabled,
+    bool rentalDeliveries = rentalDeliveriesEnabled,
   }) : _dio = dio,
        _db = db,
        _sync = sync,
@@ -58,6 +62,7 @@ class SyncEngine {
              db,
              today: now ?? DateTime.now,
              rentalSubscription: rentalSubscription,
+             rentalDeliveries: rentalDeliveries,
            ),
        _now = now ?? DateTime.now;
 
@@ -87,11 +92,13 @@ class SyncEngine {
   };
 
   /// Entity pushers in the server's dependency order; [rentalSubscription]
-  /// lets the sales carry their prepaid units (S14).
+  /// lets the sales carry their prepaid units (S14) and [rentalDeliveries]
+  /// sends the rental deliveries and their cancellations (S5).
   static List<EntityPusher> defaultPushers(
     AppDatabase db, {
     DateTime Function()? today,
     bool rentalSubscription = rentalSubscriptionEnabled,
+    bool rentalDeliveries = rentalDeliveriesEnabled,
   }) => [
     CustomerPusher(db),
     CustomerAddressPusher(db),
@@ -103,18 +110,43 @@ class SyncEngine {
     // After the stops, so a reschedule of the same request is known.
     RouteStopOrderPusher(db),
     VisitPusher(db),
-    // After the visits and before the sales and movements made with the
-    // start (its bidones and the dispenser); only the rental queues them.
-    if (rentalSubscription) CustomerRentalStartPusher(db, today: today),
+    // After the visits and before the sales, rental deliveries and
+    // movements made with the start (its bidones and the dispenser); only
+    // the rental queues them. With rental deliveries on it references a
+    // visit of the same request (S13).
+    if (rentalSubscription)
+      CustomerRentalStartPusher(
+        db,
+        today: today,
+        rentalDeliveries: rentalDeliveries,
+      ),
+    // After the rental starts and before the sales; only with the server
+    // deploy of rental deliveries (S15).
+    if (rentalSubscription && rentalDeliveries)
+      CustomerRentalQuantityChangePusher(db, today: today),
     // Before the movements, so a movement made with a sale finds it.
     SalePusher(db, today: today, rentalSubscription: rentalSubscription),
-    ContainerMovementPusher(db, today: today),
+    // After the rental starts and the visits and before the movements made
+    // with them (S5).
+    if (rentalDeliveries) RentalDeliveryPusher(db, today: today),
+    ContainerMovementPusher(
+      db,
+      today: today,
+      rentalDeliveries: rentalDeliveries,
+    ),
     PaymentPusher(db, today: today),
     SaleCancellationPusher(db, today: today),
     PaymentCancellationPusher(db, today: today),
+    // After the container movements (S5).
+    if (rentalDeliveries) RentalDeliveryCancellationPusher(db, today: today),
     BalanceCorrectionPusher(db, today: today),
     // After the payments; only the rental subscription queues them.
-    if (rentalSubscription) CustomerRentalEndingPusher(db),
+    if (rentalSubscription)
+      CustomerRentalEndingPusher(
+        db,
+        today: today,
+        rentalDeliveries: rentalDeliveries,
+      ),
     // Last in the server's order (S17 b).
     if (rentalSubscription) CustomerRentalSchedulePusher(db),
   ];
@@ -383,6 +415,10 @@ class SyncEngine {
       "UNION ALL SELECT 'payment', payment_id, visit_id FROM payments "
       "UNION ALL SELECT 'payment_cancellation', payment_id, visit_id "
       'FROM payments '
+      "UNION ALL SELECT 'rental_delivery', rental_delivery_id, visit_id "
+      'FROM rental_deliveries '
+      "UNION ALL SELECT 'rental_delivery_cancellation', rental_delivery_id, "
+      'visit_id FROM rental_deliveries '
       "UNION ALL SELECT 'container_movement', container_movement_id, "
       'visit_id FROM container_movements '
       "UNION ALL SELECT 'balance_correction', correction_id, visit_id "
@@ -417,6 +453,7 @@ class SyncEngine {
           _db.visitTable,
           _db.saleTable,
           _db.paymentTable,
+          _db.rentalDeliveryTable,
           _db.containerMovementTable,
         },
       )

@@ -24,9 +24,17 @@ class CustomerRentalTable extends Table with Timestamps {
   late final endedAt = dateTime().nullable()();
   late final endReason = text().nullable()();
 
-  /// Monthly fee in whole pesos, as the server charges it; null from a
-  /// server that does not send it.
+  /// Monthly fee in whole pesos of the whole rental (every dispenser), as
+  /// the server charges it; null from a server that does not send it.
   late final fee = integer().nullable()();
+
+  /// Dispensers the rental covers (S14), 1..20; 1 from a server that does
+  /// not send it.
+  late final quantity = integer().withDefault(const Constant(1))();
+
+  /// Fee of one dispenser in whole pesos (`unit_fee`, S15); null from a
+  /// server that does not send it.
+  late final unitFee = integer().nullable()();
 
   /// Day of the month it is charged; null while undated.
   late final chargeDay = integer().nullable()();

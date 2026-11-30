@@ -2,6 +2,7 @@ import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
 import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'stop_status.dart';
+import 'stop_time_window.dart';
 
 class RouteStop {
   final String id;
@@ -44,6 +45,20 @@ class RouteStop {
   /// The owner driver's display name of a covered stop.
   final String? coveredDriverName;
 
+  /// The customer's preferred window for the route's weekday, when it has
+  /// one with a start and an end (S7).
+  final StopTimeWindow? timeWindow;
+
+  /// The time shown on the stop: the customer's window, else the scheduled
+  /// time as "HH:mm"; null when there is neither.
+  String? get timeLabel {
+    final window = timeWindow;
+    if (window != null) return window.label;
+    if (!hasScheduledTime) return null;
+    return '${scheduledAt.hour.toString().padLeft(2, '0')}:'
+        '${scheduledAt.minute.toString().padLeft(2, '0')}';
+  }
+
   const RouteStop({
     required this.id,
     required this.customer,
@@ -60,6 +75,7 @@ class RouteStop {
     this.note,
     this.isCover = false,
     this.coveredDriverName,
+    this.timeWindow,
   });
 
   RouteStop copyWith({StopStatus? status}) => RouteStop(
@@ -78,5 +94,6 @@ class RouteStop {
     note: note,
     isCover: isCover,
     coveredDriverName: coveredDriverName,
+    timeWindow: timeWindow,
   );
 }

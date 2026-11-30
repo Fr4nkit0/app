@@ -11,6 +11,10 @@ import 'pull_applier.dart';
 /// pesos). A subscription the driver ended and the server has not received
 /// yet keeps its local ending; one whose charge day waits to be sent keeps
 /// its local charge day; one started on the device and not sent yet stays.
+/// Each brings how many dispensers it covers (`quantity`, S15; 1 from an
+/// older server) and the fee of one (`unit_fee`); `fee` is the whole
+/// monthly fee. One whose quantity change waits to be sent keeps its local
+/// quantity and fee.
 class CustomerRentalApplier implements PullApplier {
   CustomerRentalApplier(this._db);
 
@@ -69,6 +73,8 @@ class CustomerRentalApplier implements PullApplier {
         existing != null && unsent.endings.contains(existing.rentalId);
     final keepsSchedule =
         existing != null && unsent.schedules.contains(existing.rentalId);
+    final keepsQuantity =
+        existing != null && unsent.quantities.contains(existing.rentalId);
     final fields = CustomerRentalTableCompanion(
       customerId: Value(customerId),
       productId: Value(productId),
@@ -77,9 +83,17 @@ class CustomerRentalApplier implements PullApplier {
       nextChargeOn: keepsEnding || keepsSchedule
           ? const Value.absent()
           : Value(_day(r['next_charge_on'])),
-      // Absent from a server without them: left as they are.
-      fee: r.containsKey('fee')
+      // Absent from a server without them: left as they are. A quantity
+      // change not sent yet keeps the fee it showed too.
+      fee: !keepsQuantity && r.containsKey('fee')
           ? Value(r['fee'] == null ? null : toPesos(r['fee']))
+          : const Value.absent(),
+      // Absent from a server without them (S15): a new rental covers 1.
+      quantity: keepsQuantity || r['quantity'] is! int
+          ? const Value.absent()
+          : Value(r['quantity'] as int),
+      unitFee: r.containsKey('unit_fee')
+          ? Value(r['unit_fee'] == null ? null : toPesos(r['unit_fee']))
           : const Value.absent(),
       chargeDay: keepsSchedule || !r.containsKey('charge_day')
           ? const Value.absent()
@@ -100,9 +114,7 @@ class CustomerRentalApplier implements PullApplier {
       serverId: Value(serverId),
     );
     if (existing == null) {
-      return (await _db
-              .into(_db.customerRentalTable)
-              .insertReturning(fields))
+      return (await _db.into(_db.customerRentalTable).insertReturning(fields))
           .rentalId;
     }
     await (_db.update(
@@ -123,10 +135,19 @@ class CustomerRentalApplier implements PullApplier {
               .get())
         c.entityId,
     };
+    final quantityChanges = await of(
+      PendingEntity.customerRentalQuantityChange,
+    );
     return (
       endings: await of(PendingEntity.customerRentalEnding),
       starts: await of(PendingEntity.customerRentalStart),
       schedules: await of(PendingEntity.customerRentalSchedule),
+      quantities: {
+        for (final c in await (_db.select(
+          _db.customerRentalQuantityChangeTable,
+        )..where((t) => t.changeId.isIn(quantityChanges))).get())
+          c.rentalId,
+      },
     );
   }
 
@@ -156,4 +177,8 @@ typedef _Unsent = ({
   Set<String> endings,
   Set<String> starts,
   Set<String> schedules,
+
+  /// Rentals with a quantity change not sent yet: they keep the local
+  /// quantity.
+  Set<String> quantities,
 });

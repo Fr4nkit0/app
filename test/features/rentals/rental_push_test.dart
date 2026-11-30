@@ -230,17 +230,18 @@ void main() {
       String? other,
       bool dispenserReturned = false,
       String rentalId = 'rent-1',
-    }) => EndRentalUseCase(
-      DriftRentalRepository(db),
-      inventory: DriftInventoryRepository(db),
-      transaction: driftTransactionRunner(db),
-      now: () => endedAt,
-    ).execute(
-      rentalId: rentalId,
-      reason: reason,
-      otherText: other,
-      dispenserReturned: dispenserReturned,
-    );
+    }) =>
+        EndRentalUseCase(
+          DriftRentalRepository(db),
+          inventory: DriftInventoryRepository(db),
+          transaction: driftTransactionRunner(db),
+          now: () => endedAt,
+        ).execute(
+          rentalId: rentalId,
+          reason: reason,
+          otherText: other,
+          dispensersReturned: dispenserReturned ? 1 : 0,
+        );
 
     Future<List<ContainerMovementTableData>> movements() =>
         db.select(db.containerMovementTable).get();
@@ -262,10 +263,10 @@ void main() {
           .getSingle();
       expect(custody.containerType, 'FRIO_Y_CALOR');
       expect(custody.quantity, -1);
-      expect([for (final c in await pending()) c.entity], [
-        PendingEntity.customerRentalEnding,
-        PendingEntity.containerMovement,
-      ]);
+      expect(
+        [for (final c in await pending()) c.entity],
+        [PendingEntity.customerRentalEnding, PendingEntity.containerMovement],
+      );
       final plan = await ContainerMovementPusher(
         db,
       ).plan([(await pending()).last]);
@@ -278,62 +279,70 @@ void main() {
       await end(RentalEndReason.moved);
 
       expect(await movements(), isEmpty);
-      expect([for (final c in await pending()) c.entity], [
-        PendingEntity.customerRentalEnding,
-      ]);
-    });
-
-    test('an ending that fails records no return either (one transaction)', () async {
-      await expectLater(
-        end(
-          RentalEndReason.moved,
-          dispenserReturned: true,
-          rentalId: 'missing',
-        ),
-        throwsA(anything),
-      );
-      expect(await movements(), isEmpty);
-      expect(await pending(), isEmpty);
-    });
-
-    test('a rejected ending rolls back only the ending: the return stays', () async {
-      await end(RentalEndReason.moved, dispenserReturned: true);
-      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
-        ..httpClientAdapter = FakeHttpAdapter((options) {
-          final body = Map<String, dynamic>.from(options.data as Map);
-          final record = (body['customer_rental_endings'] as List).single as Map;
-          return FakeHttpAdapter.json(200, {
-            'data': {
-              'customer_rental_endings': [
-                {
-                  'uuid': record['uuid'],
-                  'status': 'rejected',
-                  'server_id': null,
-                  'error':
-                      'El cliente no tiene un alquiler activo de ese producto.',
-                },
-              ],
-            },
-          });
-        });
-      await SyncEngine(
-        dio: dio,
-        db: db,
-        sync: SyncService(dio, db),
-        pushers: <EntityPusher>[CustomerRentalEndingPusher(db)],
-      ).push();
-
-      final rental = await db.select(db.customerRentalTable).getSingle();
-      expect(rental.enabled, isTrue);
-      expect((await movements()).single.returnedQuantity, 1);
-      final movementChange = (await pending()).single;
-      expect(movementChange.entity, PendingEntity.containerMovement);
       expect(
-        (await db.select(db.customerContainerBalanceTable).getSingle())
-            .quantity,
-        -1,
+        [for (final c in await pending()) c.entity],
+        [PendingEntity.customerRentalEnding],
       );
     });
+
+    test(
+      'an ending that fails records no return either (one transaction)',
+      () async {
+        await expectLater(
+          end(
+            RentalEndReason.moved,
+            dispenserReturned: true,
+            rentalId: 'missing',
+          ),
+          throwsA(anything),
+        );
+        expect(await movements(), isEmpty);
+        expect(await pending(), isEmpty);
+      },
+    );
+
+    test(
+      'a rejected ending rolls back only the ending: the return stays',
+      () async {
+        await end(RentalEndReason.moved, dispenserReturned: true);
+        final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
+          ..httpClientAdapter = FakeHttpAdapter((options) {
+            final body = Map<String, dynamic>.from(options.data as Map);
+            final record =
+                (body['customer_rental_endings'] as List).single as Map;
+            return FakeHttpAdapter.json(200, {
+              'data': {
+                'customer_rental_endings': [
+                  {
+                    'uuid': record['uuid'],
+                    'status': 'rejected',
+                    'server_id': null,
+                    'error':
+                        'El cliente no tiene un alquiler activo de ese producto.',
+                  },
+                ],
+              },
+            });
+          });
+        await SyncEngine(
+          dio: dio,
+          db: db,
+          sync: SyncService(dio, db),
+          pushers: <EntityPusher>[CustomerRentalEndingPusher(db)],
+        ).push();
+
+        final rental = await db.select(db.customerRentalTable).getSingle();
+        expect(rental.enabled, isTrue);
+        expect((await movements()).single.returnedQuantity, 1);
+        final movementChange = (await pending()).single;
+        expect(movementChange.entity, PendingEntity.containerMovement);
+        expect(
+          (await db.select(db.customerContainerBalanceTable).getSingle())
+              .quantity,
+          -1,
+        );
+      },
+    );
 
     test('marks the local subscription ended and queues the ending', () async {
       await end(RentalEndReason.stoppedPaying);
@@ -380,7 +389,8 @@ void main() {
       final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
         ..httpClientAdapter = FakeHttpAdapter((options) {
           final body = Map<String, dynamic>.from(options.data as Map);
-          final record = (body['customer_rental_endings'] as List).single as Map;
+          final record =
+              (body['customer_rental_endings'] as List).single as Map;
           return FakeHttpAdapter.json(200, {
             'data': {
               'customer_rental_endings': [
@@ -420,7 +430,8 @@ void main() {
       final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
         ..httpClientAdapter = FakeHttpAdapter((options) {
           final body = Map<String, dynamic>.from(options.data as Map);
-          final record = (body['customer_rental_endings'] as List).single as Map;
+          final record =
+              (body['customer_rental_endings'] as List).single as Map;
           return FakeHttpAdapter.json(200, {
             'data': {
               'customer_rental_endings': [
@@ -492,9 +503,8 @@ void main() {
     expect(names.sublist(names.indexOf('customer_rental_endings') + 1), [
       'customer_rental_schedules',
     ]);
-    expect(
-      [for (final p in SyncEngine.defaultPushers(db)) p.wireKey],
-      isNot(contains('customer_rental_endings')),
-    );
+    expect([
+      for (final p in SyncEngine.defaultPushers(db)) p.wireKey,
+    ], isNot(contains('customer_rental_endings')));
   });
 }

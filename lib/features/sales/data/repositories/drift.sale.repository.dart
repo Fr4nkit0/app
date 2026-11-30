@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/inventory/data/repositories/truck_stock.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
 import 'package:app/features/products/domain/models/product.dart';
 import 'package:app/features/rentals/data/repositories/product_credits.dart';
@@ -18,12 +19,14 @@ class DriftSaleRepository implements SaleRepository {
     : _db = db,
       _queue = DriftPendingChangeRepository(db),
       _account = CustomerAccount(db),
-      _credits = ProductCredits(db);
+      _credits = ProductCredits(db),
+      _stock = TruckStock(db);
 
   final AppDatabase _db;
   final PendingChangeRepository _queue;
   final CustomerAccount _account;
   final ProductCredits _credits;
+  final TruckStock _stock;
 
   @override
   Stream<List<Sale>> watchVisitSales(String visitId) =>
@@ -292,11 +295,5 @@ class DriftSaleRepository implements SaleRepository {
   }
 
   Future<void> _moveStock(String productId, int delta) =>
-      (_db.update(
-        _db.productTable,
-      )..where((t) => t.productId.equals(productId))).write(
-        ProductTableCompanion.custom(
-          stock: _db.productTable.stock + Variable(delta),
-        ),
-      );
+      _stock.move(productId, delta);
 }

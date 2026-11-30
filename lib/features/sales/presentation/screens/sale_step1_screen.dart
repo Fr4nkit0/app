@@ -9,6 +9,7 @@ import 'package:app/core/theme/sales_tokens.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/core/widgets/core_search_bar.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/rentals/presentation/widgets/sale_units_in_favor_banner.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/customers/presentation/screens/create_customer_screens.dart';
 import 'package:app/features/customers/presentation/widgets/customer_list_tile.dart';
@@ -465,6 +466,8 @@ class _SelectedMode extends ConsumerWidget {
                     labels: customer.productLabels,
                     onApply: () => onApplyHabitual(customer, products),
                   ),
+                // Units in favor go as a rental delivery, not a sale (S10).
+                SaleUnitsInFavorBanner(customerId: customer.id),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 8, 0),
                   child: Row(

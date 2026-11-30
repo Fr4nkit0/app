@@ -78,7 +78,11 @@ void main() {
   });
   tearDown(() => db.close());
 
-  Future<void> pumpProfile(WidgetTester tester, {required bool flag}) async {
+  Future<void> pumpProfile(
+    WidgetTester tester, {
+    required bool flag,
+    bool openRentalTab = true,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2600);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -95,6 +99,11 @@ void main() {
       ),
     );
     await settle(tester);
+    if (flag && openRentalTab) {
+      await tester.ensureVisible(find.text('Alquiler'));
+      await tester.tap(find.text('Alquiler'));
+      await settle(tester);
+    }
   }
 
   Future<void> unmount(WidgetTester tester) async {
@@ -111,6 +120,25 @@ void main() {
     expect(find.text('4 bidones a favor'), findsOneWidget);
     expect(find.text('Dar de baja el alquiler'), findsOneWidget);
     expect(find.textContaining('bono'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('the rental lives in its own "Alquiler" tab, not above the '
+      'tabs', (tester) async {
+    await pumpProfile(tester, flag: true, openRentalTab: false);
+
+    expect(find.text('Alquiler'), findsOneWidget);
+    expect(find.text('Alquiler del dispenser'), findsNothing);
+    expect(find.text('4 bidones a favor'), findsNothing);
+    expect(find.text('Dar de baja el alquiler'), findsNothing);
+
+    await tester.ensureVisible(find.text('Alquiler'));
+    await tester.tap(find.text('Alquiler'));
+    await settle(tester);
+
+    expect(find.text('Alquiler del dispenser'), findsOneWidget);
+    expect(find.text('4 bidones a favor'), findsOneWidget);
+    expect(find.text('Dar de baja el alquiler'), findsOneWidget);
     await unmount(tester);
   });
 
@@ -147,10 +175,13 @@ void main() {
       'Cerró el local',
     );
     await tester.pump();
-    // The dispenser question still needs an answer.
-    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    // The dispenser question starts on Sí (S12 c): the reason is enough.
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    // No asks first.
     await tester.tap(find.byKey(EndRentalSheet.returnedNoKey));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
 
     await tester.tap(confirm);
@@ -213,14 +244,14 @@ void main() {
       await (db.update(db.productTable)
             ..where((t) => t.productId.equals('rental')))
           .write(const ProductTableCompanion(containerTypeId: drift.Value(5)));
-      await (db.update(db.productTable)
-            ..where((t) => t.productId.equals('water')))
-          .write(
-            const ProductTableCompanion(
-              containerTypeId: drift.Value(1),
-              stock: drift.Value(10),
-            ),
-          );
+      await (db.update(
+        db.productTable,
+      )..where((t) => t.productId.equals('water'))).write(
+        const ProductTableCompanion(
+          containerTypeId: drift.Value(1),
+          stock: drift.Value(10),
+        ),
+      );
       await db
           .into(db.productInclusionTable)
           .insert(
@@ -245,20 +276,16 @@ void main() {
       await settle(tester);
 
       expect(find.text('Alquiler'), findsWidgets);
-      expect(find.text('Entregó el dispenser'), findsOneWidget);
+      expect(find.text('Se entrega el Dispenser Frío y Calor'), findsOneWidget);
       expect(find.byKey(StartRentalSheet.bidonesCountKey), findsOneWidget);
       expect(
-        tester
-            .widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey))
-            .data,
+        tester.widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey)).data,
         '4',
       );
       await tester.tap(find.byKey(StartRentalSheet.fewerKey));
       await tester.pump();
       expect(
-        tester
-            .widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey))
-            .data,
+        tester.widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey)).data,
         '3',
       );
       // Never above the included quantity.
@@ -266,14 +293,17 @@ void main() {
       await tester.tap(find.byKey(StartRentalSheet.moreKey));
       await tester.pump();
       expect(
-        tester
-            .widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey))
-            .data,
+        tester.widget<Text>(find.byKey(StartRentalSheet.bidonesCountKey)).data,
         '4',
       );
       await tester.tap(find.byKey(StartRentalSheet.fewerKey));
       await tester.pump();
+      // The first fee is required: left as debt (S6 b).
+      await tester.ensureVisible(find.byKey(StartRentalSheet.debtKey));
+      await tester.tap(find.byKey(StartRentalSheet.debtKey));
+      await tester.pump();
 
+      await tester.ensureVisible(find.byKey(StartRentalSheet.confirmKey));
       await tester.tap(find.byKey(StartRentalSheet.confirmKey));
       await settle(tester);
 
@@ -282,7 +312,9 @@ void main() {
       expect(rental.startedOn, isNotNull);
       final movements = await db.select(db.containerMovementTable).get();
       expect(
-        movements.where((m) => m.containerType == 'FRIO_Y_CALOR').single
+        movements
+            .where((m) => m.containerType == 'FRIO_Y_CALOR')
+            .single
             .deliveredQuantity,
         1,
       );
@@ -291,7 +323,75 @@ void main() {
         (await db.select(db.customerProductCreditTable).getSingle()).balance,
         5,
       );
-      expect(find.text('Alquiler dado de alta'), findsOneWidget);
+      expect(
+        find.text(
+          'Alquiler dado de alta. Dejaste 3 bidones; quedan 5 a favor.',
+        ),
+        findsOneWidget,
+      );
+      await unmount(tester);
+    });
+
+    testWidgets('the start sheet offers to take back the containers held '
+        'before the start, not the ones the start leaves (S6 a)', (
+      tester,
+    ) async {
+      await seedCatalog();
+      await db
+          .into(db.customerContainerBalanceTable)
+          .insert(
+            CustomerContainerBalanceTableCompanion.insert(
+              customerId: 'cust-1',
+              containerType: 'BIDON_20L',
+              quantity: const drift.Value(2),
+            ),
+          );
+      await pumpProfile(tester, flag: true);
+
+      final action = find.text('Dar de alta el alquiler');
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await settle(tester);
+
+      expect(find.text('Envases que devuelve'), findsOneWidget);
+      // The dispenser the start leaves is not held yet.
+      expect(
+        find.byKey(StartRentalSheet.returnCountKey('FRIO_Y_CALOR')),
+        findsNothing,
+      );
+      final count = find.byKey(StartRentalSheet.returnCountKey('BIDON_20L'));
+      expect(tester.widget<Text>(count).data, '0');
+      final more = find.byKey(StartRentalSheet.returnMoreKey('BIDON_20L'));
+      await tester.ensureVisible(more);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(more, warnIfMissed: false);
+        await tester.pump();
+      }
+      // Capped at the 2 held before, not the 2 + 4 the start delivers.
+      expect(tester.widget<Text>(count).data, '2');
+      // The first fee is required: left as debt (S6 b).
+      await tester.ensureVisible(find.byKey(StartRentalSheet.debtKey));
+      await tester.tap(find.byKey(StartRentalSheet.debtKey));
+      await tester.pump();
+
+      await tester.ensureVisible(find.byKey(StartRentalSheet.confirmKey));
+      await tester.tap(find.byKey(StartRentalSheet.confirmKey));
+      await settle(tester);
+
+      final bidones = (await db.select(db.containerMovementTable).get())
+          .singleWhere((m) => m.containerType == 'BIDON_20L');
+      expect((bidones.deliveredQuantity, bidones.returnedQuantity), (4, 2));
+      final custody = await (db.select(
+        db.customerContainerBalanceTable,
+      )..where((t) => t.containerType.equals('BIDON_20L'))).getSingle();
+      expect(custody.quantity, 4);
+      // 4 already in favor + 4 included - 4 left now.
+      expect(
+        find.text(
+          'Alquiler dado de alta. Dejaste 4 bidones; quedan 4 a favor.',
+        ),
+        findsOneWidget,
+      );
       await unmount(tester);
     });
 
@@ -305,15 +405,15 @@ void main() {
 
     testWidgets('an active rental shows no start action; an undated one '
         'offers to load the charge day', (tester) async {
-      await (db.update(db.customerRentalTable)
-            ..where((t) => t.rentalId.equals('rent-1')))
-          .write(
-            const CustomerRentalTableCompanion(
-              startedOn: drift.Value(null),
-              nextChargeOn: drift.Value(null),
-              fee: drift.Value(43000),
-            ),
-          );
+      await (db.update(
+        db.customerRentalTable,
+      )..where((t) => t.rentalId.equals('rent-1'))).write(
+        const CustomerRentalTableCompanion(
+          startedOn: drift.Value(null),
+          nextChargeOn: drift.Value(null),
+          fee: drift.Value(43000),
+        ),
+      );
       await pumpProfile(tester, flag: true);
 
       expect(find.text('Dar de alta el alquiler'), findsNothing);
@@ -337,17 +437,17 @@ void main() {
 
     testWidgets('a dated rental shows its fee, charge day and last charges '
         'and no charge-day action', (tester) async {
-      await (db.update(db.customerRentalTable)
-            ..where((t) => t.rentalId.equals('rent-1')))
-          .write(
-            const CustomerRentalTableCompanion(
-              fee: drift.Value(43000),
-              chargeDay: drift.Value(5),
-              lastCharges: drift.Value(
-                '[{"period_start":"2026-11-05","amount":43000}]',
-              ),
-            ),
-          );
+      await (db.update(
+        db.customerRentalTable,
+      )..where((t) => t.rentalId.equals('rent-1'))).write(
+        const CustomerRentalTableCompanion(
+          fee: drift.Value(43000),
+          chargeDay: drift.Value(5),
+          lastCharges: drift.Value(
+            '[{"period_start":"2026-11-05","amount":43000}]',
+          ),
+        ),
+      );
       await pumpProfile(tester, flag: true);
 
       expect(find.text('Cuota \$43.000'), findsOneWidget);

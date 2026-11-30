@@ -13,6 +13,7 @@ import 'package:app/features/sales/data/database/record_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sync/data/repositories/admin_cancellations.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 
 abstract class HistoryRepository {
   /// The records in the local sync queue that [filter] lists, newest
@@ -184,6 +185,10 @@ class DriftHistoryRepository implements HistoryRepository {
         _db.saleItemTable,
         _db.paymentTable,
         _db.containerMovementTable,
+        _db.rentalDeliveryTable,
+        _db.rentalDeliveryLineTable,
+        // A rejected rental delivery stops being cancellable.
+        _db.pendingChangeTable,
         _admin.watchedTable,
       ]),
     )) {
@@ -202,6 +207,7 @@ class DriftHistoryRepository implements HistoryRepository {
       ...await _customerSales(customerId, limit),
       ...await _customerPayments(customerId, limit),
       ...await _customerMovements(customerId, limit),
+      ...await _customerRentalDeliveries(customerId, limit),
     ]..sort((a, b) => b.date.compareTo(a.date));
     return limit == null ? records : records.take(limit).toList();
   }
@@ -313,8 +319,76 @@ class DriftHistoryRepository implements HistoryRepository {
     ];
   }
 
+  /// Its units come from the units in favor: no amount and no method (S1).
+  Future<List<CustomerRecord>> _customerRentalDeliveries(
+    String customerId,
+    int? limit,
+  ) async {
+    final query = _db.select(_db.rentalDeliveryTable)
+      ..where((t) => t.customerId.equals(customerId));
+    if (limit != null) {
+      query
+        ..orderBy([(t) => OrderingTerm.desc(t.deliveryDate)])
+        ..limit(limit);
+    }
+    final deliveries = await query.get();
+    final linesQuery =
+        _db.select(_db.rentalDeliveryLineTable).join([
+          innerJoin(
+            _db.productTable,
+            _db.productTable.productId.equalsExp(
+              _db.rentalDeliveryLineTable.productId,
+            ),
+          ),
+        ])..where(
+          _db.rentalDeliveryLineTable.rentalDeliveryId.isIn(
+            deliveries.map((d) => d.rentalDeliveryId),
+          ),
+        );
+    final rejectedQuery = _db.selectOnly(_db.pendingChangeTable)
+      ..addColumns([_db.pendingChangeTable.entityId])
+      ..where(
+        _db.pendingChangeTable.entity.equals(
+              PendingEntity.rentalDelivery.wireName,
+            ) &
+            _db.pendingChangeTable.entityId.isIn(
+              deliveries.map((d) => d.rentalDeliveryId),
+            ) &
+            DriftPendingChangeRepository.isRejection(_db.pendingChangeTable),
+      );
+    final rejected = {
+      for (final row in await rejectedQuery.get())
+        row.read(_db.pendingChangeTable.entityId)!,
+    };
+    final itemsByDelivery = <String, List<CustomerRecordItem>>{};
+    for (final row in await linesQuery.get()) {
+      final line = row.readTable(_db.rentalDeliveryLineTable);
+      itemsByDelivery
+          .putIfAbsent(line.rentalDeliveryId, () => [])
+          .add(
+            CustomerRecordItem(
+              productName: row.readTable(_db.productTable).name,
+              quantity: line.quantity,
+            ),
+          );
+    }
+    return [
+      for (final delivery in deliveries)
+        CustomerRecord(
+          id: delivery.rentalDeliveryId,
+          type: CustomerRecordType.rentalDelivery,
+          date: delivery.deliveryDate,
+          isCancelled: delivery.cancelledAt != null,
+          isRejected: rejected.contains(delivery.rentalDeliveryId),
+          visitId: delivery.visitId,
+          saleItems: itemsByDelivery[delivery.rentalDeliveryId] ?? const [],
+        ),
+    ];
+  }
+
   /// A reversal only undoes another movement, so it is not listed; the
-  /// movement of a cancelled sale is listed as cancelled instead.
+  /// movement of a cancelled sale or rental delivery is listed as cancelled
+  /// instead.
   Future<List<CustomerRecord>> _customerMovements(
     String customerId,
     int? limit,
@@ -324,6 +398,12 @@ class DriftHistoryRepository implements HistoryRepository {
           leftOuterJoin(
             _db.saleTable,
             _db.saleTable.saleId.equalsExp(_db.containerMovementTable.saleId),
+          ),
+          leftOuterJoin(
+            _db.rentalDeliveryTable,
+            _db.rentalDeliveryTable.rentalDeliveryId.equalsExp(
+              _db.containerMovementTable.rentalDeliveryId,
+            ),
           ),
         ])..where(
           _db.containerMovementTable.customerId.equals(customerId) &
@@ -342,7 +422,8 @@ class DriftHistoryRepository implements HistoryRepository {
         date: movement.createdAt,
         isCancelled:
             row.readTableOrNull(_db.saleTable)?.status ==
-            RecordStatus.cancelled,
+                RecordStatus.cancelled ||
+            row.readTableOrNull(_db.rentalDeliveryTable)?.cancelledAt != null,
         containerType: movement.containerType,
         deliveredQuantity: movement.deliveredQuantity,
         returnedQuantity: movement.returnedQuantity,
@@ -456,6 +537,12 @@ class DriftHistoryRepository implements HistoryRepository {
         PendingEntity.customerRentalStart ||
         PendingEntity.customerRentalSchedule => await _rentals(ids),
         PendingEntity.scheduledVisit => await _scheduledVisits(ids),
+        PendingEntity.rentalDelivery ||
+        PendingEntity.rentalDeliveryCancellation => await _rentalDeliveries(
+          ids,
+        ),
+        PendingEntity.customerRentalQuantityChange =>
+          await _rentalQuantityChanges(ids),
       };
       for (final MapEntry(:key, :value) in found.entries) {
         details[_key(entity, key)] = value;
@@ -464,11 +551,32 @@ class DriftHistoryRepository implements HistoryRepository {
     return details;
   }
 
+  Future<Map<String, _Detail>> _rentalQuantityChanges(Set<String> ids) async {
+    final rows = await (_db.select(
+      _db.customerRentalQuantityChangeTable,
+    )..where((t) => t.changeId.isIn(ids))).get();
+    return {
+      for (final r in rows) r.changeId: _Detail(customerId: r.customerId),
+    };
+  }
+
   Future<Map<String, _Detail>> _rentals(Set<String> ids) async {
     final rows = await (_db.select(
       _db.customerRentalTable,
     )..where((t) => t.rentalId.isIn(ids))).get();
-    return {for (final r in rows) r.rentalId: _Detail(customerId: r.customerId)};
+    return {
+      for (final r in rows) r.rentalId: _Detail(customerId: r.customerId),
+    };
+  }
+
+  Future<Map<String, _Detail>> _rentalDeliveries(Set<String> ids) async {
+    final rows = await (_db.select(
+      _db.rentalDeliveryTable,
+    )..where((t) => t.rentalDeliveryId.isIn(ids))).get();
+    return {
+      for (final r in rows)
+        r.rentalDeliveryId: _Detail(customerId: r.customerId),
+    };
   }
 
   Future<Map<String, _Detail>> _scheduledVisits(Set<String> ids) async {
@@ -650,7 +758,9 @@ class DriftHistoryRepository implements HistoryRepository {
     PendingEntity.routeStopOrder ||
     PendingEntity.scheduledVisit => HistoryEntryType.routeStop,
     PendingEntity.visit => HistoryEntryType.visit,
-    PendingEntity.containerMovement => HistoryEntryType.delivery,
+    PendingEntity.containerMovement ||
+    PendingEntity.rentalDelivery ||
+    PendingEntity.rentalDeliveryCancellation => HistoryEntryType.delivery,
     PendingEntity.sale ||
     PendingEntity.saleCancellation => HistoryEntryType.sale,
     PendingEntity.payment ||
@@ -661,7 +771,8 @@ class DriftHistoryRepository implements HistoryRepository {
     PendingEntity.balanceCorrection ||
     PendingEntity.customerRentalEnding ||
     PendingEntity.customerRentalStart ||
-    PendingEntity.customerRentalSchedule => HistoryEntryType.customer,
+    PendingEntity.customerRentalSchedule ||
+    PendingEntity.customerRentalQuantityChange => HistoryEntryType.customer,
   };
 
   static String _describe(PendingEntity entity, PendingAction action) =>
@@ -691,6 +802,11 @@ class DriftHistoryRepository implements HistoryRepository {
         (PendingEntity.customerRentalStart, _) => 'Alquiler dado de alta',
         (PendingEntity.customerRentalSchedule, _) => 'Día de cobro cargado',
         (PendingEntity.scheduledVisit, _) => 'Visita reprogramada a otro día',
+        (PendingEntity.rentalDelivery, _) => 'Entrega de alquiler',
+        (PendingEntity.rentalDeliveryCancellation, _) =>
+          'Entrega de alquiler anulada',
+        (PendingEntity.customerRentalQuantityChange, _) =>
+          'Cantidad del alquiler cambiada',
       };
 }
 

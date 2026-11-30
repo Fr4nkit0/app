@@ -16,6 +16,14 @@ abstract class VisitRepository {
   /// carry the stop's id.
   Future<bool> stopHasSales(String routeStopId);
 
+  /// The customer's visit of [today], as records made in a visit carry it
+  /// (its stop's id): the stop of [customerId] whose visit is in progress
+  /// (pending on [today]'s route, not closed, with something already
+  /// recorded in it), else the stop visited on [today]'s route, the latest
+  /// when there are several; null when the device has neither. A stop not
+  /// started yet links nothing, so it answers null too.
+  Future<String?> todayVisitIdFor(String customerId, {required DateTime today});
+
   /// Replaces the outcome and notes of the visit (null [observations] clears
   /// them), stamps [modifiedAt] and queues the edit for push.
   Future<void> editVisit(

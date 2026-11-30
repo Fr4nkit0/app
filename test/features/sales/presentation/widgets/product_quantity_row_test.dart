@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/features/sales/presentation/widgets/product_quantity_row.dart';
 import 'package:app/features/products/domain/models/product.dart';
+import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/theme/sales_tokens.dart';
 
 import '../../../../support/real_fonts.dart';
@@ -340,5 +341,93 @@ void main() {
     expect(find.bySemanticsLabel('Quitar una Soda 1.5L'), findsOneWidget);
     expect(find.bySemanticsLabel('Agregar una Soda 1.5L'), findsOneWidget);
     semantics.dispose();
+  });
+
+  // S6 of ui-ux-improvements: the truck stock as a small, muted datum.
+  group('ProductQuantityRow compact truck stock', () {
+    Product withStock(int? available) => Product(
+      id: 'p1',
+      name: 'Agua 20L',
+      unitLabel: 'bidón',
+      price: 1500,
+      available: available,
+    );
+
+    Future<void> pumpRow(
+      WidgetTester tester, {
+      int? available,
+      int quantity = 0,
+    }) => tester.pumpWidget(
+      _wrap(
+        ListView(
+          children: [
+            ProductQuantityRow(
+              product: withStock(available),
+              quantity: quantity,
+              onIncrement: () {},
+              onDecrement: () {},
+            ),
+          ],
+        ),
+      ),
+    );
+
+    testWidgets('shows "Stock 12" muted, smaller than the price', (
+      tester,
+    ) async {
+      await pumpRow(tester, available: 12, quantity: 2);
+
+      expect(find.text('Stock 12'), findsOneWidget);
+      final label = tester.widget<Text>(find.text('Stock 12'));
+      final price = tester.widget<Text>(find.text('\$1.500 c/u'));
+      expect(label.style!.color, MarilinTokens.light.textMuted);
+      expect(label.style!.fontSize, lessThan(price.style!.fontSize!));
+      expect(find.textContaining('en el camión'), findsNothing);
+    });
+
+    testWidgets('shows no stock without truck data', (tester) async {
+      await pumpRow(tester, available: null, quantity: 2);
+
+      expect(find.textContaining('Stock'), findsNothing);
+      expect(find.textContaining('en el camión'), findsNothing);
+    });
+
+    testWidgets('over the stock the warning shows alone, as before', (
+      tester,
+    ) async {
+      await pumpRow(tester, available: 3, quantity: 5);
+
+      expect(find.text('Solo quedan 3 en el camión'), findsOneWidget);
+      expect(find.textContaining('Stock'), findsNothing);
+    });
+
+    testWidgets('the stepper controls keep their size with the stock', (
+      tester,
+    ) async {
+      Future<List<Size>> controls(int? available) async {
+        await pumpRow(tester, available: available, quantity: 2);
+        return [
+          for (final icon in [Icons.remove_rounded, Icons.add_rounded])
+            tester.getSize(
+              find.ancestor(of: find.byIcon(icon), matching: find.byType(Ink)),
+            ),
+          tester.getSize(
+            find.ancestor(of: find.text('2'), matching: find.byType(SizedBox)),
+          ),
+        ];
+      }
+
+      final withLabel = await controls(12);
+      expect(find.text('Stock 12'), findsOneWidget);
+      expect(withLabel, [
+        const Size(56, 48),
+        const Size(56, 48),
+        const Size(48, 48),
+      ]);
+      expect(await controls(null), withLabel);
+      for (final icon in [Icons.remove_rounded, Icons.add_rounded]) {
+        expect(tester.widget<Icon>(find.byIcon(icon)).size, 24);
+      }
+    });
   });
 }

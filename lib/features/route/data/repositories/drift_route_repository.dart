@@ -5,10 +5,12 @@ import 'package:app/core/services/table_changes.dart';
 import 'package:app/core/services/database_mixins.dart' show uuid;
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/customers/domain/models/customer.address.dart';
+import 'package:app/features/customers/domain/models/preference_details.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
 import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
+import 'package:app/features/route/domain/models/stop_time_window.dart';
 import 'package:app/features/sales/data/database/record_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
@@ -67,7 +69,9 @@ class DriftRouteRepository implements RouteRepository {
       _db.saleTable,
       _db.paymentTable,
       _db.containerMovementTable,
+      _db.rentalDeliveryTable,
       _db.scheduledVisitTable,
+      _db.customerPreferenceTable,
     ]);
 
     return changes.asyncMap((_) async {
@@ -97,6 +101,9 @@ class DriftRouteRepository implements RouteRepository {
       final rescheduledToDay = await _dayReschedules([
         for (final stop in stopRows) stop.routeStopId,
       ]);
+      final timeWindows = await _timeWindows({
+        for (final stop in stopRows) stop.customerId,
+      }, weekdayOf: todayStr);
 
       for (final row in rows) {
         final stopRow = row.readTable(_db.routeStopTable);
@@ -179,6 +186,7 @@ class DriftRouteRepository implements RouteRepository {
             note: isRequested ? requestedRow!.note : null,
             isCover: isCover,
             coveredDriverName: isCover ? coverRow!.coveredDriverName : null,
+            timeWindow: timeWindows[custRow.customerId],
           ),
         );
       }
@@ -307,6 +315,11 @@ class DriftRouteRepository implements RouteRepository {
     final movements = await (_db.select(
       _db.containerMovementTable,
     )..where((t) => t.visitId.isIn(visited))).get();
+    // A cancelled rental delivery no longer counts. With RENTAL_DELIVERIES
+    // off there are none, so no flag check is needed.
+    final rentalDeliveries = await (_db.select(
+      _db.rentalDeliveryTable,
+    )..where((t) => t.visitId.isIn(visited) & t.cancelledAt.isNull())).get();
 
     return {
       for (final stopId in visited)
@@ -332,6 +345,9 @@ class DriftRouteRepository implements RouteRepository {
           returned: movements
               .where((m) => m.visitId == stopId)
               .fold(0, (sum, m) => sum + m.returnedQuantity),
+          rentalDeliveries: rentalDeliveries
+              .where((d) => d.visitId == stopId)
+              .length,
         ),
     };
   }
@@ -439,6 +455,41 @@ class DriftRouteRepository implements RouteRepository {
       },
     );
     return created.scheduledVisitId;
+  }
+
+  /// The window each of [customerIds] prefers on the weekday of the route
+  /// date [weekdayOf] (`yyyy-MM-dd`), by customer id (S7). Only enabled
+  /// windows with a start and an end count; with several that day, the one
+  /// starting first.
+  Future<Map<String, StopTimeWindow>> _timeWindows(
+    Set<String> customerIds, {
+    required String weekdayOf,
+  }) async {
+    if (customerIds.isEmpty) return const {};
+    // Preferences count days from Sunday (0), Dart from Monday (1) to
+    // Sunday (7).
+    final dayOfWeek = DateTime.parse(weekdayOf).weekday % 7;
+    final rows =
+        await (_db.select(_db.customerPreferenceTable)..where(
+              (t) =>
+                  t.customerId.isIn(customerIds) &
+                  t.dayOfWeek.equals(dayOfWeek) &
+                  t.enabled.equals(true),
+            ))
+            .get();
+    final windows = <String, StopTimeWindow>{};
+    for (final row in rows) {
+      final start = PreferenceDetails.hhmm(row.timeWindowStart);
+      final end = PreferenceDetails.hhmm(row.timeWindowEnd);
+      if (start == null || end == null || start == PreferenceDetails.noStart) {
+        continue;
+      }
+      final current = windows[row.customerId];
+      if (current == null || start.compareTo(current.start) < 0) {
+        windows[row.customerId] = StopTimeWindow(start: start, end: end);
+      }
+    }
+    return windows;
   }
 
   /// The other day each of [stopIds] was rescheduled to, by stop id.

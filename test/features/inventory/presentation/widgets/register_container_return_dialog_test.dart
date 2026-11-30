@@ -147,16 +147,17 @@ void main() {
     expect(find.text('Entregar al cliente'), findsNothing);
     expect(find.textContaining('En el camión'), findsNothing);
 
-    // The customer holds no skeleton and still hands back two.
-    await tester.tap(find.byTooltip('Sumar').last);
-    await tester.pump();
-    await tester.tap(find.byTooltip('Sumar').last);
-    await tester.pump();
+    // The customer holds no skeleton: none can be handed back.
+    final plus = find.ancestor(
+      of: find.byTooltip('Sumar').last,
+      matching: find.byType(IconButton),
+    );
+    expect(tester.widget<IconButton>(plus).onPressed, isNull);
     await tester.tap(find.text('Guardar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(fake.calls.single.returns, {'JUG': 0, 'ESQUELETO': 2});
+    expect(fake.calls.single.returns, {'JUG': 0, 'ESQUELETO': 0});
 
     await tester.pumpAndSettle(const Duration(seconds: 4));
   });

@@ -3,6 +3,11 @@ import 'package:drift/drift.dart' as drift;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/features/visits/domain/reschedule_time.dart';
+import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
+import 'package:app/features/inventory/domain/models/container_movement.dart';
+import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
+import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/sync/push/container_movement_pusher.dart';
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
@@ -42,6 +47,12 @@ class FakeFailingVisitRepository implements VisitRepository {
 
   @override
   Future<bool> stopHasSales(String routeStopId) async => false;
+
+  @override
+  Future<String?> todayVisitIdFor(
+    String customerId, {
+    required DateTime today,
+  }) async => null;
 
   @override
   Future<void> editVisit(
@@ -421,6 +432,66 @@ void main() {
       );
       expect(await db.select(db.visitTable).get(), isEmpty);
       expect(await db.select(db.pendingChangeTable).get(), isEmpty);
+    });
+
+    test('with a container return recorded in the visit it commits the '
+        'visit and the reschedule, and the return still pushes linked to '
+        'that visit', () async {
+      await db
+          .into(db.containerTypeTable)
+          .insert(
+            ContainerTypeTableCompanion.insert(
+              id: const drift.Value(3),
+              code: 'BIDON_20L',
+            ),
+          );
+      // The visit screen links the return to the stop being visited.
+      await DriftInventoryRepository(db).recordContainerMovement(
+        ContainerMovement(
+          id: 'return-1',
+          customerId: 'mock-customer-1',
+          containerType: 'BIDON_20L',
+          deliveredQuantity: 0,
+          returnedQuantity: 2,
+          createdAt: now,
+          visitId: 'stop-test-1',
+        ),
+      );
+
+      await reschedule(DayReschedule(DateTime(2026, 10, 21)));
+
+      final visit = await db.select(db.visitTable).getSingle();
+      expect(visit.routeStopId, 'stop-test-1');
+      expect(visit.outcomeId, 2);
+      expect(
+        (await db.select(db.routeStopTable).getSingle()).status,
+        'rescheduled',
+      );
+      final scheduled = await db.select(db.scheduledVisitTable).getSingle();
+      expect(scheduled.rescheduledFromStopId, 'stop-test-1');
+      expect(scheduled.date, DateTime(2026, 10, 21));
+      expect(
+        (await db.select(db.containerMovementTable).getSingle()).visitId,
+        'stop-test-1',
+      );
+
+      final pending = await DriftPendingChangeRepository(db).getPending();
+      expect(
+        [for (final c in pending) c.entity],
+        containsAll([
+          PendingEntity.containerMovement,
+          PendingEntity.visit,
+          PendingEntity.scheduledVisit,
+        ]),
+      );
+      final plan = await ContainerMovementPusher(db, today: () => now).plan([
+        for (final c in pending)
+          if (c.entity == PendingEntity.containerMovement) c,
+      ]);
+      final body = plan.records.single.body;
+      expect(body['movement_type'], 'RETURNED');
+      expect(body['quantity'], 2);
+      expect(body['visit_uuid'], visit.visitId);
     });
 
     test('a time for today and another day together are not allowed', () {

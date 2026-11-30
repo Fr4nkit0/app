@@ -53,8 +53,9 @@ class RouteStopCard extends StatelessWidget {
     final visitLine = visit == null || stop.status == StopStatus.pending
         ? null
         : visitSummaryLine(visit);
+    final timeLabel = stop.timeLabel;
     final hasMetaRow =
-        stop.hasScheduledTime ||
+        timeLabel != null ||
         isNext ||
         holdsRecords ||
         isDone ||
@@ -230,10 +231,10 @@ class RouteStopCard extends StatelessWidget {
                                   runSpacing: 6,
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    if (stop.hasScheduledTime)
+                                    if (timeLabel != null)
                                       _buildTimeBubble(
                                         context,
-                                        stop.scheduledAt,
+                                        timeLabel,
                                         isDone: isDone,
                                         isAbsent: isAbsent,
                                       ),
@@ -306,13 +307,10 @@ class RouteStopCard extends StatelessWidget {
 
   Widget _buildTimeBubble(
     BuildContext context,
-    DateTime time, {
+    String label, {
     required bool isDone,
     required bool isAbsent,
   }) {
-    final h = time.hour.toString().padLeft(2, '0');
-    final m = time.minute.toString().padLeft(2, '0');
-
     final color = isDone
         ? context.marilin.inkHint
         : isAbsent
@@ -331,7 +329,7 @@ class RouteStopCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        '$h:$m',
+        label,
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,

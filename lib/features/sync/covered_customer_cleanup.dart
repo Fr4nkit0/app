@@ -62,6 +62,10 @@ class CoveredCustomerCleanup {
       "UNION ALL SELECT 'visit', visit_id, customer_id FROM visits "
       "UNION ALL SELECT 'sale', sale_id, customer_id FROM sales "
       "UNION ALL SELECT 'sale_cancellation', sale_id, customer_id FROM sales "
+      "UNION ALL SELECT 'rental_delivery', rental_delivery_id, customer_id "
+      'FROM rental_deliveries '
+      "UNION ALL SELECT 'rental_delivery_cancellation', rental_delivery_id, "
+      'customer_id FROM rental_deliveries '
       "UNION ALL SELECT 'payment', payment_id, customer_id FROM payments "
       "UNION ALL SELECT 'payment_cancellation', payment_id, customer_id "
       'FROM payments '
@@ -74,7 +78,9 @@ class CoveredCustomerCleanup {
       "UNION ALL SELECT 'customer_rental_start', rental_id, customer_id "
       'FROM customer_rentals '
       "UNION ALL SELECT 'customer_rental_schedule', rental_id, customer_id "
-      'FROM customer_rentals)';
+      'FROM customer_rentals '
+      "UNION ALL SELECT 'customer_rental_quantity_change', change_id, "
+      'customer_id FROM customer_rental_quantity_changes)';
 
   /// Forgets every covered customer that is done with; returns their ids.
   /// Runs in one transaction: a failure leaves every row in place.
@@ -147,6 +153,11 @@ class CoveredCustomerCleanup {
       _db.saleTable.saleId,
       _db.saleTable.customerId,
     );
+    final rentalDeliveries = await idsOf(
+      _db.rentalDeliveryTable,
+      _db.rentalDeliveryTable.rentalDeliveryId,
+      _db.rentalDeliveryTable.customerId,
+    );
     final payments = await idsOf(
       _db.paymentTable,
       _db.paymentTable.paymentId,
@@ -191,6 +202,8 @@ class CoveredCustomerCleanup {
       ),
       PendingEntity.sale: sales,
       PendingEntity.saleCancellation: sales,
+      PendingEntity.rentalDelivery: rentalDeliveries,
+      PendingEntity.rentalDeliveryCancellation: rentalDeliveries,
       PendingEntity.payment: payments,
       PendingEntity.paymentCancellation: payments,
       PendingEntity.containerMovement: await idsOf(
@@ -206,6 +219,11 @@ class CoveredCustomerCleanup {
       PendingEntity.customerRentalEnding: rentals,
       PendingEntity.customerRentalStart: rentals,
       PendingEntity.customerRentalSchedule: rentals,
+      PendingEntity.customerRentalQuantityChange: await idsOf(
+        _db.customerRentalQuantityChangeTable,
+        _db.customerRentalQuantityChangeTable.changeId,
+        _db.customerRentalQuantityChangeTable.customerId,
+      ),
     };
 
     for (final MapEntry(key: entity, value: ids) in owned.entries) {
@@ -239,6 +257,12 @@ class CoveredCustomerCleanup {
       _db.saleTable,
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
+      _db.rentalDeliveryLineTable,
+    )..where((t) => t.rentalDeliveryId.isIn(rentalDeliveries))).go();
+    await (_db.delete(
+      _db.rentalDeliveryTable,
+    )..where((t) => t.customerId.equals(customerId))).go();
+    await (_db.delete(
       _db.paymentTable,
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
@@ -254,6 +278,9 @@ class CoveredCustomerCleanup {
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
       _db.customerAgreementTable,
+    )..where((t) => t.customerId.equals(customerId))).go();
+    await (_db.delete(
+      _db.customerRentalQuantityChangeTable,
     )..where((t) => t.customerId.equals(customerId))).go();
     await (_db.delete(
       _db.customerRentalTable,

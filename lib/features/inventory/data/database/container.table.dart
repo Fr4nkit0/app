@@ -29,8 +29,23 @@ class ContainerMovementTable extends Table with Timestamps {
     onDelete: KeyAction.setNull,
   )();
   late final saleId = text().nullable()(); // The sale it delivered with
-  late final reversesMovementId =
-      text().nullable()(); // The movement a server reversal undoes
+  // The rental delivery it delivered with; never set with [saleId].
+  late final rentalDeliveryId = text().nullable()();
+  late final reversesMovementId = text()
+      .nullable()(); // The movement a server reversal undoes
+
+  /// The rental whose start carries this movement to the server (the
+  /// dispenser it delivers, S13): never queued on its own.
+  late final rentalStartId = text().nullable()();
+
+  /// The rental whose ending carries this movement to the server (the
+  /// dispenser it takes back, S13): never queued on its own.
+  late final rentalEndingId = text().nullable()();
+
+  /// The rental quantity change that carries this movement to the server
+  /// (the dispensers it delivers or takes back, S15): never queued on its
+  /// own.
+  late final rentalQuantityChangeId = text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {containerMovementId};

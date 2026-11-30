@@ -40,7 +40,7 @@ void main() {
     expect(top('Bidón 20L'), lessThan(top('Sifón 1.5L')));
   });
 
-  testWidgets('the skeleton starts above its custody and is saved as such', (
+  testWidgets('the skeleton starts capped at its custody like the others', (
     tester,
   ) async {
     await pump(tester);
@@ -49,7 +49,7 @@ void main() {
     await tester.pump();
 
     expect(confirmed, [
-      {'ESQUELETO': 2, 'JUG': 1, 'SIPHON': 0},
+      {'ESQUELETO': 1, 'JUG': 1, 'SIPHON': 0},
     ]);
   });
 }

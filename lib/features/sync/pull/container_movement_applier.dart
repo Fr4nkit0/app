@@ -2,7 +2,9 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/services/database.helper.dart';
+import '../domain/models/pending_change.dart';
 import '../push/container_movement_pusher.dart';
+import '../push/customer_rental_ending_pusher.dart';
 import 'pull_applier.dart';
 
 /// Today's container movements, carried only by the bootstrap so a
@@ -22,6 +24,13 @@ import 'pull_applier.dart';
 /// device cancelled the sale itself it already wrote one local reversal for
 /// both halves of the movement; the server's reversals are linked to it
 /// instead, so the cancellation shows once.
+///
+/// The dispensers a rental start delivered, an ending took back or a
+/// quantity change moved travel with that record (S13, S15) and the server
+/// writes its movement itself, under the client uuid of that record: it is
+/// linked to the local movement that record carried instead of being stored
+/// twice. The device never gives one of its own movements such a uuid,
+/// which the server holds as unique.
 class ContainerMovementApplier {
   ContainerMovementApplier(this._db);
 
@@ -32,7 +41,7 @@ class ContainerMovementApplier {
 
   /// A movement already on the device (by server id, by client uuid, or as
   /// the return half of a local movement) is linked to its server id and
-  /// sale. When that row is still missing this half's quantity (a reinstalled
+  /// sale or rental delivery. When that row is still missing this half's quantity (a reinstalled
   /// device rebuilt it from the other half), the quantity is filled in; a row
   /// with unsent changes keeps its local values. One whose customer, container type or reversed movement the
   /// download did not carry is dropped.
@@ -60,9 +69,14 @@ class ContainerMovementApplier {
       if (reverses != null && reversedId == null) continue;
       final clientUuid = m['client_uuid'] as String?;
       final saleId = await context.ids.sale(m['sale_id'] as int?);
+      // Resolves only once the rental deliveries were stored (S5).
+      final rentalDeliveryId = await context.ids.rentalDelivery(
+        m['rental_delivery_id'] as int?,
+      );
 
       final existing = reversedId == null
-          ? await _existing(serverId, clientUuid, customerId)
+          ? await _existing(serverId, clientUuid, customerId) ??
+                await _carriedBy(clientUuid, side!)
           : await _existingReversal(serverId, reversedId, side!);
       if (existing != null) {
         // Like the push: the row keeps its delivery's server id, or its
@@ -81,6 +95,11 @@ class ContainerMovementApplier {
                     : const Value.absent(),
                 saleId: existing.saleId == null && saleId != null
                     ? Value(saleId)
+                    : const Value.absent(),
+                rentalDeliveryId:
+                    existing.rentalDeliveryId == null &&
+                        rentalDeliveryId != null
+                    ? Value(rentalDeliveryId)
                     : const Value.absent(),
                 deliveredQuantity: side == _delivered && quantity != null
                     ? Value(quantity)
@@ -110,6 +129,7 @@ class ContainerMovementApplier {
               visitId: Value(stopId),
               routeId: Value(await _routeOfStop(stopId)),
               saleId: Value(saleId),
+              rentalDeliveryId: Value(rentalDeliveryId),
               reversesMovementId: Value(reversedId),
               serverId: Value(serverId),
               createdAt: Value(
@@ -168,6 +188,61 @@ class ContainerMovementApplier {
       }
     }
     return null;
+  }
+
+  /// The local movement a rental start ([side] delivered), ending
+  /// (returned) or quantity change (either) carried, when [clientUuid] is
+  /// that record's push uuid: the server writes the dispenser movement
+  /// itself under the uuid of the record that created it (S13, S15).
+  /// Another device's uuid or none never matches.
+  Future<ContainerMovementTableData?> _carriedBy(
+    String? clientUuid,
+    String side,
+  ) async {
+    if (clientUuid == null) return null;
+    // A quantity change travels under its own id.
+    final ofChange = await _oldestCarried(
+      (t) => t.rentalQuantityChangeId.equals(clientUuid),
+    );
+    if (ofChange != null) return ofChange;
+    if (side == _delivered) {
+      // A start travels under its rental's id.
+      return _oldestCarried((t) => t.rentalStartId.equals(clientUuid));
+    }
+    // An ending travels under a uuid derived from its rental and the queued
+    // change that sent it; sent changes stay in the queue.
+    final endings =
+        await (_db.select(_db.pendingChangeTable)..where(
+              (t) =>
+                  t.entity.equals(PendingEntity.customerRentalEnding.wireName),
+            ))
+            .get();
+    for (final change in endings) {
+      if (endingUuid(change.entityId, change.pendingChangeId) != clientUuid) {
+        continue;
+      }
+      return _oldestCarried((t) => t.rentalEndingId.equals(change.entityId));
+    }
+    return null;
+  }
+
+  /// The oldest original movement matching [carried] not linked to a server
+  /// movement yet.
+  Future<ContainerMovementTableData?> _oldestCarried(
+    Expression<bool> Function($ContainerMovementTableTable t) carried,
+  ) async {
+    final rows =
+        await (_db.select(_db.containerMovementTable)
+              ..where(
+                (t) =>
+                    carried(t) &
+                    t.serverId.isNull() &
+                    t.reversesMovementId.isNull(),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.createdAt)])
+              ..limit(1))
+            .get();
+    return rows.firstOrNull;
   }
 
   /// The reversal of [reversedId] already on the device that undoes its

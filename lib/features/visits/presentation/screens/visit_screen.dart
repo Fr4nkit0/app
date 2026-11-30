@@ -50,6 +50,8 @@ import 'package:app/features/customers/presentation/providers/customer_count_pro
 import 'package:app/features/customers/presentation/screens/edit_customer_screen.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
+import 'package:app/features/rentals/domain/models/rental_delivery.dart';
+import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
 import 'package:app/features/rentals/presentation/widgets/visit_rental_section.dart';
 
 class VisitScreen extends ConsumerStatefulWidget {
@@ -110,6 +112,9 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
               const <ContainerMovement>[])
         if (movement.returnedQuantity > 0) movement,
     ];
+    final rentalDeliveries =
+        ref.watch(visitRentalDeliveriesProvider(widget.stopId)).value ??
+        const <RentalDeliveryRecord>[];
     final now = ref.watch(clockProvider)();
     final canEditVisit =
         stop.status != StopStatus.rescheduled &&
@@ -131,21 +136,31 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
 
     return salesAsync.when(
       data: (sales) {
-        // A cancelled sale takes back the containers returned with it.
+        // A cancelled sale or rental delivery takes back the containers
+        // returned with it.
         final cancelledSaleIds = {
           for (final sale in sales)
             if (sale.isCancelled) sale.id,
         };
+        final cancelledDeliveryIds = {
+          for (final delivery in rentalDeliveries)
+            if (delivery.isCancelled) delivery.id,
+        };
+        bool isCancelledReturn(ContainerMovement movement) =>
+            cancelledSaleIds.contains(movement.saleId) ||
+            cancelledDeliveryIds.contains(movement.rentalDeliveryId);
         final validReturns = [
           for (final movement in returns)
-            if (!cancelledSaleIds.contains(movement.saleId)) movement,
+            if (!isCancelledReturn(movement)) movement,
         ];
         final cancelledReturns = [
           for (final movement in returns)
-            if (cancelledSaleIds.contains(movement.saleId)) movement,
+            if (isCancelledReturn(movement)) movement,
         ];
         final records = [
           for (final sale in sales) _buildRegisteredSaleCard(sale, now),
+          for (final delivery in rentalDeliveries)
+            _buildRentalDeliveryRecord(delivery, now),
           for (final payment in payments) _buildPaymentRecord(payment, now),
           if (validReturns.isNotEmpty)
             _buildReturnRecord(validReturns, containerLabels),
@@ -293,7 +308,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                           ),
                         const SizedBox(height: 24),
                         if (!isDone) ...[
-                          if (session.hasSales) ...[
+                          if (session.hasDeliveries) ...[
                             recordsHeader,
                             ...records,
                             const SizedBox(height: 16),
@@ -351,7 +366,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                 // Unified Sticky Footer
                 VisitStickyFooter(
                   isDone: isDone,
-                  hasSales: session.hasSales,
+                  hasSales: session.hasDeliveries,
                   isSaleSelected: session.isSaleSelected,
                   hasSoloResult: session.canClose,
                   isBusy: session.isClosing,
@@ -379,6 +394,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
             ref.invalidate(customerBalanceProvider(stop.customer.id));
             ref.invalidate(visitPaymentsProvider(widget.stopId));
             ref.invalidate(visitMovementsProvider(widget.stopId));
+            ref.invalidate(visitRentalDeliveriesProvider(widget.stopId));
           },
         ),
       ),
@@ -551,6 +567,20 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     );
   }
 
+  /// Cancels a rental delivery of today: its units in favor and stock come
+  /// back (S1, S8).
+  Future<void> _cancelRentalDelivery(RentalDeliveryRecord delivery) async {
+    final confirmation = await confirmCancelRentalDelivery(context);
+    if (confirmation == null || !mounted) return;
+    await runCancellation(
+      context,
+      () => ref
+          .read(cancelRentalDeliveryUseCaseProvider)
+          .execute(delivery.id, reason: confirmation.reason),
+      done: 'Entrega anulada',
+    );
+  }
+
   /// Cancels a payment of today that did not settle a sale.
   Future<void> _cancelPayment(Payment payment) async {
     final confirmation = await confirmCancelPayment(context);
@@ -626,6 +656,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
             selected: session.rescheduleDay,
             error: session.rescheduleDayError,
             onSelected: _session.selectRescheduleDay,
+            allowsToday: session.allowsRescheduleToday,
           ),
           const SizedBox(height: 16),
           VisitRescheduleTimeField(
@@ -765,6 +796,33 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         PaymentType.credit => 'Crédito',
       },
       amount: formatMoney(payment.amount),
+    );
+  }
+
+  /// Units taken from the units in favor: no amount and no payment method
+  /// (S1, S8).
+  Widget _buildRentalDeliveryRecord(
+    RentalDeliveryRecord delivery,
+    DateTime now,
+  ) {
+    return VisitRecordTile(
+      statusLabel: delivery.isCancelled ? 'Anulada' : null,
+      syncStatus: SyncBadgeContainer(
+        entity: PendingEntity.rentalDelivery,
+        entityId: delivery.id,
+      ),
+      action: delivery.isCancellableOn(now)
+          ? CancelRecordAction(
+              label: 'Anular entrega',
+              onPressed: () => _cancelRentalDelivery(delivery),
+            )
+          : null,
+      icon: Icons.local_shipping_outlined,
+      title: 'Entrega de alquiler',
+      detail: [
+        for (final line in delivery.lines)
+          '${line.quantity} × ${line.productName}',
+      ].join('\n'),
     );
   }
 

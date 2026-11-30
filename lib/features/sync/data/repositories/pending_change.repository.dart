@@ -65,6 +65,14 @@ class DriftPendingChangeRepository implements PendingChangeRepository {
 
   final AppDatabase _db;
 
+  /// A queued change the device or the server rejected, its notice
+  /// dismissed or not: a rejection always carries its reason, a dismissed
+  /// outdated edit has none.
+  static Expression<bool> isRejection($PendingChangeTableTable t) =>
+      t.status.equals(PendingStatus.rejected.wireName) |
+      (t.status.equals(PendingStatus.dismissed.wireName) &
+          t.rejectionReason.isNotNull());
+
   @override
   Future<void> enqueue({
     required PendingEntity entity,

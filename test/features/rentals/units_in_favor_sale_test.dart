@@ -187,6 +187,26 @@ void main() {
       expect(useCase.sales.single.items.single.prepaidQuantity, 0);
     });
 
+    test('every unit from the units in favor is still a \$0 sale while '
+        'rental deliveries are off (S1)', () async {
+      final container = containerWith(flag: true);
+      final notifier = container.read(saleDraftProvider.notifier)
+        ..selectCustomer(customer('c-1'))
+        ..setQuantity(const SaleItem(product: water, quantity: 0), 3);
+      units.add(const [
+        UnitsInFavor(productId: 'water', productName: 'Bidón 20L', units: 4),
+      ]);
+      await pumpEventQueue();
+
+      notifier.setPaymentMethod(PaymentMethod.cash);
+      await notifier.commit();
+
+      final sale = useCase.sales.single;
+      expect(sale.total, 0);
+      expect(sale.paymentMethod, PaymentMethod.cash);
+      expect(sale.items.single.prepaidQuantity, 3);
+    });
+
     test('with the flag off no units are applied', () async {
       final container = containerWith(flag: false);
       final notifier = await sell(container);
