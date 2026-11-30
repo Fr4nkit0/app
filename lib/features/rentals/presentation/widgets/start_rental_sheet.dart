@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
+import 'package:app/features/inventory/domain/models/truck_containers.dart';
+import 'package:app/features/inventory/presentation/widgets/skeleton_exchange.dart';
 import 'package:app/features/payments/domain/models/payment_split.dart';
 import 'package:app/features/payments/presentation/widgets/amount_field.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
@@ -31,6 +33,7 @@ Future<StartRentalChoice?> showStartRentalSheet(
   required List<ContainerType> containerTypes,
   required Map<String, int> custody,
   required Map<String, int> fees,
+  Map<String, TruckContainers> truck = const {},
 }) => showModalBottomSheet<StartRentalChoice>(
   context: context,
   isScrollControlled: true,
@@ -40,6 +43,7 @@ Future<StartRentalChoice?> showStartRentalSheet(
     containerTypes: containerTypes,
     custody: custody,
     fees: fees,
+    truck: truck,
   ),
 );
 
@@ -49,7 +53,10 @@ Future<StartRentalChoice?> showStartRentalSheet(
 ///
 /// The dispenser is not a choice (S12 a): "Se entrega el Dispenser Frío y
 /// Calor", or "Ya tiene el dispenser en comodato" when the customer holds
-/// one of the rental's type before the start, and then none goes.
+/// one of the rental's type before the start, and then none goes. A
+/// dispenser that goes shows "En el camión: N" when today's route is known,
+/// in the destructive color when the truck runs short: a warning, never a
+/// limit (S13).
 ///
 /// "Primera cuota" (S6 b, S9) shows the first fee of the chosen product and
 /// requires paying it now (efectivo, transferencia or mixto, the whole fee)
@@ -66,6 +73,7 @@ class StartRentalSheet extends StatefulWidget {
     required this.containerTypes,
     required this.custody,
     required this.fees,
+    this.truck = const {},
   }) : assert(offers.length > 0);
 
   final List<RentalOffer> offers;
@@ -78,6 +86,10 @@ class StartRentalSheet extends StatefulWidget {
 
   /// The first fee of each offer, by its product id; absent when unknown.
   final Map<String, int> fees;
+
+  /// The containers on today's truck, by container code; a code is absent
+  /// without a route today.
+  final Map<String, TruckContainers> truck;
 
   static const confirmKey = Key('start-rental-confirm');
   static const bidonesCountKey = Key('start-rental-bidones');
@@ -233,6 +245,14 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
                     ? 'Se entrega el Dispenser Frío y Calor'
                     : 'Ya tiene el dispenser en comodato',
               ),
+              subtitle: switch (widget.truck[_offer.containerType]) {
+                final truck? when _dispenserDelivered => TruckCountLabel(
+                  truck: truck,
+                  delivered: 1,
+                  returned: 0,
+                ),
+                _ => null,
+              },
             ),
             if (max > 0) ...[
               const SizedBox(height: 8),

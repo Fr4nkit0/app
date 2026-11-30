@@ -48,6 +48,13 @@ abstract class InventoryRepository {
   /// The skeletons on the truck of the route of [today]'s date; null while
   /// there is no route that day. Re-emits when a load or a movement changes.
   Stream<TruckSkeletons?> watchTruckSkeletons(DateTime today);
+
+  /// Like [watchTruckSkeletons], for the containers of [containerType]
+  /// (the dispensers, S13).
+  Stream<TruckContainers?> watchTruckContainers(
+    DateTime today,
+    String containerType,
+  );
 }
 
 class DriftInventoryRepository implements InventoryRepository {
@@ -305,13 +312,19 @@ class DriftInventoryRepository implements InventoryRepository {
     });
   }
 
-  /// Loads count as they come (a correction may be negative); every
-  /// skeleton movement of a visit of the route takes out what it delivered
-  /// and puts back what it took back, so a cancelled sale's reversal nets
-  /// out its delivery.
   @override
-  Stream<TruckSkeletons?> watchTruckSkeletons(DateTime today) {
-    const skeleton = ContainerType.skeletonCode;
+  Stream<TruckSkeletons?> watchTruckSkeletons(DateTime today) =>
+      watchTruckContainers(today, ContainerType.skeletonCode);
+
+  /// Loads count as they come (a correction may be negative); every
+  /// movement of [containerType] of a visit of the route takes out what it
+  /// delivered and puts back what it took back, so a cancelled sale's
+  /// reversal nets out its delivery.
+  @override
+  Stream<TruckContainers?> watchTruckContainers(
+    DateTime today,
+    String containerType,
+  ) {
     final day = _dateOnly(today);
     final changes = watchTables(_db, [
       _db.routeTable,
@@ -334,7 +347,8 @@ class DriftInventoryRepository implements InventoryRepository {
       final loads =
           await (_db.select(_db.routeContainerLoadTable)..where(
                 (t) =>
-                    t.routeId.isIn(routeIds) & t.containerType.equals(skeleton),
+                    t.routeId.isIn(routeIds) &
+                    t.containerType.equals(containerType),
               ))
               .get();
       // Movements carry the stop as their visit; a visit row's id is also
@@ -355,7 +369,7 @@ class DriftInventoryRepository implements InventoryRepository {
       final movements =
           await (_db.select(_db.containerMovementTable)..where(
                 (t) =>
-                    t.containerType.equals(skeleton) &
+                    t.containerType.equals(containerType) &
                     (t.visitId.isIn(visitIds) | t.routeId.isIn(routeIds)),
               ))
               .get();
@@ -365,7 +379,7 @@ class DriftInventoryRepository implements InventoryRepository {
         loaded,
         (sum, m) => sum - m.deliveredQuantity + m.returnedQuantity,
       );
-      return TruckSkeletons(
+      return TruckContainers(
         loaded: loaded,
         remaining: remaining,
         hasActivity: loads.isNotEmpty || movements.isNotEmpty,

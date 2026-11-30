@@ -66,4 +66,10 @@ class ReturnLockedInventoryRepository implements InventoryRepository {
   @override
   Stream<TruckSkeletons?> watchTruckSkeletons(DateTime today) =>
       _inner.watchTruckSkeletons(today);
+
+  @override
+  Stream<TruckContainers?> watchTruckContainers(
+    DateTime today,
+    String containerType,
+  ) => _inner.watchTruckContainers(today, containerType);
 }

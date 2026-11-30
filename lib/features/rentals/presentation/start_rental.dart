@@ -8,6 +8,7 @@ import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/domain/custody.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/domain/models/customer_container_balance.dart';
+import 'package:app/features/inventory/domain/models/truck_containers.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
@@ -77,7 +78,7 @@ Future<void> _startRental(
   required List<RentalOffer> offers,
   String? visitId,
 }) async {
-  final (containerTypes, balances, fees) = await (
+  final (containerTypes, balances, fees, truck) = await (
     _readOr(ref, containerTypesProvider.future, const <ContainerType>[]),
     _readOr(
       ref,
@@ -85,6 +86,7 @@ Future<void> _startRental(
       const <CustomerContainerBalance>[],
     ),
     _firstFees(ref, customer.id, offers),
+    _truckDispensers(ref, offers),
   ).wait;
   if (!context.mounted) return;
   final choice = await showStartRentalSheet(
@@ -93,6 +95,7 @@ Future<void> _startRental(
     containerTypes: containerTypes,
     custody: custodyByContainerType(balances),
     fees: fees,
+    truck: truck,
   );
   if (choice == null || !context.mounted) return;
   try {
@@ -138,6 +141,25 @@ Future<Map<String, int>> _firstFees(
       ),
   ].wait;
   return {for (final (i, offer) in offers.indexed) offer.productId: ?fees[i]};
+}
+
+/// The dispensers on today's truck, by the container code of each of
+/// [offers] (S13); a code without a route today (or that cannot be read)
+/// is left out: the sheet shows no count.
+Future<Map<String, TruckContainers>> _truckDispensers(
+  WidgetRef ref,
+  List<RentalOffer> offers,
+) async {
+  final codes = {for (final offer in offers) ?offer.containerType}.toList();
+  final counts = await [
+    for (final code in codes)
+      _readOr<TruckContainers?>(
+        ref,
+        truckContainersProvider(code).future,
+        null,
+      ),
+  ].wait;
+  return {for (final (i, code) in codes.indexed) code: ?counts[i]};
 }
 
 /// The current value of [future], or [fallback] when it cannot be read:

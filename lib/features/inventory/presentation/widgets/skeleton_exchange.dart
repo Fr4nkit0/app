@@ -50,18 +50,21 @@ class SkeletonExchange extends StatelessWidget {
 /// The customer's skeleton balance, as the section shows it.
 String skeletonBalanceLabel(int balance) => 'Saldo del cliente: $balance';
 
-/// What is left on the truck before this exchange. Turns the destructive
-/// color when [delivered] (less what is [returned]) goes past it; it only
-/// warns, the delivery is never blocked.
-class SkeletonTruckLabel extends StatelessWidget {
-  const SkeletonTruckLabel({
+/// The skeletons left on the truck; see [TruckCountLabel].
+typedef SkeletonTruckLabel = TruckCountLabel;
+
+/// What is left on the truck of a container type before this exchange.
+/// Turns the destructive color when [delivered] (less what is [returned])
+/// goes past it; it only warns, the delivery is never blocked.
+class TruckCountLabel extends StatelessWidget {
+  const TruckCountLabel({
     super.key,
     required this.truck,
     required this.delivered,
     required this.returned,
   });
 
-  final TruckSkeletons truck;
+  final TruckContainers truck;
   final int delivered;
   final int returned;
 
