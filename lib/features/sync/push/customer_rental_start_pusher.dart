@@ -6,6 +6,7 @@ import '../../rentals/data/repositories/drift_rental.repository.dart';
 import '../domain/models/pending_change.dart';
 import 'entity_pusher.dart';
 import 'references.dart';
+import 'rental_record_order.dart';
 
 /// Rentals the driver started from the app (S17 a): the server charges the
 /// first fee, credits the included units and answers the rental's id. Sent
@@ -53,6 +54,11 @@ class CustomerRentalStartPusher implements EntityPusher, RejectionAware {
       byRental.putIfAbsent(c.entityId, () => []).add(c);
     }
 
+    final order = await RentalRecordOrder.load(
+      _db,
+      today: _today(),
+      rentalDeliveries: rentalDeliveries,
+    );
     final records = <PushRecord>[];
     final rejections = <LocalRejection>[];
     for (final MapEntry(key: rentalId, value: queued) in byRental.entries) {
@@ -67,7 +73,7 @@ class CustomerRentalStartPusher implements EntityPusher, RejectionAware {
                 .getSingleOrNull();
       final payload = queued.first.payload ?? const <String, dynamic>{};
       final startedAt = payload[DriftRentalRepository.startedAtKey] as String?;
-      final visitId = payload[DriftRentalRepository.visitIdKey] as String?;
+      final visitId = startVisitOf(queued);
       if (rental == null || product == null || startedAt == null) {
         rejections.add(LocalRejection(ids, missing));
         continue;
@@ -78,6 +84,10 @@ class CustomerRentalStartPusher implements EntityPusher, RejectionAware {
       }
       // Its visit is still open: it waits so it travels linked to it.
       if (await awaitsOpenVisit(_db, visitId, today: _today())) continue;
+      // An earlier record of the rental still waits: it goes first.
+      if (await order.waitsForEarlier(entity, rentalId, rentalId: rentalId)) {
+        continue;
+      }
       final visit = await resolveVisit(_db, visitId);
 
       records.add(

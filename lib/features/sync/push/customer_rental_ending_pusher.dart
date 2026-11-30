@@ -6,6 +6,7 @@ import '../../rentals/data/repositories/drift_rental.repository.dart';
 import '../domain/models/pending_change.dart';
 import 'entity_pusher.dart';
 import 'references.dart';
+import 'rental_record_order.dart';
 
 /// Rental subscriptions the driver ended (S12): the server answers with the
 /// subscription's id, or rejects an ending of a customer without an active
@@ -49,6 +50,11 @@ class CustomerRentalEndingPusher implements EntityPusher, RejectionAware {
       byRental.putIfAbsent(c.entityId, () => []).add(c);
     }
 
+    final order = await RentalRecordOrder.load(
+      _db,
+      today: _today(),
+      rentalDeliveries: rentalDeliveries,
+    );
     final records = <PushRecord>[];
     final rejections = <LocalRejection>[];
     for (final MapEntry(key: rentalId, value: queued) in byRental.entries) {
@@ -77,10 +83,11 @@ class CustomerRentalEndingPusher implements EntityPusher, RejectionAware {
         continue;
       }
 
-      final visitId = payload[DriftRentalRepository.visitIdKey] as String?;
+      final visitId = endingVisitOf(queued, rentalDeliveries: rentalDeliveries);
       // Its visit is still open: it waits so it travels linked to it.
-      if (rentalDeliveries &&
-          await awaitsOpenVisit(_db, visitId, today: _today())) {
+      if (await awaitsOpenVisit(_db, visitId, today: _today())) continue;
+      // An earlier record of the rental still waits: it goes first.
+      if (await order.waitsForEarlier(entity, rentalId, rentalId: rentalId)) {
         continue;
       }
       final visit = rentalDeliveries ? await resolveVisit(_db, visitId) : null;

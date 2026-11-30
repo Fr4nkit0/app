@@ -5,6 +5,7 @@ import '../../rentals/data/repositories/drift_rental.repository.dart';
 import '../domain/models/pending_change.dart';
 import 'entity_pusher.dart';
 import 'references.dart';
+import 'rental_record_order.dart';
 
 /// The driver changed how many dispensers a rental covers (S15,
 /// `customer_rental_quantity_changes`): sent after the rental starts and
@@ -42,6 +43,11 @@ class CustomerRentalQuantityChangePusher
       idsByChange.putIfAbsent(c.entityId, () => []).add(c.id);
     }
 
+    final order = await RentalRecordOrder.load(
+      _db,
+      today: _today(),
+      rentalDeliveries: true,
+    );
     final records = <PushRecord>[];
     final rejections = <LocalRejection>[];
     for (final MapEntry(key: changeId, value: ids) in idsByChange.entries) {
@@ -61,14 +67,19 @@ class CustomerRentalQuantityChangePusher
         rejections.add(LocalRejection(ids, unknownProduct(product.name)));
         continue;
       }
-      final moved = await carriedDispensers(
-        _db,
-        (t) => t.rentalQuantityChangeId.equals(changeId),
-      );
+      final moved = await quantityChangeMoved(_db, changeId);
       // The visit only matters with dispensers moved; then an open one
       // holds the change so it travels linked to it.
-      final visitId = moved > 0 ? change.visitId : null;
+      final visitId = quantityChangeVisitOf(change, moved);
       if (await awaitsOpenVisit(_db, visitId, today: _today())) continue;
+      // An earlier record of the rental still waits: it goes first.
+      if (await order.waitsForEarlier(
+        entity,
+        changeId,
+        rentalId: change.rentalId,
+      )) {
+        continue;
+      }
       final visit = await resolveVisit(_db, visitId);
 
       records.add(
