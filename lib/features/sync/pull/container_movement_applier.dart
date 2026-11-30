@@ -2,7 +2,9 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/services/database.helper.dart';
+import '../domain/models/pending_change.dart';
 import '../push/container_movement_pusher.dart';
+import '../push/customer_rental_ending_pusher.dart';
 import 'pull_applier.dart';
 
 /// Today's container movements, carried only by the bootstrap so a
@@ -25,9 +27,10 @@ import 'pull_applier.dart';
 ///
 /// The dispenser a rental start delivered or an ending took back travels
 /// with that record (S13) and the server writes its movement itself, under
-/// no uuid of the device: it is linked to the local movement the start or
-/// ending carried (same customer, type, direction and visit, no server id
-/// yet) instead of being stored twice.
+/// the client uuid of that start or ending: it is linked to the local
+/// movement the start or ending carried instead of being stored twice. The
+/// device never gives one of its own movements a start's or ending's uuid,
+/// which the server holds as unique.
 class ContainerMovementApplier {
   ContainerMovementApplier(this._db);
 
@@ -73,12 +76,7 @@ class ContainerMovementApplier {
 
       final existing = reversedId == null
           ? await _existing(serverId, clientUuid, customerId) ??
-                await _carried(
-                  customerId,
-                  code,
-                  side!,
-                  await context.ids.stopOfVisit(m['visit_id'] as int?),
-                )
+                await _carriedBy(clientUuid, side!)
           : await _existingReversal(serverId, reversedId, side!);
       if (existing != null) {
         // Like the push: the row keeps its delivery's server id, or its
@@ -193,28 +191,48 @@ class ContainerMovementApplier {
   }
 
   /// The local movement a rental start ([side] delivered) or ending
-  /// (returned) carried for [customerId], of [code] in the visit of
-  /// [stopId], that has no server id yet; the oldest first.
-  Future<ContainerMovementTableData?> _carried(
-    String customerId,
-    String code,
+  /// (returned) carried, when [clientUuid] is that start's or ending's push
+  /// uuid: the server writes the dispenser movement itself under the uuid of
+  /// the record that created it (S13). Another device's uuid or none never
+  /// matches.
+  Future<ContainerMovementTableData?> _carriedBy(
+    String? clientUuid,
     String side,
-    String? stopId,
+  ) async {
+    if (clientUuid == null) return null;
+    if (side == _delivered) {
+      // A start travels under its rental's id.
+      return _oldestCarried((t) => t.rentalStartId.equals(clientUuid));
+    }
+    // An ending travels under a uuid derived from its rental and the queued
+    // change that sent it; sent changes stay in the queue.
+    final endings =
+        await (_db.select(_db.pendingChangeTable)..where(
+              (t) =>
+                  t.entity.equals(PendingEntity.customerRentalEnding.wireName),
+            ))
+            .get();
+    for (final change in endings) {
+      if (endingUuid(change.entityId, change.pendingChangeId) != clientUuid) {
+        continue;
+      }
+      return _oldestCarried((t) => t.rentalEndingId.equals(change.entityId));
+    }
+    return null;
+  }
+
+  /// The oldest original movement matching [carried] not linked to a server
+  /// movement yet.
+  Future<ContainerMovementTableData?> _oldestCarried(
+    Expression<bool> Function($ContainerMovementTableTable t) carried,
   ) async {
     final rows =
         await (_db.select(_db.containerMovementTable)
               ..where(
                 (t) =>
-                    t.customerId.equals(customerId) &
-                    t.containerType.equals(code) &
+                    carried(t) &
                     t.serverId.isNull() &
-                    t.reversesMovementId.isNull() &
-                    (side == _delivered
-                        ? t.rentalStartId.isNotNull()
-                        : t.rentalEndingId.isNotNull()) &
-                    (stopId == null
-                        ? t.visitId.isNull()
-                        : t.visitId.equals(stopId)),
+                    t.reversesMovementId.isNull(),
               )
               ..orderBy([(t) => OrderingTerm.asc(t.createdAt)])
               ..limit(1))

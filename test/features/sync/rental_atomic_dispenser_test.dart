@@ -146,7 +146,7 @@ void main() {
       if (m.containerType == dispenser) m,
   ];
 
-  Future<void> start({required bool carry, String? visitId}) =>
+  Future<void> start({required bool carry, String? visitId, Customer? who}) =>
       StartRentalUseCase(
         DriftRentalRepository(db),
         inventory: DriftInventoryRepository(db),
@@ -165,7 +165,7 @@ void main() {
         transaction: driftTransactionRunner(db),
         now: () => now,
       ).execute(
-        customer: customer,
+        customer: who ?? customer,
         productId: 'rental',
         dispenserDelivered: true,
         bidones: 0,
@@ -205,6 +205,26 @@ void main() {
         dispenserReturned: returned,
         visitId: visitId,
       );
+
+  /// A dispenser movement as the bootstrap sends it, in the visit of
+  /// stop-1 (server id 77).
+  Json serverMovement(
+    int id,
+    String? clientUuid, {
+    String type = 'DELIVERED',
+    int customerId = 10,
+  }) => {
+    'id': id,
+    'client_uuid': clientUuid,
+    'customer_id': customerId,
+    'container_type_id': 5,
+    'movement_type': type,
+    'quantity': 1,
+    'visit_id': 77,
+    'sale_id': null,
+    'reverses_movement_id': null,
+    'created_at': now.toUtc().toIso8601String(),
+  };
 
   Future<Json> startBody({required bool flag}) async {
     final plan = await CustomerRentalStartPusher(
@@ -370,6 +390,104 @@ void main() {
   });
 
   group('with RENTAL_DELIVERIES on the start carries the dispenser', () {
+    test("a server movement with another device's uuid is not taken for the "
+        "start's own", () async {
+      await recordVisit(serverId: 77);
+      await start(carry: true, visitId: 'stop-1');
+      await answer(
+        CustomerRentalStartPusher(db, today: () => now, rentalDeliveries: true),
+        'accepted',
+      );
+      final rentalId =
+          (await db.select(db.customerRentalTable).getSingle()).rentalId;
+      const foreign = '11111111-2222-4333-8444-555555555555';
+      await ContainerMovementApplier(db).storeToday([
+        serverMovement(4000, foreign),
+        serverMovement(5001, rentalId),
+      ], await pullContext(db));
+
+      final rows = await dispenserMovements();
+      expect(rows.firstWhere((m) => m.rentalStartId != null).serverId, 5001);
+      expect(
+        rows.firstWhere((m) => m.containerMovementId == foreign).serverId,
+        4000,
+      );
+      expect(rows, hasLength(2));
+    });
+
+    test('a server movement without a uuid is not taken for the start\'s '
+        'own', () async {
+      await recordVisit(serverId: 77);
+      await start(carry: true, visitId: 'stop-1');
+      await answer(
+        CustomerRentalStartPusher(db, today: () => now, rentalDeliveries: true),
+        'accepted',
+      );
+
+      await ContainerMovementApplier(
+        db,
+      ).storeToday([serverMovement(5001, null)], await pullContext(db));
+
+      final rows = await dispenserMovements();
+      expect(rows, hasLength(2));
+      expect(rows.firstWhere((m) => m.rentalStartId != null).serverId, isNull);
+      expect(rows.firstWhere((m) => m.rentalStartId == null).serverId, 5001);
+    });
+
+    test('two starts in the same visit each take their own server '
+        'movement', () async {
+      await db
+          .into(db.customerTable)
+          .insert(
+            CustomerTableCompanion.insert(
+              customerId: const drift.Value('c-2'),
+              name: 'Almacén',
+              serverId: const drift.Value(11),
+            ),
+          );
+      await recordVisit(serverId: 77);
+      await start(carry: true, visitId: 'stop-1');
+      await start(
+        carry: true,
+        visitId: 'stop-1',
+        who: Customer(
+          id: 'c-2',
+          name: 'Almacén',
+          addresses: const [],
+          preferences: const [],
+        ),
+      );
+      await answer(
+        CustomerRentalStartPusher(db, today: () => now, rentalDeliveries: true),
+        'accepted',
+      );
+      final rentalOf = {
+        for (final r in await db.select(db.customerRentalTable).get())
+          r.customerId: r.rentalId,
+      };
+
+      await ContainerMovementApplier(db).storeToday([
+        serverMovement(902, rentalOf['c-2'], customerId: 11),
+        serverMovement(901, rentalOf['c-1']),
+      ], await pullContext(db));
+
+      final rows = await dispenserMovements();
+      expect(rows, hasLength(2));
+      expect(
+        {for (final m in rows) m.rentalStartId: m.serverId},
+        {rentalOf['c-1']: 901, rentalOf['c-2']: 902},
+      );
+    });
+
+    test('its own movement never takes the start uuid as id', () async {
+      await start(carry: true);
+
+      final rental = await db.select(db.customerRentalTable).getSingle();
+      final movement = (await dispenserMovements()).single;
+      expect(movement.rentalStartId, rental.rentalId);
+      expect(movement.containerMovementId, isNot(rental.rentalId));
+    });
+
     test('dispenser_delivered and the visit by server id; the movement '
         'counts in custody and on the truck but is never queued', () async {
       await recordVisit(serverId: 77);
@@ -474,32 +592,27 @@ void main() {
       expect(await pendingOf(PendingEntity.containerMovement), isEmpty);
     });
 
-    test("the bootstrap links the server's movement of the start to the "
-        'local one instead of storing it twice', () async {
+    test("the bootstrap links the server's movement of the start, under "
+        "the start's uuid, to the local one instead of storing it "
+        'twice', () async {
       await recordVisit(serverId: 77);
       await start(carry: true, visitId: 'stop-1');
       await answer(
         CustomerRentalStartPusher(db, today: () => now, rentalDeliveries: true),
         'accepted',
       );
+      final rentalId =
+          (await db.select(db.customerRentalTable).getSingle()).rentalId;
 
-      await ContainerMovementApplier(db).storeToday([
-        {
-          'id': 900,
-          'client_uuid': null,
-          'customer_id': 10,
-          'container_type_id': 5,
-          'movement_type': 'DELIVERED',
-          'quantity': 1,
-          'visit_id': 77,
-          'sale_id': null,
-          'reverses_movement_id': null,
-          'created_at': now.toUtc().toIso8601String(),
-        },
-      ], await pullContext(db));
+      await ContainerMovementApplier(
+        db,
+      ).storeToday([serverMovement(900, rentalId)], await pullContext(db));
 
       final movement = (await dispenserMovements()).single;
       expect(movement.serverId, 900);
+      expect(movement.rentalStartId, rentalId);
+      await Custody(db).reconcile('c-1', dispenser, 1);
+      expect(await custody(), 1);
       expect(await truck(), 2);
     });
   });
@@ -564,6 +677,56 @@ void main() {
       );
       await Custody(db).reconcile('c-1', dispenser, 0);
       expect(await custody(), 0);
+    });
+
+    test("the bootstrap links the server's return of the ending, under "
+        "the ending's uuid, to the local one instead of storing it "
+        'twice', () async {
+      await recordVisit(serverId: 77);
+      await end(carry: true, visitId: 'stop-1');
+      final endingUuid = (await endingPlan(flag: true)).records.single.uuid;
+      await answer(
+        CustomerRentalEndingPusher(
+          db,
+          today: () => now,
+          rentalDeliveries: true,
+        ),
+        'accepted',
+      );
+
+      await ContainerMovementApplier(db).storeToday([
+        serverMovement(910, endingUuid, type: 'RETURNED'),
+      ], await pullContext(db));
+
+      final movement = (await dispenserMovements()).single;
+      expect(movement.serverId, 910);
+      expect(movement.rentalEndingId, 'rent-1');
+      expect(movement.containerMovementId, isNot(endingUuid));
+      await Custody(db).reconcile('c-1', dispenser, 0);
+      expect(await custody(), 0);
+      expect(await truck(), 4);
+    });
+
+    test('a server return without a uuid is not taken for the ending\'s '
+        'own', () async {
+      await recordVisit(serverId: 77);
+      await end(carry: true, visitId: 'stop-1');
+      await answer(
+        CustomerRentalEndingPusher(
+          db,
+          today: () => now,
+          rentalDeliveries: true,
+        ),
+        'accepted',
+      );
+
+      await ContainerMovementApplier(db).storeToday([
+        serverMovement(910, null, type: 'RETURNED'),
+      ], await pullContext(db));
+
+      final rows = await dispenserMovements();
+      expect(rows, hasLength(2));
+      expect(rows.firstWhere((m) => m.rentalEndingId != null).serverId, isNull);
     });
 
     test('a rejected ending takes the return back with it', () async {
