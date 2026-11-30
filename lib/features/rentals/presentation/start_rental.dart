@@ -17,7 +17,9 @@ import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dar
 /// starts the rental of [customer], linked to [visitId] when made in a visit.
 ///
 /// The containers the customer can hand back are capped at the custody read
-/// before the sheet opens, so what the start leaves cannot be returned.
+/// before the sheet opens, so what the start leaves cannot be returned. The
+/// first fee of each offer is resolved before too, with the customer's
+/// price (S9); one that cannot be resolved leaves the system to charge it.
 Future<void> startRental(
   BuildContext context,
   WidgetRef ref, {
@@ -25,13 +27,14 @@ Future<void> startRental(
   required List<RentalOffer> offers,
   String? visitId,
 }) async {
-  final (containerTypes, balances) = await (
+  final (containerTypes, balances, fees) = await (
     _readOr(ref, containerTypesProvider.future, const <ContainerType>[]),
     _readOr(
       ref,
       customerContainerBalancesProvider(customer.id).future,
       const <CustomerContainerBalance>[],
     ),
+    _firstFees(ref, customer.id, offers),
   ).wait;
   if (!context.mounted) return;
   final choice = await showStartRentalSheet(
@@ -39,6 +42,7 @@ Future<void> startRental(
     offers: offers,
     containerTypes: containerTypes,
     custody: custodyByContainerType(balances),
+    fees: fees,
   );
   if (choice == null || !context.mounted) return;
   try {
@@ -51,6 +55,7 @@ Future<void> startRental(
           bidones: choice.bidones,
           visitId: visitId,
           returns: choice.returns,
+          feePayment: choice.feePayment,
         );
     if (!context.mounted) return;
     TopToast.showSuccess(context, 'Alquiler dado de alta');
@@ -61,6 +66,28 @@ Future<void> startRental(
       failureMessage(e, fallback: 'No se pudo dar de alta. Reintentá.'),
     );
   }
+}
+
+/// The first fee of each of [offers] for [customerId], by product id; one
+/// that cannot be resolved (or read) is left out: the sheet says the system
+/// charges it.
+Future<Map<String, int>> _firstFees(
+  WidgetRef ref,
+  String customerId,
+  List<RentalOffer> offers,
+) async {
+  final fees = await [
+    for (final offer in offers)
+      _readOr<int?>(
+        ref,
+        rentalFirstFeeProvider((
+          customerId: customerId,
+          productId: offer.productId,
+        )).future,
+        null,
+      ),
+  ].wait;
+  return {for (final (i, offer) in offers.indexed) offer.productId: ?fees[i]};
 }
 
 /// The current value of [future], or [fallback] when it cannot be read:

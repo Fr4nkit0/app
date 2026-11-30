@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/services/database.helper.dart';
+import 'package:app/features/payments/data/repositories/customer_account.dart';
 import 'package:app/features/rentals/data/repositories/product_credits.dart';
 import 'package:app/features/rentals/data/repositories/rental.repository.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
@@ -15,11 +16,13 @@ import 'package:app/features/sync/domain/models/pending_change.dart';
 class DriftRentalRepository implements RentalRepository {
   DriftRentalRepository(this._db)
     : _queue = DriftPendingChangeRepository(_db),
-      _credits = ProductCredits(_db);
+      _credits = ProductCredits(_db),
+      _account = CustomerAccount(_db);
 
   final AppDatabase _db;
   final PendingChangeRepository _queue;
   final ProductCredits _credits;
+  final CustomerAccount _account;
 
   /// Payload keys of a queued ending.
   static const endedAtKey = 'endedAt';
@@ -34,17 +37,20 @@ class DriftRentalRepository implements RentalRepository {
 
   @override
   Stream<List<CustomerRental>> watchActiveRentals(String customerId) {
-    final query = _db.select(_db.customerRentalTable).join([
-      innerJoin(
-        _db.productTable,
-        _db.productTable.productId.equalsExp(_db.customerRentalTable.productId),
-      ),
-    ])
-      ..where(
-        _db.customerRentalTable.customerId.equals(customerId) &
-            _db.customerRentalTable.enabled.equals(true),
-      )
-      ..orderBy([OrderingTerm.asc(_db.customerRentalTable.startedOn)]);
+    final query =
+        _db.select(_db.customerRentalTable).join([
+            innerJoin(
+              _db.productTable,
+              _db.productTable.productId.equalsExp(
+                _db.customerRentalTable.productId,
+              ),
+            ),
+          ])
+          ..where(
+            _db.customerRentalTable.customerId.equals(customerId) &
+                _db.customerRentalTable.enabled.equals(true),
+          )
+          ..orderBy([OrderingTerm.asc(_db.customerRentalTable.startedOn)]);
     return query.watch().map(
       (rows) => [
         for (final row in rows)
@@ -120,14 +126,13 @@ class DriftRentalRepository implements RentalRepository {
   Future<CustomerRental?> findRental(String rentalId) async {
     final row =
         await (_db.select(_db.customerRentalTable).join([
-                innerJoin(
-                  _db.productTable,
-                  _db.productTable.productId.equalsExp(
-                    _db.customerRentalTable.productId,
-                  ),
+              innerJoin(
+                _db.productTable,
+                _db.productTable.productId.equalsExp(
+                  _db.customerRentalTable.productId,
                 ),
-              ])
-              ..where(_db.customerRentalTable.rentalId.equals(rentalId)))
+              ),
+            ])..where(_db.customerRentalTable.rentalId.equals(rentalId)))
             .getSingleOrNull();
     return row == null
         ? null
@@ -141,20 +146,19 @@ class DriftRentalRepository implements RentalRepository {
   Future<String?> rentalContainerType(String rentalId) async {
     final row =
         await (_db.select(_db.customerRentalTable).join([
-                innerJoin(
-                  _db.productTable,
-                  _db.productTable.productId.equalsExp(
-                    _db.customerRentalTable.productId,
-                  ),
+              innerJoin(
+                _db.productTable,
+                _db.productTable.productId.equalsExp(
+                  _db.customerRentalTable.productId,
                 ),
-                innerJoin(
-                  _db.containerTypeTable,
-                  _db.containerTypeTable.id.equalsExp(
-                    _db.productTable.containerTypeId,
-                  ),
+              ),
+              innerJoin(
+                _db.containerTypeTable,
+                _db.containerTypeTable.id.equalsExp(
+                  _db.productTable.containerTypeId,
                 ),
-              ])
-              ..where(_db.customerRentalTable.rentalId.equals(rentalId)))
+              ),
+            ])..where(_db.customerRentalTable.rentalId.equals(rentalId)))
             .getSingleOrNull();
     return row?.readTable(_db.containerTypeTable).code;
   }
@@ -217,10 +221,11 @@ class DriftRentalRepository implements RentalRepository {
         )
         .watch();
     return changes.asyncMap((_) async {
-      final products = await (_db.select(_db.productTable)
-            ..where((t) => t.enabled.equals(true) & t.isRental.equals(true))
-            ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-          .get();
+      final products =
+          await (_db.select(_db.productTable)
+                ..where((t) => t.enabled.equals(true) & t.isRental.equals(true))
+                ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+              .get();
       return [for (final p in products) await _offerOf(p)];
     });
   }
@@ -294,6 +299,7 @@ class DriftRentalRepository implements RentalRepository {
     required String nextChargeOn,
     required DateTime at,
     String? visitId,
+    int? firstFee,
   }) async {
     final rental = await _db
         .into(_db.customerRentalTable)
@@ -304,8 +310,11 @@ class DriftRentalRepository implements RentalRepository {
             startedOn: Value(startedOn),
             nextChargeOn: Value(nextChargeOn),
             activatedAt: Value(at),
+            fee: Value(firstFee),
           ),
         );
+    // Counted in the account's pending delta while the start is unsent.
+    if (firstFee != null) await _account.post(customerId, firstFee);
     final inclusion = await _inclusionOf(productId);
     if (inclusion != null) {
       await _credits.post(
@@ -318,14 +327,18 @@ class DriftRentalRepository implements RentalRepository {
       entity: PendingEntity.customerRentalStart,
       entityId: rental.rentalId,
       action: PendingAction.insert,
-      payload: {startedAtKey: at.toUtc().toIso8601String(), visitIdKey: visitId},
+      payload: {
+        startedAtKey: at.toUtc().toIso8601String(),
+        visitIdKey: visitId,
+      },
     );
     return rental.rentalId;
   }
 
   /// Takes back a start the server refused: the local rental goes, and so
-  /// do the units its inclusion credited. Nothing is queued; the dispenser
-  /// delivery and the sale of the bidones are normal records of their own.
+  /// do the units its inclusion credited and the first fee charged to the
+  /// account. Nothing is queued; the dispenser delivery, the sale of the
+  /// bidones and a payment of the fee are normal records of their own.
   Future<void> undoStart(String rentalId) async {
     final rental = await (_db.select(
       _db.customerRentalTable,
@@ -338,6 +351,9 @@ class DriftRentalRepository implements RentalRepository {
         inclusion.includedProductId,
         -inclusion.quantity,
       );
+    }
+    if (rental.fee case final fee?) {
+      await _account.post(rental.customerId, -fee);
     }
     await (_db.delete(
       _db.customerRentalTable,

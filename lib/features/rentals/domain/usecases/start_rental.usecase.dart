@@ -2,9 +2,12 @@ import 'package:uuid/uuid.dart';
 
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/usecases/transaction_runner.dart';
+import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
 import 'package:app/features/inventory/domain/models/container_movement.dart';
+import 'package:app/features/payments/domain/models/payment_split.dart';
+import 'package:app/features/payments/domain/usecases/register_debt_payment.usecase.dart';
 import 'package:app/features/products/data/repositories/product.repository.dart';
 import 'package:app/features/rentals/data/repositories/rental.repository.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
@@ -22,8 +25,13 @@ String _uuidV4() => const Uuid().v4();
 /// month) with its start queued for the server, the included units credited
 /// in favor, the dispenser as a normal DELIVERED container movement, and
 /// the bidones left now as a normal sale whose lines are all prepaid (it
-/// charges nothing and consumes the units just credited). The first fee is
-/// charged by the server and arrives with the next pull.
+/// charges nothing and consumes the units just credited).
+///
+/// The first fee (S6 b, S9) is the customer's price for the rental product
+/// today ([firstFee]): the server charges it when it accepts the start, and
+/// the device charges it to the account at once, kept until the start is
+/// sent. Paid now, it is a normal debt payment linked to the visit, in the
+/// same unit of work; left as debt, nothing else is recorded.
 ///
 /// With rental deliveries on ([registerDelivery] set), those bidones are a
 /// rental delivery instead of a $0 sale (S1): they travel as their own
@@ -38,6 +46,7 @@ class StartRentalUseCase {
     required InventoryRepository inventory,
     required ProductRepository products,
     required RegisterSaleUseCase registerSale,
+    required RegisterDebtPaymentUseCase registerPayment,
     RegisterRentalDeliveryUseCase? registerDelivery,
     required TransactionRunner transaction,
     DateTime Function()? now,
@@ -45,6 +54,7 @@ class StartRentalUseCase {
   }) : _inventory = inventory,
        _products = products,
        _registerSale = registerSale,
+       _registerPayment = registerPayment,
        _registerDelivery = registerDelivery,
        _transaction = transaction,
        _now = now ?? DateTime.now,
@@ -54,6 +64,7 @@ class StartRentalUseCase {
   final InventoryRepository _inventory;
   final ProductRepository _products;
   final RegisterSaleUseCase _registerSale;
+  final RegisterDebtPaymentUseCase _registerPayment;
   final RegisterRentalDeliveryUseCase? _registerDelivery;
   final TransactionRunner _transaction;
   final DateTime Function() _now;
@@ -70,12 +81,26 @@ class StartRentalUseCase {
       'Podés dejar de 0 a $max bidones.';
   static const negativeReturn =
       'Los envases que devuelve no pueden ser negativos.';
+  static const feeUnresolved =
+      'No se pudo calcular la cuota. Dejala como deuda: la carga el sistema.';
+  static String feePaymentMismatch(int fee) =>
+      'El pago tiene que ser la cuota completa: ${formatMoney(fee)}.';
+
+  /// The first fee of the rental [productId] for [customerId] today: the
+  /// agreement in force, else the list price, as the server resolves it
+  /// (S9). Null when it cannot be resolved (unknown product, no price).
+  Future<int?> firstFee(String customerId, String productId) async {
+    final price = await _products.priceFor(customerId, productId, day: _now());
+    return price == null || price <= 0 ? null : price;
+  }
 
   /// Throws [ValidationFailure] when [productId] is not a rental product on
   /// the device, [customer] already holds an active rental of it,
   /// [bidones] is outside 0..its included quantity, or the dispenser or the
   /// included product is unknown on the device, or a quantity in
-  /// [returns] (containers handed back, by code) is negative.
+  /// [returns] (containers handed back, by code) is negative, or
+  /// [feePayment] (the first fee paid now; null leaves it as debt) is not
+  /// exactly the whole first fee or there is no fee to pay.
   Future<void> execute({
     required Customer customer,
     required String productId,
@@ -83,6 +108,7 @@ class StartRentalUseCase {
     required int bidones,
     String? visitId,
     Map<String, int> returns = const {},
+    PaymentSplit? feePayment,
   }) async {
     if (returns.values.any((q) => q < 0)) {
       throw const ValidationFailure(negativeReturn);
@@ -101,6 +127,15 @@ class StartRentalUseCase {
     }
     if (await _rentals.hasActiveRental(customer.id, productId)) {
       throw const ValidationFailure(alreadyActive);
+    }
+    final fee = await firstFee(customer.id, productId);
+    if (feePayment != null) {
+      if (fee == null) throw const ValidationFailure(feeUnresolved);
+      if (feePayment.cash < 0 ||
+          feePayment.transfer < 0 ||
+          feePayment.total != fee) {
+        throw ValidationFailure(feePaymentMismatch(fee));
+      }
     }
     final dispenser = offer.containerType;
     if (dispenserDelivered && dispenser == null) {
@@ -130,7 +165,17 @@ class StartRentalUseCase {
         nextChargeOn: sameDayNextMonth(at),
         at: at,
         visitId: visitId,
+        firstFee: fee,
       );
+      // After the start, as the server takes them: the charge, then the
+      // payment that settles it.
+      if (feePayment != null) {
+        await _registerPayment.execute(
+          customerId: customer.id,
+          split: feePayment,
+          visitId: visitId,
+        );
+      }
       if (dispenserDelivered) {
         await _inventory.recordContainerMovement(
           ContainerMovement(

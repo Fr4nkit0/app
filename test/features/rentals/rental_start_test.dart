@@ -11,6 +11,7 @@ import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/payments/data/repositories/payment.repository.dart';
+import 'package:app/features/payments/domain/usecases/register_debt_payment.usecase.dart';
 import 'package:app/features/products/data/repositories/drift.product.repository.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental.repository.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental_delivery.repository.dart';
@@ -134,6 +135,10 @@ void main() {
       inventoryRepo: DriftInventoryRepository(db),
       transaction: driftTransactionRunner(db),
     ),
+    registerPayment: RegisterDebtPaymentUseCase(
+      paymentRepo: DriftPaymentRepository(db),
+      transaction: driftTransactionRunner(db),
+    ),
     transaction: driftTransactionRunner(db),
     now: () => now,
   );
@@ -216,6 +221,10 @@ void main() {
           saleRepo: DriftSaleRepository(db),
           paymentRepo: DriftPaymentRepository(db),
           inventoryRepo: DriftInventoryRepository(db),
+          transaction: driftTransactionRunner(db),
+        ),
+        registerPayment: RegisterDebtPaymentUseCase(
+          paymentRepo: DriftPaymentRepository(db),
           transaction: driftTransactionRunner(db),
         ),
         registerDelivery: RegisterRentalDeliveryUseCase(
@@ -541,6 +550,10 @@ void main() {
           saleRepo: DriftSaleRepository(db),
           paymentRepo: DriftPaymentRepository(db),
           inventoryRepo: DriftInventoryRepository(db),
+          transaction: driftTransactionRunner(db),
+        ),
+        registerPayment: RegisterDebtPaymentUseCase(
+          paymentRepo: DriftPaymentRepository(db),
           transaction: driftTransactionRunner(db),
         ),
         transaction: driftTransactionRunner(db),

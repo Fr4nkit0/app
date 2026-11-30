@@ -48,7 +48,9 @@ abstract class RentalRepository {
   /// [startedOn] (first charge [nextChargeOn]), credits the units its
   /// inclusion leaves in favor, and queues the start for the server with
   /// [at] and the [visitId] it was made in; returns the rental's local id.
-  /// Run it inside the use case's unit of work.
+  /// A [firstFee] is kept as the rental's fee and charged to the customer
+  /// account now, as the server does when it accepts the start (S9); null
+  /// charges nothing locally. Run it inside the use case's unit of work.
   Future<String> startRental({
     required String customerId,
     required String productId,
@@ -56,6 +58,7 @@ abstract class RentalRepository {
     required String nextChargeOn,
     required DateTime at,
     String? visitId,
+    int? firstFee,
   });
 
   /// Loads the charge day [chargeOn] ('YYYY-MM-DD') of the active undated

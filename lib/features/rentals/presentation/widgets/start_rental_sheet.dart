@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
+import 'package:app/features/payments/domain/models/payment_split.dart';
+import 'package:app/features/payments/presentation/widgets/amount_field.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/rental_summary.dart';
+import 'package:app/features/sales/domain/models/payment_method.dart';
+import 'package:app/features/sales/presentation/widgets/payment_method_icon.dart';
 
 /// What the driver chose to start a rental with.
 typedef StartRentalChoice = ({
@@ -13,6 +18,10 @@ typedef StartRentalChoice = ({
   /// Containers the customer hands back now, by container code; only
   /// quantities above zero (S6 a).
   Map<String, int> returns,
+
+  /// The first fee paid now, the whole fee (S6 b); null leaves it as debt,
+  /// or for the system to charge when the fee is unknown.
+  PaymentSplit? feePayment,
 });
 
 /// Opens the [StartRentalSheet]; null when the driver closes it.
@@ -21,6 +30,7 @@ Future<StartRentalChoice?> showStartRentalSheet(
   required List<RentalOffer> offers,
   required List<ContainerType> containerTypes,
   required Map<String, int> custody,
+  required Map<String, int> fees,
 }) => showModalBottomSheet<StartRentalChoice>(
   context: context,
   isScrollControlled: true,
@@ -29,13 +39,19 @@ Future<StartRentalChoice?> showStartRentalSheet(
     offers: offers,
     containerTypes: containerTypes,
     custody: custody,
+    fees: fees,
   ),
 );
 
 /// "Dar de alta el alquiler" (S17 a): confirms the rental product, whether
 /// the dispenser is delivered now and how many of the included bidones the
 /// driver leaves now (0 up to the included quantity; the rest stays in
-/// favor). The first fee is charged by the server.
+/// favor).
+///
+/// "Primera cuota" (S6 b, S9) shows the first fee of the chosen product and
+/// requires paying it now (efectivo, transferencia or mixto, the whole fee)
+/// or leaving it as debt. Without a known fee there is nothing to choose:
+/// the system charges it.
 ///
 /// "Envases que devuelve" (S6 a) lists the catalog types the customer held
 /// before the start, each from 0 up to that custody; hidden when they hold
@@ -46,6 +62,7 @@ class StartRentalSheet extends StatefulWidget {
     required this.offers,
     required this.containerTypes,
     required this.custody,
+    required this.fees,
   }) : assert(offers.length > 0);
 
   final List<RentalOffer> offers;
@@ -55,6 +72,9 @@ class StartRentalSheet extends StatefulWidget {
 
   /// Containers of each code the customer holds before the start.
   final Map<String, int> custody;
+
+  /// The first fee of each offer, by its product id; absent when unknown.
+  final Map<String, int> fees;
 
   static const confirmKey = Key('start-rental-confirm');
   static const bidonesCountKey = Key('start-rental-bidones');
@@ -66,6 +86,19 @@ class StartRentalSheet extends StatefulWidget {
       ValueKey('start-rental-return-fewer-$code');
   static Key returnMoreKey(String code) =>
       ValueKey('start-rental-return-more-$code');
+  static const payNowKey = Key('start-rental-pay-now');
+  static const debtKey = Key('start-rental-debt');
+  static Key methodKey(PaymentMethod method) =>
+      ValueKey('start-rental-method-${method.name}');
+  static const cashKey = Key('start-rental-cash');
+  static const transferKey = Key('start-rental-transfer');
+
+  /// The methods the first fee can be paid with.
+  static const feeMethods = [
+    PaymentMethod.cash,
+    PaymentMethod.transfer,
+    PaymentMethod.mixed,
+  ];
 
   @override
   State<StartRentalSheet> createState() => _StartRentalSheetState();
@@ -77,6 +110,57 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
   late int _bidones = _offer.includedQuantity;
   final _returns = <String, int>{};
 
+  /// Null until the driver chooses: true pays now, false leaves it as debt.
+  bool? _payNow;
+  PaymentMethod? _method;
+  final _cash = TextEditingController();
+  final _transfer = TextEditingController();
+
+  int? get _fee => widget.fees[_offer.productId];
+  int get _cashPart => AmountField.parseAmount(_cash.text) ?? 0;
+  int get _transferPart => AmountField.parseAmount(_transfer.text) ?? 0;
+
+  /// The payment of the whole fee as chosen; null when not paying now or
+  /// while the choice is incomplete.
+  PaymentSplit? get _feePayment {
+    final fee = _fee;
+    if (fee == null || _payNow != true) return null;
+    return switch (_method) {
+      PaymentMethod.cash => PaymentSplit(cash: fee),
+      PaymentMethod.transfer => PaymentSplit(transfer: fee),
+      PaymentMethod.mixed when _cashPart + _transferPart == fee => PaymentSplit(
+        cash: _cashPart,
+        transfer: _transferPart,
+      ),
+      _ => null,
+    };
+  }
+
+  bool get _canConfirm =>
+      _fee == null || _payNow == false || _feePayment != null;
+
+  void _choosePayNow(bool payNow) => setState(() {
+    _payNow = payNow;
+    _resetMethod(null);
+  });
+
+  void _chooseMethod(PaymentMethod method) =>
+      setState(() => _resetMethod(method));
+
+  /// [method] with no amounts typed yet.
+  void _resetMethod(PaymentMethod? method) {
+    _method = method;
+    _cash.clear();
+    _transfer.clear();
+  }
+
+  @override
+  void dispose() {
+    _cash.dispose();
+    _transfer.dispose();
+    super.dispose();
+  }
+
   /// The catalog types held before the start, with their custody.
   late final List<(ContainerType, int)> _returnable = [
     for (final type in widget.containerTypes)
@@ -87,6 +171,9 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
   void _select(RentalOffer offer) => setState(() {
     _offer = offer;
     _bidones = offer.includedQuantity;
+    // Another product has another fee: the driver chooses again.
+    _payNow = null;
+    _resetMethod(null);
   });
 
   @override
@@ -107,12 +194,6 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Dar de alta el alquiler', style: textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              'La primera cuota la carga el sistema y aparece en la cuenta al '
-              'sincronizar.',
-              style: textTheme.bodyMedium,
-            ),
             const SizedBox(height: 16),
             Text('Producto', style: textTheme.labelLarge),
             const SizedBox(height: 8),
@@ -175,25 +256,148 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
                 ),
             ],
             const SizedBox(height: 16),
+            _FirstFeeSection(
+              fee: _fee,
+              payNow: _payNow,
+              method: _method,
+              cash: _cash,
+              transfer: _transfer,
+              onPayNow: _choosePayNow,
+              onMethod: _chooseMethod,
+              onAmountChanged: () => setState(() {}),
+            ),
+            const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
                 key: StartRentalSheet.confirmKey,
-                onPressed: () => Navigator.of(context).pop((
-                  productId: _offer.productId,
-                  dispenserDelivered: _dispenserDelivered,
-                  bidones: _bidones,
-                  returns: {
-                    for (final entry in _returns.entries)
-                      if (entry.value > 0) entry.key: entry.value,
-                  },
-                )),
+                onPressed: !_canConfirm
+                    ? null
+                    : () => Navigator.of(context).pop((
+                        productId: _offer.productId,
+                        dispenserDelivered: _dispenserDelivered,
+                        bidones: _bidones,
+                        returns: {
+                          for (final entry in _returns.entries)
+                            if (entry.value > 0) entry.key: entry.value,
+                        },
+                        feePayment: _feePayment,
+                      )),
                 child: const Text('Dar de alta'),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "Primera cuota": the fee and the required choice to pay it now (with
+/// its method; mixto asks both parts) or leave it as debt; without a [fee],
+/// only that the system charges it.
+class _FirstFeeSection extends StatelessWidget {
+  const _FirstFeeSection({
+    required this.fee,
+    required this.payNow,
+    required this.method,
+    required this.cash,
+    required this.transfer,
+    required this.onPayNow,
+    required this.onMethod,
+    required this.onAmountChanged,
+  });
+
+  final int? fee;
+  final bool? payNow;
+  final PaymentMethod? method;
+  final TextEditingController cash;
+  final TextEditingController transfer;
+  final ValueChanged<bool> onPayNow;
+  final ValueChanged<PaymentMethod> onMethod;
+  final VoidCallback onAmountChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final fee = this.fee;
+    if (fee == null) {
+      return Text(
+        'La primera cuota la carga el sistema y aparece en la cuenta al '
+        'sincronizar.',
+        style: textTheme.bodyMedium,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Primera cuota: ${formatMoney(fee)}',
+          style: textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              key: StartRentalSheet.payNowKey,
+              label: const Text('Paga la cuota ahora'),
+              selected: payNow == true,
+              onSelected: (_) => onPayNow(true),
+            ),
+            ChoiceChip(
+              key: StartRentalSheet.debtKey,
+              label: const Text('Queda como deuda'),
+              selected: payNow == false,
+              onSelected: (_) => onPayNow(false),
+            ),
+          ],
+        ),
+        if (payNow == true) ...[
+          const SizedBox(height: 12),
+          Text('Forma de pago', style: textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in StartRentalSheet.feeMethods)
+                ChoiceChip(
+                  key: StartRentalSheet.methodKey(m),
+                  avatar: Icon(paymentMethodIcon(m)),
+                  label: Text(m.label),
+                  selected: method == m,
+                  onSelected: (_) => onMethod(m),
+                ),
+            ],
+          ),
+          if (method == PaymentMethod.mixed) ...[
+            const SizedBox(height: 12),
+            AmountField(
+              key: StartRentalSheet.cashKey,
+              label: 'Efectivo',
+              controller: cash,
+              onChanged: (_) => onAmountChanged(),
+            ),
+            const SizedBox(height: 8),
+            AmountField(
+              key: StartRentalSheet.transferKey,
+              label: 'Transferencia',
+              controller: transfer,
+              onChanged: (_) => onAmountChanged(),
+            ),
+            const SizedBox(height: 4),
+            Text(switch (fee -
+                (AmountField.parseAmount(cash.text) ?? 0) -
+                (AmountField.parseAmount(transfer.text) ?? 0)) {
+              0 => 'Cubierto',
+              < 0 => 'Excede la cuota',
+              final rest => 'Restante: ${formatMoney(rest)}',
+            }, style: textTheme.bodySmall),
+          ],
+        ],
+      ],
     );
   }
 }

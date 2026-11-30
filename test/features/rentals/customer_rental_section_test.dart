@@ -295,7 +295,12 @@ void main() {
       );
       await tester.tap(find.byKey(StartRentalSheet.fewerKey));
       await tester.pump();
+      // The first fee is required: left as debt (S6 b).
+      await tester.ensureVisible(find.byKey(StartRentalSheet.debtKey));
+      await tester.tap(find.byKey(StartRentalSheet.debtKey));
+      await tester.pump();
 
+      await tester.ensureVisible(find.byKey(StartRentalSheet.confirmKey));
       await tester.tap(find.byKey(StartRentalSheet.confirmKey));
       await settle(tester);
 
@@ -356,6 +361,10 @@ void main() {
       }
       // Capped at the 2 held before, not the 2 + 4 the start delivers.
       expect(tester.widget<Text>(count).data, '2');
+      // The first fee is required: left as debt (S6 b).
+      await tester.ensureVisible(find.byKey(StartRentalSheet.debtKey));
+      await tester.tap(find.byKey(StartRentalSheet.debtKey));
+      await tester.pump();
 
       await tester.ensureVisible(find.byKey(StartRentalSheet.confirmKey));
       await tester.tap(find.byKey(StartRentalSheet.confirmKey));

@@ -45,6 +45,8 @@ void main() {
           customerContainerBalancesProvider.overrideWith(
             (ref, id) => Stream.value(const []),
           ),
+          // What the start sheet reads to show the first fee (S6 b).
+          rentalFirstFeeProvider.overrideWith((ref, key) async => 43000),
         ],
         child: MaterialApp(
           home: Scaffold(body: SaleRentalSection(customer: customer)),

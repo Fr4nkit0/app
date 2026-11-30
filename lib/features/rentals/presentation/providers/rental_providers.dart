@@ -5,6 +5,7 @@ import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
+import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental.repository.dart';
 import 'package:app/features/rentals/data/repositories/rental.repository.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
@@ -61,6 +62,7 @@ final startRentalUseCaseProvider = Provider<StartRentalUseCase>(
     inventory: ref.watch(inventoryRepositoryProvider),
     products: ref.watch(driftProductRepositoryProvider),
     registerSale: ref.watch(registerSaleUseCaseProvider),
+    registerPayment: ref.watch(registerDebtPaymentUseCaseProvider),
     // The bidones left with the start are a rental delivery, not a $0
     // sale, only with rental deliveries on (S1).
     registerDelivery: ref.watch(rentalDeliveriesEnabledProvider)
@@ -70,6 +72,16 @@ final startRentalUseCaseProvider = Provider<StartRentalUseCase>(
     now: ref.watch(clockProvider),
   ),
 );
+
+/// The first fee of a rental product for a customer today (S9): the
+/// agreement in force, else the list price; null when it cannot be
+/// resolved.
+final rentalFirstFeeProvider = FutureProvider.autoDispose
+    .family<int?, ({String customerId, String productId})>(
+      (ref, key) => ref
+          .watch(startRentalUseCaseProvider)
+          .firstFee(key.customerId, key.productId),
+    );
 
 final scheduleRentalUseCaseProvider = Provider<ScheduleRentalUseCase>(
   (ref) => ScheduleRentalUseCase(
