@@ -15,6 +15,7 @@ import 'package:app/features/payments/domain/usecases/register_debt_payment.usec
 import 'package:app/features/products/data/repositories/drift.product.repository.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental.repository.dart';
 import 'package:app/features/rentals/data/repositories/drift_rental_delivery.repository.dart';
+import 'package:app/features/rentals/domain/usecases/cancel_rental_delivery.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/register_rental_delivery.usecase.dart';
 import 'package:app/features/rentals/domain/rental_dates.dart';
 import 'package:app/features/rentals/domain/usecases/schedule_rental.usecase.dart';
@@ -24,6 +25,7 @@ import 'package:app/features/sales/domain/usecases/register_sale.usecase.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/sync/push/customer_rental_schedule_pusher.dart';
+import 'package:app/features/sync/push/container_movement_pusher.dart';
 import 'package:app/features/sync/push/customer_rental_start_pusher.dart';
 import 'package:app/features/sync/push/entity_pusher.dart';
 import 'package:app/features/sync/sync_engine.dart';
@@ -125,6 +127,11 @@ void main() {
   Future<List<PendingChange>> pending() =>
       DriftPendingChangeRepository(db).getPending();
 
+  Future<List<PendingChange>> movementChanges() async => [
+    for (final c in await pending())
+      if (c.entity == PendingEntity.containerMovement) c,
+  ];
+
   StartRentalUseCase startUseCase() => StartRentalUseCase(
     DriftRentalRepository(db),
     inventory: DriftInventoryRepository(db),
@@ -143,7 +150,7 @@ void main() {
     now: () => now,
   );
 
-  Future<void> start({
+  Future<RentalStartResult> start({
     int bidones = 3,
     bool dispenser = true,
     String? visitId,
@@ -412,6 +419,230 @@ void main() {
       expect(await db.select(db.customerProductCreditTable).get(), isEmpty);
       expect(await custodyOf('BIDON_20L'), 3);
       expect(await pending(), isEmpty);
+    });
+  });
+
+  group('one container reference for the start (S10)', () {
+    Future<void> holds(String code, int quantity) => db
+        .into(db.customerContainerBalanceTable)
+        .insert(
+          CustomerContainerBalanceTableCompanion.insert(
+            customerId: 'c-1',
+            containerType: code,
+            quantity: drift.Value(quantity),
+          ),
+        );
+
+    StartRentalUseCase deliveriesUseCase() => StartRentalUseCase(
+      DriftRentalRepository(db),
+      inventory: DriftInventoryRepository(db),
+      products: DriftProductRepository(db),
+      registerSale: RegisterSaleUseCase(
+        saleRepo: DriftSaleRepository(db),
+        paymentRepo: DriftPaymentRepository(db),
+        inventoryRepo: DriftInventoryRepository(db),
+        transaction: driftTransactionRunner(db),
+      ),
+      registerPayment: RegisterDebtPaymentUseCase(
+        paymentRepo: DriftPaymentRepository(db),
+        transaction: driftTransactionRunner(db),
+      ),
+      registerDelivery: RegisterRentalDeliveryUseCase(
+        repository: DriftRentalDeliveryRepository(db),
+        inventory: DriftInventoryRepository(db),
+        transaction: driftTransactionRunner(db),
+      ),
+      transaction: driftTransactionRunner(db),
+      now: () => now,
+    );
+
+    Future<RentalStartResult> startWithDeliveries({
+      int bidones = 2,
+      String? visitId,
+      Map<String, int> returns = const {},
+    }) => deliveriesUseCase().execute(
+      customer: customer,
+      productId: 'rental',
+      dispenserDelivered: true,
+      bidones: bidones,
+      visitId: visitId,
+      returns: returns,
+    );
+
+    test('with rental deliveries on and bidones left, the bidones and every '
+        'return travel with the delivery; the dispenser stays with the '
+        'rental start, unlinked', () async {
+      await holds('BIDON_20L', 3);
+      await holds(ContainerType.skeletonCode, 1);
+      await holds('FRIO_Y_CALOR', 1);
+      await db
+          .into(db.containerTypeTable)
+          .insert(
+            ContainerTypeTableCompanion.insert(
+              id: const drift.Value(7),
+              code: ContainerType.skeletonCode,
+            ),
+          );
+
+      await startWithDeliveries(
+        returns: {
+          'BIDON_20L': 2,
+          ContainerType.skeletonCode: 1,
+          'FRIO_Y_CALOR': 1,
+        },
+      );
+
+      final delivery = await db.select(db.rentalDeliveryTable).getSingle();
+      final movements = await db.select(db.containerMovementTable).get();
+      expect(movements, hasLength(3));
+      final bidones = movements.singleWhere(
+        (m) => m.containerType == 'BIDON_20L',
+      );
+      expect((bidones.deliveredQuantity, bidones.returnedQuantity), (2, 2));
+      expect(bidones.rentalDeliveryId, delivery.rentalDeliveryId);
+      final skeleton = movements.singleWhere(
+        (m) => m.containerType == ContainerType.skeletonCode,
+      );
+      expect((skeleton.deliveredQuantity, skeleton.returnedQuantity), (0, 1));
+      expect(skeleton.rentalDeliveryId, delivery.rentalDeliveryId);
+      expect(skeleton.saleId, isNull);
+      final dispenser = movements.singleWhere(
+        (m) => m.containerType == 'FRIO_Y_CALOR',
+      );
+      expect((dispenser.deliveredQuantity, dispenser.returnedQuantity), (1, 1));
+      expect(dispenser.rentalDeliveryId, isNull);
+      expect(dispenser.saleId, isNull);
+
+      // On the wire: the delivery's movements carry rental_delivery_uuid,
+      // the dispenser carries no reference.
+      final plan = await ContainerMovementPusher(
+        db,
+        today: () => now,
+        rentalDeliveries: true,
+      ).plan(await movementChanges());
+      expect(plan.rejections, isEmpty);
+      final bodies = [for (final r in plan.records) r.body];
+      expect(bodies, hasLength(5));
+      for (final body in bodies) {
+        final isDispenser = body['container_type_id'] == 5;
+        expect(
+          body['rental_delivery_uuid'],
+          isDispenser ? isNull : delivery.rentalDeliveryId,
+          reason: '$body',
+        );
+        expect(body.containsKey('sale_uuid'), isFalse, reason: '$body');
+      }
+    });
+
+    test('cancelling that delivery reverses the bidones and the returns, '
+        'not the dispenser', () async {
+      await holds('BIDON_20L', 3);
+      await holds(ContainerType.skeletonCode, 1);
+
+      await startWithDeliveries(
+        returns: {'BIDON_20L': 2, ContainerType.skeletonCode: 1},
+      );
+      final delivery = await db.select(db.rentalDeliveryTable).getSingle();
+      await CancelRentalDeliveryUseCase(
+        repository: DriftRentalDeliveryRepository(db),
+        inventory: DriftInventoryRepository(db),
+        transaction: driftTransactionRunner(db),
+        now: () => now,
+      ).execute(delivery.rentalDeliveryId);
+
+      Future<int> custodyOf(String code) async =>
+          (await (db.select(db.customerContainerBalanceTable)..where(
+                    (t) =>
+                        t.customerId.equals('c-1') &
+                        t.containerType.equals(code),
+                  ))
+                  .getSingle())
+              .quantity;
+      expect(await custodyOf('BIDON_20L'), 3);
+      expect(await custodyOf(ContainerType.skeletonCode), 1);
+      expect(await custodyOf('FRIO_Y_CALOR'), 1);
+      final reversals = (await db.select(db.containerMovementTable).get())
+          .where((m) => m.reversesMovementId != null);
+      expect([
+        for (final r in reversals) r.containerType,
+      ], unorderedEquals(['BIDON_20L', ContainerType.skeletonCode]));
+    });
+
+    test('with rental deliveries on and 0 bidones there is no delivery: '
+        'every movement stays with the visit, unlinked', () async {
+      await holds('BIDON_20L', 2);
+      await holds(ContainerType.skeletonCode, 1);
+
+      await startWithDeliveries(
+        bidones: 0,
+        visitId: 'stop-1',
+        returns: {'BIDON_20L': 2, ContainerType.skeletonCode: 1},
+      );
+
+      expect(await db.select(db.rentalDeliveryTable).get(), isEmpty);
+      final movements = await db.select(db.containerMovementTable).get();
+      expect(movements, hasLength(3));
+      for (final m in movements) {
+        expect(m.rentalDeliveryId, isNull, reason: m.containerType);
+        expect(m.saleId, isNull, reason: m.containerType);
+        expect(m.visitId, 'stop-1', reason: m.containerType);
+      }
+    });
+
+    test('with rental deliveries off the start movements stay as before: '
+        'the bidones with the \$0 sale, the rest unlinked', () async {
+      await holds('BIDON_20L', 3);
+      await holds(ContainerType.skeletonCode, 1);
+
+      await start(
+        bidones: 2,
+        returns: {'BIDON_20L': 2, ContainerType.skeletonCode: 1},
+      );
+
+      final sale = await db.select(db.saleTable).getSingle();
+      final movements = await db.select(db.containerMovementTable).get();
+      expect(movements, hasLength(3));
+      for (final m in movements) {
+        expect(m.rentalDeliveryId, isNull, reason: m.containerType);
+        expect(
+          m.saleId,
+          m.containerType == 'BIDON_20L' ? sale.saleId : isNull,
+          reason: m.containerType,
+        );
+      }
+      final plan = await ContainerMovementPusher(
+        db,
+        today: () => now,
+        rentalDeliveries: false,
+      ).plan(await movementChanges());
+      for (final record in plan.records) {
+        expect(
+          record.body.containsKey('rental_delivery_uuid'),
+          isFalse,
+          reason: '${record.body}',
+        );
+      }
+    });
+
+    test('the start tells how many bidones it left and how many stay in '
+        'favor', () async {
+      final left = await startWithDeliveries(bidones: 3);
+      expect((left.bidonesLeft, left.unitsInFavor), (3, 1));
+    });
+
+    test('units in favor the customer already held count in what stays in '
+        'favor', () async {
+      await db
+          .into(db.customerProductCreditTable)
+          .insert(
+            CustomerProductCreditTableCompanion.insert(
+              customerId: 'c-1',
+              productId: 'water',
+              balance: const drift.Value(2),
+            ),
+          );
+      final result = await start(bidones: 0);
+      expect((result.bidonesLeft, result.unitsInFavor), (0, 6));
     });
   });
 

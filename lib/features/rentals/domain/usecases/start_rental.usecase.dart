@@ -20,6 +20,11 @@ import 'package:app/features/sales/domain/usecases/register_sale.usecase.dart';
 
 String _uuidV4() => const Uuid().v4();
 
+/// What a rental start left: the bidones handed over now and the units of
+/// the included product the customer holds in favor after it (the ones
+/// they already had count too).
+typedef RentalStartResult = ({int bidonesLeft, int unitsInFavor});
+
 /// The driver starts a customer's rental from the app (S17 a), in one unit
 /// of work: the active rental (started today, first charge the same day next
 /// month) with its start queued for the server, the included units credited
@@ -40,6 +45,11 @@ String _uuidV4() => const Uuid().v4();
 /// The containers the customer hands back at the start (S6 a) go as the
 /// returned quantity of the start's movement of the same type, or as a
 /// movement of their own with nothing delivered, linked to the same visit.
+/// When the start makes a rental delivery, the bidones and those returns
+/// are linked to it (S10), so cancelling it undoes them; the dispenser
+/// (and a dispenser handed back on its movement) is not: it belongs to the
+/// rental, which stays active. With no delivery they all stay unlinked,
+/// with the visit.
 class StartRentalUseCase {
   StartRentalUseCase(
     this._rentals, {
@@ -101,7 +111,7 @@ class StartRentalUseCase {
   /// [returns] (containers handed back, by code) is negative, or
   /// [feePayment] (the first fee paid now; null leaves it as debt) is not
   /// exactly the whole first fee or there is no fee to pay.
-  Future<void> execute({
+  Future<RentalStartResult> execute({
     required Customer customer,
     required String productId,
     required bool dispenserDelivered,
@@ -201,8 +211,8 @@ class StartRentalUseCase {
             visitId: visitId,
           ),
       ];
-      for (final MapEntry(key: code, value: quantity) in returned.entries) {
-        await _inventory.recordContainerMovement(
+      final returnMovements = [
+        for (final MapEntry(key: code, value: quantity) in returned.entries)
           ContainerMovement(
             id: _newId(),
             customerId: customer.id,
@@ -212,11 +222,11 @@ class StartRentalUseCase {
             createdAt: at,
             visitId: visitId,
           ),
-        );
-      }
-      if (included == null) return;
+      ];
       final registerDelivery = _registerDelivery;
-      if (registerDelivery != null) {
+      if (included != null && registerDelivery != null) {
+        // One reference for the start (S10): the bidones and every return
+        // travel with the rental delivery, so cancelling it undoes them.
         await registerDelivery.execute(
           RentalDelivery(
             id: _newId(),
@@ -227,10 +237,14 @@ class StartRentalUseCase {
               RentalDeliveryLine(productId: included.id, quantity: bidones),
             ],
           ),
-          containerMovements: bidonesMovements,
+          containerMovements: [...bidonesMovements, ...returnMovements],
         );
         return;
       }
+      for (final movement in returnMovements) {
+        await _inventory.recordContainerMovement(movement);
+      }
+      if (included == null) return;
       await _registerSale.execute(
         Sale(
           id: _newId(),
@@ -250,5 +264,15 @@ class StartRentalUseCase {
         containerMovements: bidonesMovements,
       );
     });
+    final units = await _rentals.watchUnitsInFavor(customer.id).first;
+    return (
+      bidonesLeft: bidones,
+      unitsInFavor:
+          units
+              .where((u) => u.productId == offer.includedProductId)
+              .firstOrNull
+              ?.units ??
+          0,
+    );
   }
 }
