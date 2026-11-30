@@ -181,10 +181,7 @@ final _return = ContainerMovement(
 
 /// The visit of stop s-1 with its activity streams and a fixed clock.
 class _Harness {
-  _Harness({
-    List<Sale> sales = const [],
-    List<ContainerMovement> movements = const [],
-  }) {
+  _Harness({List<Sale> sales = const [], this.movements = const []}) {
     container = ProviderContainer(
       overrides: [
         clockProvider.overrideWithValue(() => now),
@@ -201,6 +198,10 @@ class _Harness {
   }
 
   late final ProviderContainer container;
+
+  /// The movements of the visit; set it and invalidate the provider to
+  /// record one while the visit is open.
+  List<ContainerMovement> movements;
   final useCase = _FakeCompleteVisit();
   final sales = StreamController<List<Sale>>();
   final payments = StreamController<List<Payment>>();
@@ -240,12 +241,12 @@ void main() {
       expect(h.state.isOutcomeEnabled(_refused), isTrue);
     });
 
-    test('returns disable absent and reschedule but not a refusal', () async {
+    test('returns disable absent but not reschedule or a refusal', () async {
       final h = await _start(movements: [_return]);
 
       expect(h.state.hasReturns, isTrue);
       expect(h.state.isOutcomeEnabled(_absent), isFalse);
-      expect(h.state.isOutcomeEnabled(_reschedule), isFalse);
+      expect(h.state.isOutcomeEnabled(_reschedule), isTrue);
       expect(h.state.isOutcomeEnabled(_refused), isTrue);
     });
 
@@ -293,7 +294,7 @@ void main() {
     test('a disabled outcome cannot be selected', () async {
       final h = await _start(movements: [_return]);
 
-      h.session.selectOutcome(_reschedule);
+      h.session.selectOutcome(_absent);
 
       expect(h.state.selectedOutcome, isNull);
     });
@@ -320,6 +321,77 @@ void main() {
       await h.settle();
 
       expect(h.state.selectedOutcome, _absent);
+    });
+  });
+
+  group('reschedule after a container return (S2)', () {
+    test('selecting reschedule picks the first other day and today is '
+        'not offered', () async {
+      final h = await _start(movements: [_return]);
+
+      h.session.selectOutcome(_reschedule);
+
+      expect(h.state.isRescheduleSelected, isTrue);
+      expect(h.state.allowsRescheduleToday, isFalse);
+      expect(h.state.rescheduleDay, DateTime(2026, 10, 29));
+      expect(h.state.rescheduleDayError, isNull);
+    });
+
+    test('going back to today is ignored', () async {
+      final h = await _start(movements: [_return]);
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 10, 30));
+
+      h.session.selectRescheduleDay(null);
+
+      expect(h.state.rescheduleDay, DateTime(2026, 10, 30));
+    });
+
+    test(
+      'closing records the visit rescheduled to that day as absent',
+      () async {
+        final h = await _start(movements: [_return]);
+        h.session.selectOutcome(_reschedule);
+        h.session.selectRescheduleDay(DateTime(2026, 10, 30));
+
+        final result = await h.session.close();
+
+        final call = h.useCase.calls.single;
+        expect(call.rescheduleAt, isNull);
+        expect(call.rescheduleToDay?.day, DateTime(2026, 10, 30));
+        expect(call.nextStatus, StopStatus.absent);
+        expect(call.outcomeId, 2);
+        expect(result, isA<VisitRescheduledToDay>());
+      },
+    );
+
+    test('a return clears a reschedule for later today, not one for '
+        'another day', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+
+      h.movements = [_return];
+      h.container.invalidate(visitMovementsProvider('s-1'));
+      await h.settle();
+
+      expect(h.state.selectedOutcome, isNull);
+
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 10, 30));
+      h.container.invalidate(visitMovementsProvider('s-1'));
+      await h.settle();
+
+      expect(h.state.selectedOutcome, _reschedule);
+      expect(h.state.rescheduleDay, DateTime(2026, 10, 30));
+    });
+
+    test('without returns today stays the default', () async {
+      final h = await _start();
+
+      h.session.selectOutcome(_reschedule);
+
+      expect(h.state.allowsRescheduleToday, isTrue);
+      expect(h.state.rescheduleDay, isNull);
     });
   });
 

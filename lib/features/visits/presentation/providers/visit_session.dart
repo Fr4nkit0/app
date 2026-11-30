@@ -69,6 +69,10 @@ class VisitSessionState {
 
   bool get isRescheduleSelected => selectedOutcome?.triggersReschedule ?? false;
 
+  /// A reschedule may go later today; after a return only to another day.
+  bool get allowsRescheduleToday =>
+      isRescheduleTodayAllowed(hasReturns: hasReturns);
+
   bool isOutcomeEnabled(VisitOutcome outcome) => isVisitOutcomeEnabled(
     outcome,
     hasReturns: hasReturns,
@@ -229,9 +233,12 @@ class VisitSession extends Notifier<VisitSessionState> {
       hasPayments: hasPayments,
       hasRentalDeliveries: hasRentalDeliveries,
     );
-    // Returns or payments clear a selected reschedule, which they no longer
-    // allow.
-    if ((next.hasReturns || next.hasPayments) && next.isRescheduleSelected) {
+    // Payments clear a selected reschedule, which they no longer allow;
+    // returns only clear one for later today (S2).
+    final clearsReschedule =
+        next.hasPayments ||
+        (!next.allowsRescheduleToday && next.rescheduleDay == null);
+    if (clearsReschedule && next.isRescheduleSelected) {
       return next.copyWith(selectedOutcome: null);
     }
     return next;
@@ -241,9 +248,16 @@ class VisitSession extends Notifier<VisitSessionState> {
 
   void selectVisitMode() => state = state.copyWith(isSaleSelected: false);
 
+  /// Picks [outcome]. A reschedule that cannot go later today starts on
+  /// the first other day.
   void selectOutcome(VisitOutcome outcome) {
     if (!state.isOutcomeEnabled(outcome)) return;
     state = state.copyWith(selectedOutcome: outcome);
+    if (outcome.triggersReschedule &&
+        !state.allowsRescheduleToday &&
+        state.rescheduleDay == null) {
+      selectRescheduleDay(rescheduleDayOptions.first);
+    }
   }
 
   /// The time the picker opens at: the chosen one, else an hour from now.
@@ -267,6 +281,7 @@ class VisitSession extends Notifier<VisitSessionState> {
   /// Picks the day of the new stop; null is today. Today needs a time later
   /// today, while any time, or none, fits another day.
   void selectRescheduleDay(DateTime? day) {
+    if (day == null && !state.allowsRescheduleToday) return;
     final date = day == null ? null : DateTime(day.year, day.month, day.day);
     state = state.copyWith(
       rescheduleDay: date,
@@ -311,6 +326,7 @@ class VisitSession extends Notifier<VisitSessionState> {
           minute: time?.minute,
         );
       } else {
+        if (!current.allowsRescheduleToday) return const VisitCloseRejected();
         rescheduleAt = time == null ? null : _today(now, time);
         final error = rescheduleAt == null
             ? RescheduleTimeError.notLater

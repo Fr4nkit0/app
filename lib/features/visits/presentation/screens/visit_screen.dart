@@ -656,6 +656,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
             selected: session.rescheduleDay,
             error: session.rescheduleDayError,
             onSelected: _session.selectRescheduleDay,
+            allowsToday: session.allowsRescheduleToday,
           ),
           const SizedBox(height: 16),
           VisitRescheduleTimeField(

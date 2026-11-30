@@ -22,18 +22,22 @@ IconData visitOutcomeIcon(VisitOutcome outcome) {
 }
 
 /// An absent customer cannot have returned containers or paid, and a visit
-/// with returns or payments cannot be rescheduled.
+/// with payments cannot be rescheduled. A visit with returns can still be
+/// rescheduled, only to another day (S2): see
+/// [isRescheduleTodayAllowed].
 bool isVisitOutcomeEnabled(
   VisitOutcome outcome, {
   required bool hasReturns,
   required bool hasPayments,
 }) {
-  final hasActivity = hasReturns || hasPayments;
-  if (outcome.code == 'absent' || outcome.triggersReschedule) {
-    return !hasActivity;
-  }
+  if (outcome.code == 'absent') return !hasReturns && !hasPayments;
+  if (outcome.triggersReschedule) return !hasPayments;
   return true;
 }
+
+/// Whether a reschedule may add a stop later today: not after a container
+/// return, which already settled today's visit (S2).
+bool isRescheduleTodayAllowed({required bool hasReturns}) => !hasReturns;
 
 /// The rental deliveries of a visit, without an amount: "Entrega de
 /// alquiler" or "2 entregas de alquiler" (S8). Null when there are none.

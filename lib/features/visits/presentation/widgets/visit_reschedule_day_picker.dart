@@ -4,7 +4,8 @@ import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 
 /// Horizontal choice of the day a visit is rescheduled to: today first,
-/// then each allowed day ahead. Reports null for today.
+/// unless [allowsToday] is false, then each allowed day ahead. Reports null
+/// for today.
 class VisitRescheduleDayPicker extends StatelessWidget {
   const VisitRescheduleDayPicker({
     super.key,
@@ -13,7 +14,12 @@ class VisitRescheduleDayPicker extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.error,
+    this.allowsToday = true,
   });
+
+  /// Shown when today is not offered (after a container return, S2).
+  static const onlyOtherDayHint =
+      'Con devolución de envases, solo se reprograma a otro día.';
 
   /// The current moment; only its date is used.
   final DateTime today;
@@ -28,6 +34,9 @@ class VisitRescheduleDayPicker extends StatelessWidget {
 
   /// Why [selected] is not allowed, shown under the chips.
   final RescheduleDayError? error;
+
+  /// Today can be picked; false after a container return (S2).
+  final bool allowsToday;
 
   /// "Mañana" for the day after [today], else e.g. "Mié 2/12".
   static String labelFor(DateTime day, {required DateTime today}) {
@@ -59,9 +68,10 @@ class VisitRescheduleDayPicker extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _chip(label: 'Hoy', isSelected: selected == null, day: null),
-              for (final day in options) ...[
-                const SizedBox(width: 8),
+              if (allowsToday)
+                _chip(label: 'Hoy', isSelected: selected == null, day: null),
+              for (final (index, day) in options.indexed) ...[
+                if (allowsToday || index > 0) const SizedBox(width: 8),
                 _chip(
                   label: labelFor(day, today: today),
                   isSelected: selected != null && _sameDate(selected!, day),
@@ -71,6 +81,15 @@ class VisitRescheduleDayPicker extends StatelessWidget {
             ],
           ),
         ),
+        if (!allowsToday) ...[
+          const SizedBox(height: 6),
+          Text(
+            onlyOtherDayHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
         if (dayError != null) ...[
           const SizedBox(height: 6),
           Text(

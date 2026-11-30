@@ -14,6 +14,7 @@ Future<List<DateTime?>> _pump(
   DateTime? now,
   DateTime? selected,
   RescheduleDayError? error,
+  bool allowsToday = true,
 }) async {
   final taps = <DateTime?>[];
   final at = now ?? _now;
@@ -27,6 +28,7 @@ Future<List<DateTime?>> _pump(
           selected: selected,
           error: error,
           onSelected: taps.add,
+          allowsToday: allowsToday,
         ),
       ),
     ),
@@ -112,5 +114,17 @@ void main() {
 
     expect(find.text('Los domingos no hay reparto.'), findsNothing);
     expect(find.textContaining('Elegí un día'), findsNothing);
+  });
+
+  testWidgets('after a container return today is not offered and the '
+      'reason is shown (S2)', (tester) async {
+    await _pump(tester, selected: DateTime(2026, 10, 29), allowsToday: false);
+
+    expect(find.text('Hoy'), findsNothing);
+    expect(_chipLabel(tester, 0), 'Mañana');
+    expect(
+      find.text('Con devolución de envases, solo se reprograma a otro día.'),
+      findsOneWidget,
+    );
   });
 }
