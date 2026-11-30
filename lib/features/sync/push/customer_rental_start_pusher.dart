@@ -14,7 +14,9 @@ import 'references.dart';
 ///
 /// With [rentalDeliveries] (the server deploy of S13, S15) it references
 /// its visit by server id or uuid, says how many dispensers the rental
-/// covers (`quantity`) and how many it delivered (`dispensers_delivered`,
+/// covered when it was started (`quantity`, frozen in the queued start: a
+/// later change goes as a quantity change of its own) and how many it
+/// delivered (`dispensers_delivered`,
 /// which wins over the older bool, so only the count goes): the server
 /// records that delivery with the start, so the movement is never pushed
 /// on its own, and a refused start takes it back too. Off, the body stays
@@ -95,7 +97,11 @@ class CustomerRentalStartPusher implements EntityPusher, RejectionAware {
                   serverId: visit.serverId,
                   uuid: visit.visitId,
                 ),
-              'quantity': rental.quantity,
+              // The quantity it was made with: a change made since goes as
+              // a change of its own, after the start.
+              'quantity': payload[DriftRentalRepository.quantityKey] is int
+                  ? payload[DriftRentalRepository.quantityKey] as int
+                  : await _rentals.startQuantityOf(rentalId) ?? rental.quantity,
               'dispensers_delivered': await carriedDispensers(
                 _db,
                 (t) => t.rentalStartId.equals(rentalId),

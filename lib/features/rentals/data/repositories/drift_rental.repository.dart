@@ -35,6 +35,12 @@ class DriftRentalRepository implements RentalRepository {
   static const startedAtKey = 'startedAt';
   static const visitIdKey = 'visitId';
 
+  /// The dispensers the start covers and the first fee it charged, frozen
+  /// when it is made: a quantity change made while the start waits to be
+  /// sent is a change of its own and does not rewrite them.
+  static const quantityKey = 'quantity';
+  static const firstFeeKey = 'firstFee';
+
   /// Payload key of a queued charge day.
   static const chargeOnKey = 'chargeOn';
 
@@ -400,9 +406,51 @@ class DriftRentalRepository implements RentalRepository {
       payload: {
         startedAtKey: at.toUtc().toIso8601String(),
         visitIdKey: visitId,
+        quantityKey: quantity,
+        firstFeeKey: firstFee,
       },
     );
     return rental.rentalId;
+  }
+
+  /// The queued start of [rentalId], if any, whatever its status.
+  Future<Map<String, dynamic>?> _startPayload(String rentalId) async {
+    final rows =
+        await (_db.select(_db.pendingChangeTable)
+              ..where(
+                (t) =>
+                    t.entity.equals(
+                      PendingEntity.customerRentalStart.wireName,
+                    ) &
+                    t.entityId.equals(rentalId),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.pendingChangeId)])
+              ..limit(1))
+            .get();
+    final json = rows.isEmpty ? null : rows.first.payload;
+    if (json == null) return null;
+    final payload = jsonDecode(json);
+    return payload is Map<String, dynamic> ? payload : null;
+  }
+
+  /// The dispensers the start of [rentalId] covered when it was made: the
+  /// frozen quantity of its queued start; for a start queued before it was
+  /// frozen, the quantity before its first quantity change, else the
+  /// rental's own. Null when the rental is not on the device.
+  Future<int?> startQuantityOf(String rentalId) async {
+    final frozen = (await _startPayload(rentalId))?[quantityKey];
+    if (frozen is int) return frozen;
+    final first =
+        await (_db.select(_db.customerRentalQuantityChangeTable)
+              ..where((t) => t.rentalId.equals(rentalId))
+              ..orderBy([(t) => OrderingTerm.asc(t.changedAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    if (first != null) return first.previousQuantity;
+    final rental = await (_db.select(
+      _db.customerRentalTable,
+    )..where((t) => t.rentalId.equals(rentalId))).getSingleOrNull();
+    return rental?.quantity;
   }
 
   /// Takes back a start the server refused: the local rental goes, and so
@@ -411,21 +459,30 @@ class DriftRentalRepository implements RentalRepository {
   /// server kept nothing of it. Nothing is queued; a dispenser delivery
   /// queued on its own, the sale of the bidones and a payment of the fee
   /// are normal records of their own.
+  ///
+  /// The units and the fee are the ones the start made, for the quantity it
+  /// was made with ([startQuantityOf]); a quantity change made after it
+  /// credited and charged nothing.
   Future<void> undoStart(String rentalId) async {
     final rental = await (_db.select(
       _db.customerRentalTable,
     )..where((t) => t.rentalId.equals(rentalId))).getSingleOrNull();
     if (rental == null || rental.serverId != null) return;
+    final payload = await _startPayload(rentalId);
+    final quantity = await startQuantityOf(rentalId) ?? rental.quantity;
+    final fee = payload != null && payload.containsKey(firstFeeKey)
+        ? payload[firstFeeKey] as int?
+        : rental.fee;
     await _dropCarried((t) => t.rentalStartId.equals(rentalId));
     final inclusion = await _inclusionOf(rental.productId);
     if (inclusion != null) {
       await _credits.post(
         rental.customerId,
         inclusion.includedProductId,
-        -inclusion.quantity * rental.quantity,
+        -inclusion.quantity * quantity,
       );
     }
-    if (rental.fee case final fee?) {
+    if (fee != null) {
       await _account.post(rental.customerId, -fee);
     }
     await (_db.delete(
@@ -489,28 +546,46 @@ class DriftRentalRepository implements RentalRepository {
     return Value(unitFee * quantity);
   }
 
-  /// Takes back a quantity change the server refused: the rental covers
-  /// what it covered before, and the dispensers the change moved go too,
-  /// since the server kept nothing of it. Nothing is queued.
+  /// Takes back a quantity change the server refused: the dispensers the
+  /// change moved go, since the server kept nothing of it, and the rental
+  /// covers what it covered before it. Nothing is queued.
+  ///
+  /// When a later change of the same rental still counts (pending, or
+  /// accepted in the same push), the rental already shows that one: it is
+  /// left as it is and the later change now goes from this change's
+  /// previous quantity, so whichever of them is the last to be refused puts
+  /// the rental back where the server has it.
   Future<void> undoQuantityChange(String changeId) async {
     final change = await (_db.select(
       _db.customerRentalQuantityChangeTable,
     )..where((t) => t.changeId.equals(changeId))).getSingleOrNull();
-    if (change == null) return;
+    if (change == null || !change.enabled) return;
     await _dropCarried((t) => t.rentalQuantityChangeId.equals(changeId));
+    final next = await _nextChange(change);
+    if (next != null) {
+      await (_db.update(
+        _db.customerRentalQuantityChangeTable,
+      )..where((t) => t.changeId.equals(next))).write(
+        CustomerRentalQuantityChangeTableCompanion(
+          previousQuantity: Value(change.previousQuantity),
+          lastModifiedDate: Value(DateTime.now()),
+        ),
+      );
+    }
     final rental = await (_db.select(
       _db.customerRentalTable,
     )..where((t) => t.rentalId.equals(change.rentalId))).getSingleOrNull();
-    if (rental == null) return;
-    await (_db.update(
-      _db.customerRentalTable,
-    )..where((t) => t.rentalId.equals(change.rentalId))).write(
-      CustomerRentalTableCompanion(
-        quantity: Value(change.previousQuantity),
-        fee: _monthlyFee(rental, change.previousQuantity),
-        lastModifiedDate: Value(DateTime.now()),
-      ),
-    );
+    if (next == null && rental != null) {
+      await (_db.update(
+        _db.customerRentalTable,
+      )..where((t) => t.rentalId.equals(change.rentalId))).write(
+        CustomerRentalTableCompanion(
+          quantity: Value(change.previousQuantity),
+          fee: _monthlyFee(rental, change.previousQuantity),
+          lastModifiedDate: Value(DateTime.now()),
+        ),
+      );
+    }
     await (_db.update(
       _db.customerRentalQuantityChangeTable,
     )..where((t) => t.changeId.equals(changeId))).write(
@@ -519,6 +594,24 @@ class DriftRentalRepository implements RentalRepository {
         lastModifiedDate: Value(DateTime.now()),
       ),
     );
+  }
+
+  /// The change of the same rental made right after [change] that still
+  /// counts (not taken back), in the order they were made.
+  Future<String?> _nextChange(
+    CustomerRentalQuantityChangeTableData change,
+  ) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT change_id FROM customer_rental_quantity_changes '
+          'WHERE rental_id = ?1 AND enabled = 1 ORDER BY changed_at, rowid',
+          variables: [Variable.withString(change.rentalId)],
+          readsFrom: {_db.customerRentalQuantityChangeTable},
+        )
+        .get();
+    final ids = [for (final r in rows) r.read<String>('change_id')];
+    final at = ids.indexOf(change.changeId);
+    return at < 0 || at + 1 >= ids.length ? null : ids[at + 1];
   }
 
   @override
