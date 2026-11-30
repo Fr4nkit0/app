@@ -291,16 +291,24 @@ void main() {
       expect(await balance(), 120000);
     });
 
-    test('paid now it must be the whole fee × 3', () async {
+    test('paid now it cannot exceed the fee × 3', () async {
       await expectLater(
-        start(delivered: 3, feePayment: const PaymentSplit(cash: 43000)),
-        failsWith(StartRentalUseCase.feePaymentMismatch(129000)),
+        start(delivered: 3, feePayment: const PaymentSplit(cash: 129001)),
+        failsWith(StartRentalUseCase.feePaymentOutOfRange(129000)),
       );
       await expectNothingRecorded();
 
       await start(delivered: 3, feePayment: const PaymentSplit(cash: 129000));
       expect(await balance(), 0);
     });
+
+    test(
+      'paid now in part (S4), the rest of the fee × 3 stays as debt',
+      () async {
+        await start(delivered: 3, feePayment: const PaymentSplit(cash: 43000));
+        expect(await balance(), 86000);
+      },
+    );
 
     test('leaves up to the bidones × 3 now', () async {
       await expectLater(

@@ -35,8 +35,9 @@ typedef RentalStartResult = ({int bidonesLeft, int unitsInFavor});
 /// The first fee (S6 b, S9) is the customer's price for the rental product
 /// today ([firstFee]): the server charges it when it accepts the start, and
 /// the device charges it to the account at once, kept until the start is
-/// sent. Paid now, it is a normal debt payment linked to the visit, in the
-/// same unit of work; left as debt, nothing else is recorded.
+/// sent. Paid now, whole or in part (S4), the amount paid is a normal debt
+/// payment linked to the visit, in the same unit of work, and the rest
+/// stays owed; left as debt, nothing else is recorded.
 ///
 /// With [carryDispenser] (rental deliveries on), the dispenser delivery
 /// travels with the start itself (`dispensers_delivered`, S13, S15): it is
@@ -132,8 +133,9 @@ class StartRentalUseCase {
       'Los envases que devuelve no pueden ser negativos.';
   static const feeUnresolved =
       'No se pudo calcular la cuota. Dejala como deuda: la carga el sistema.';
-  static String feePaymentMismatch(int fee) =>
-      'El pago tiene que ser la cuota completa: ${formatMoney(fee)}.';
+  static String feePaymentOutOfRange(int fee) =>
+      'El pago de la cuota tiene que ser mayor a \$0 y hasta '
+      '${formatMoney(fee)}.';
 
   /// The fee of one dispenser of the rental [productId] for [customerId]
   /// today: the agreement in force, else the list price, as the server
@@ -158,8 +160,9 @@ class StartRentalUseCase {
   /// dispenser or the
   /// included product is unknown on the device, or a quantity in
   /// [returns] (containers handed back, by code) is negative, or
-  /// [feePayment] (the first fee paid now; null leaves it as debt) is not
-  /// exactly the whole first fee or there is no fee to pay.
+  /// [feePayment] (the first fee paid now, whole or in part; null leaves it
+  /// as debt) has a negative part, is 0 or exceeds the first fee, or there
+  /// is no fee to pay.
   Future<RentalStartResult> execute({
     required Customer customer,
     required String productId,
@@ -202,8 +205,9 @@ class StartRentalUseCase {
       if (fee == null) throw const ValidationFailure(feeUnresolved);
       if (feePayment.cash < 0 ||
           feePayment.transfer < 0 ||
-          feePayment.total != fee) {
-        throw ValidationFailure(feePaymentMismatch(fee));
+          feePayment.total <= 0 ||
+          feePayment.total > fee) {
+        throw ValidationFailure(feePaymentOutOfRange(fee));
       }
     }
     final dispenser = offer.containerType;

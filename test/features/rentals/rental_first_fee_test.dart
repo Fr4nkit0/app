@@ -232,20 +232,48 @@ void main() {
       expect(await balance(), 0);
     });
 
+    test('a partial payment (S4) records the amount paid; the rest stays '
+        'as debt', () async {
+      await start(feePayment: const PaymentSplit(cash: 40000));
+
+      final payment = await db.select(db.paymentTable).getSingle();
+      expect(payment.amount, 40000);
+      expect(payment.paymentMethod, PaymentType.cash.dbValue);
+      expect(payment.visitId, 'stop-1');
+      expect((await db.select(db.customerRentalTable).getSingle()).fee, 43000);
+      expect(await balance(), 3000);
+      final entities = [for (final c in await pending()) c.entity];
+      expect(entities.first, PendingEntity.customerRentalStart);
+      expect(entities.where((e) => e == PendingEntity.payment), hasLength(1));
+    });
+
+    test('a mixed partial payment records both parts; the rest stays as '
+        'debt', () async {
+      await start(feePayment: const PaymentSplit(cash: 25000, transfer: 15000));
+
+      final payments = await db.select(db.paymentTable).get();
+      expect(
+        {for (final p in payments) p.paymentMethod: p.amount},
+        {'EFECTIVO': 25000, 'TRANSFERENCIA': 15000},
+      );
+      expect(await balance(), 3000);
+    });
+
     for (final split in const [
-      PaymentSplit(cash: 40000),
+      PaymentSplit(cash: 43001),
       PaymentSplit(cash: 43000, transfer: 1),
       PaymentSplit(cash: -1, transfer: 43001),
+      PaymentSplit.none,
     ]) {
-      test('a payment other than the whole fee ($split) is refused and '
-          'writes nothing', () async {
+      test('a payment of 0, over the fee or with a negative part ($split) '
+          'is refused and writes nothing', () async {
         await expectLater(
           start(feePayment: split),
           throwsA(
             isA<ValidationFailure>().having(
               (f) => f.message,
               'message',
-              StartRentalUseCase.feePaymentMismatch(43000),
+              StartRentalUseCase.feePaymentOutOfRange(43000),
             ),
           ),
         );

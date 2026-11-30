@@ -11,6 +11,7 @@ import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/domain/models/customer_container_balance.dart';
 import 'package:app/features/inventory/domain/models/truck_containers.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
+import 'package:app/features/payments/presentation/widgets/confirm_debt_payment.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
@@ -50,6 +51,7 @@ String rentalStartedMessage(RentalStartResult result) {
 /// before the sheet opens, so what the start leaves cannot be returned. The
 /// first fee of each offer is resolved before too, with the customer's
 /// price (S9); one that cannot be resolved leaves the system to charge it.
+/// A first fee paid now is confirmed before the start is saved (S4).
 Future<void> startRental(
   BuildContext context,
   WidgetRef ref, {
@@ -101,6 +103,17 @@ Future<void> _startRental(
     quantityEnabled: ref.read(rentalDeliveriesEnabledProvider),
   );
   if (choice == null || !context.mounted) return;
+  // Paid now, the first fee asks like any debt payment (S1, S4); the rest
+  // of the fee stays owed.
+  if (choice.feePayment case final payment?) {
+    final fee = (fees[choice.productId] ?? 0) * choice.quantity;
+    final confirmed = await confirmDebtPayment(
+      context,
+      split: payment,
+      remaining: fee - payment.total,
+    );
+    if (!confirmed || !context.mounted) return;
+  }
   try {
     final result = await ref
         .read(startRentalUseCaseProvider)

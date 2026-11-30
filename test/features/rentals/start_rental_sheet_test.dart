@@ -214,7 +214,7 @@ void main() {
       await tester.enterText(find.byKey(StartRentalSheet.transferKey), '30000');
       await tester.pump();
       expect(confirm(tester).onPressed, isNull);
-      expect(find.text('Excede la cuota'), findsOneWidget);
+      expect(find.text('Excede el monto'), findsOneWidget);
 
       await tester.enterText(find.byKey(StartRentalSheet.transferKey), '23000');
       await tester.pump();
@@ -225,6 +225,122 @@ void main() {
       expect(
         result()!.feePayment,
         const PaymentSplit(cash: 20000, transfer: 23000),
+      );
+    });
+
+    String amountText(WidgetTester tester) => tester
+        .widget<TextField>(
+          find.descendant(
+            of: find.byKey(StartRentalSheet.amountKey),
+            matching: find.byType(TextField),
+          ),
+        )
+        .controller!
+        .text;
+
+    Future<void> enterAmount(WidgetTester tester, String text) async {
+      await tester.ensureVisible(find.byKey(StartRentalSheet.amountKey));
+      await tester.enterText(find.byKey(StartRentalSheet.amountKey), text);
+      await tester.pump();
+    }
+
+    testWidgets('paying now the amount is editable and starts at the whole '
+        'fee (S4)', (tester) async {
+      await pumpSheet(tester, custody: const {}, fees: fees);
+      await open(tester);
+
+      expect(find.byKey(StartRentalSheet.amountKey), findsNothing);
+      await tapKey(tester, StartRentalSheet.payNowKey);
+
+      expect(find.text('Monto que paga'), findsOneWidget);
+      expect(amountText(tester), '43.000');
+      expect(find.textContaining('Queda debiendo'), findsNothing);
+    });
+
+    testWidgets('a partial amount in cash shows what is left and pays that '
+        'amount (S4)', (tester) async {
+      final result = await pumpSheet(tester, custody: const {}, fees: fees);
+      await open(tester);
+
+      await tapKey(tester, StartRentalSheet.payNowKey);
+      await tapKey(tester, StartRentalSheet.methodKey(PaymentMethod.cash));
+      await enterAmount(tester, '40000');
+
+      expect(find.text('Queda debiendo \$3.000'), findsOneWidget);
+      expect(confirm(tester).onPressed, isNotNull);
+      await tapKey(tester, StartRentalSheet.confirmKey);
+      expect(result()!.feePayment, const PaymentSplit(cash: 40000));
+    });
+
+    testWidgets('a partial amount by transfer pays that amount', (
+      tester,
+    ) async {
+      final result = await pumpSheet(tester, custody: const {}, fees: fees);
+      await open(tester);
+
+      await tapKey(tester, StartRentalSheet.payNowKey);
+      await enterAmount(tester, '10000');
+      await tapKey(tester, StartRentalSheet.methodKey(PaymentMethod.transfer));
+
+      expect(amountText(tester), '10.000');
+      expect(find.text('Queda debiendo \$33.000'), findsOneWidget);
+      await tapKey(tester, StartRentalSheet.confirmKey);
+      expect(result()!.feePayment, const PaymentSplit(transfer: 10000));
+    });
+
+    testWidgets('an amount over the fee, of 0 or empty cannot be confirmed', (
+      tester,
+    ) async {
+      await pumpSheet(tester, custody: const {}, fees: fees);
+      await open(tester);
+
+      await tapKey(tester, StartRentalSheet.payNowKey);
+      await tapKey(tester, StartRentalSheet.methodKey(PaymentMethod.cash));
+
+      await enterAmount(tester, '43001');
+      expect(find.text('Excede la cuota'), findsOneWidget);
+      expect(confirm(tester).onPressed, isNull);
+
+      await enterAmount(tester, '0');
+      expect(confirm(tester).onPressed, isNull);
+
+      await enterAmount(tester, '');
+      expect(confirm(tester).onPressed, isNull);
+
+      await enterAmount(tester, '43000');
+      expect(find.textContaining('Queda debiendo'), findsNothing);
+      expect(find.text('Excede la cuota'), findsNothing);
+      expect(confirm(tester).onPressed, isNotNull);
+    });
+
+    testWidgets('mixed parts add up to the partial amount', (tester) async {
+      final result = await pumpSheet(tester, custody: const {}, fees: fees);
+      await open(tester);
+
+      await tapKey(tester, StartRentalSheet.payNowKey);
+      await enterAmount(tester, '40000');
+      await tapKey(tester, StartRentalSheet.methodKey(PaymentMethod.mixed));
+
+      await tester.enterText(find.byKey(StartRentalSheet.cashKey), '25000');
+      await tester.pump();
+      expect(find.text('Restante: \$15.000'), findsOneWidget);
+      expect(confirm(tester).onPressed, isNull);
+
+      await tester.enterText(find.byKey(StartRentalSheet.transferKey), '18000');
+      await tester.pump();
+      expect(find.text('Excede el monto'), findsOneWidget);
+      expect(confirm(tester).onPressed, isNull);
+
+      await tester.enterText(find.byKey(StartRentalSheet.transferKey), '15000');
+      await tester.pump();
+      expect(find.text('Cubierto'), findsOneWidget);
+      expect(find.text('Queda debiendo \$3.000'), findsOneWidget);
+      expect(confirm(tester).onPressed, isNotNull);
+
+      await tapKey(tester, StartRentalSheet.confirmKey);
+      expect(
+        result()!.feePayment,
+        const PaymentSplit(cash: 25000, transfer: 15000),
       );
     });
 

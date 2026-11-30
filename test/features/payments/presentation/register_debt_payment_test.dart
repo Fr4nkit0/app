@@ -8,6 +8,7 @@ import 'package:app/features/payments/domain/models/payment_split.dart';
 import 'package:app/features/payments/domain/usecases/register_debt_payment.usecase.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/payments/presentation/register_debt_payment.dart';
+import 'package:app/features/payments/presentation/widgets/confirm_debt_payment.dart';
 
 typedef _Call = ({String customerId, PaymentSplit split, String? visitId});
 
@@ -65,13 +66,25 @@ Future<void> _pump(WidgetTester tester, _FakeRegisterDebtPayment fake) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _payCash(WidgetTester tester) async {
+/// Enters 400 in cash and taps "Registrar monto ingresado"; the
+/// confirmation stays open.
+Future<void> _enterCash(WidgetTester tester) async {
   await tester.tap(find.text('Efectivo'));
   await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextField), '400');
   await tester.pump();
   await tester.tap(find.text('Registrar monto ingresado'));
   await tester.pumpAndSettle();
+}
+
+Future<void> _confirm(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _payCash(WidgetTester tester) async {
+  await _enterCash(tester);
+  await _confirm(tester);
 }
 
 void main() {
@@ -126,6 +139,14 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Registrar monto ingresado'));
     await tester.pumpAndSettle();
+    expect(
+      find.text(
+        '¿Registrar cobro de \$1.000 (\$600 en efectivo y \$400 por '
+        'transferencia)? Salda la deuda.',
+      ),
+      findsOneWidget,
+    );
+    await _confirm(tester);
 
     final call = fake.recorded.single;
     expect(call.split, const PaymentSplit(cash: 600, transfer: 400));
@@ -141,5 +162,93 @@ void main() {
 
     expect(fake.recorded, isEmpty);
     expect(find.text('Pago registrado con éxito'), findsNothing);
+  });
+
+  group('confirmation before saving (S1)', () {
+    testWidgets('shows the amount, the method and the debt left; cancel '
+        'saves nothing', (tester) async {
+      final fake = _FakeRegisterDebtPayment();
+      await _pump(tester, fake);
+      await _enterCash(tester);
+
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.text(
+          '¿Registrar cobro de \$400 en efectivo? Queda debiendo \$600.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextButton, 'Cancelar'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Confirmar'), findsOneWidget);
+      expect(fake.recorded, isEmpty);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(fake.recorded, isEmpty);
+      expect(find.text('Pago registrado con éxito'), findsNothing);
+    });
+
+    testWidgets('confirm saves once', (tester) async {
+      final fake = _FakeRegisterDebtPayment();
+      await _pump(tester, fake);
+      await _enterCash(tester);
+      await _confirm(tester);
+
+      expect(fake.recorded, hasLength(1));
+      expect(fake.recorded.single.split, const PaymentSplit(cash: 400));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Pago registrado con éxito'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('"Pagar deuda completa" asks too, saying it settles the '
+        'debt', (tester) async {
+      final fake = _FakeRegisterDebtPayment();
+      await _pump(tester, fake);
+      await tester.tap(find.text('Transferencia'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pagar deuda completa'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          '¿Registrar cobro de \$1.000 por transferencia? Salda la deuda.',
+        ),
+        findsOneWidget,
+      );
+      expect(fake.recorded, isEmpty);
+      await _confirm(tester);
+      expect(fake.recorded.single.split, const PaymentSplit(transfer: 1000));
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('debtPaymentQuestion', () {
+    test('cash, partial', () {
+      expect(
+        debtPaymentQuestion(const PaymentSplit(cash: 40000), remaining: 3000),
+        '¿Registrar cobro de \$40.000 en efectivo? Queda debiendo \$3.000.',
+      );
+    });
+
+    test('transfer, settling it', () {
+      expect(
+        debtPaymentQuestion(const PaymentSplit(transfer: 43000), remaining: 0),
+        '¿Registrar cobro de \$43.000 por transferencia? Salda la deuda.',
+      );
+    });
+
+    test('mixed, with both parts', () {
+      expect(
+        debtPaymentQuestion(
+          const PaymentSplit(cash: 25000, transfer: 15000),
+          remaining: 3000,
+        ),
+        '¿Registrar cobro de \$40.000 (\$25.000 en efectivo y \$15.000 por '
+        'transferencia)? Queda debiendo \$3.000.',
+      );
+    });
   });
 }

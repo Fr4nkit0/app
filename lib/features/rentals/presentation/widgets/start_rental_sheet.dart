@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/core/utils/money_input.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/domain/models/truck_containers.dart';
 import 'package:app/features/inventory/presentation/widgets/skeleton_exchange.dart';
@@ -30,8 +31,8 @@ typedef StartRentalChoice = ({
   /// quantities above zero (S6 a).
   Map<String, int> returns,
 
-  /// The first fee paid now, the whole fee (S6 b); null leaves it as debt,
-  /// or for the system to charge when the fee is unknown.
+  /// The first fee paid now, whole or in part (S6 b, S4); null leaves it
+  /// as debt, or for the system to charge when the fee is unknown.
   PaymentSplit? feePayment,
 });
 
@@ -74,7 +75,9 @@ Future<StartRentalChoice?> showStartRentalSheet(
 ///
 /// "Primera cuota" (S6 b, S9) shows the first fee of the chosen product ×
 /// the dispensers and requires paying it now (efectivo, transferencia or
-/// mixto, the whole fee) or leaving it as debt. Without a known fee there
+/// mixto) or leaving it as debt. Paid now, "Monto que paga" starts at the
+/// whole fee and takes any amount above 0 up to it (S4): a partial one
+/// shows "Queda debiendo $X", what stays owed. Without a known fee there
 /// is nothing to choose: the system charges it.
 ///
 /// "Envases que devuelve" (S6 a) lists only the container of the rental's
@@ -146,6 +149,7 @@ class StartRentalSheet extends StatefulWidget {
   static const debtKey = Key('start-rental-debt');
   static Key methodKey(PaymentMethod method) =>
       ValueKey('start-rental-method-${method.name}');
+  static const amountKey = Key('start-rental-amount');
   static const cashKey = Key('start-rental-cash');
   static const transferKey = Key('start-rental-transfer');
 
@@ -172,6 +176,7 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
   /// Null until the driver chooses: true pays now, false leaves it as debt.
   bool? _payNow;
   PaymentMethod? _method;
+  final _amount = TextEditingController();
   final _cash = TextEditingController();
   final _transfer = TextEditingController();
 
@@ -193,35 +198,48 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
 
   /// Another quantity: the bidones left at the old maximum follow the new
   /// one; fewer chosen stay, below the new maximum.
+  ///
+  /// An amount paid at the whole fee follows the new one.
   void _setQuantity(int quantity) => setState(() {
     final atMax = _bidones == _maxBidones;
+    final atFee = _amountPaid != null && _amountPaid == _fee;
     _quantity = quantity;
     _bidones = atMax ? _maxBidones : _bidones.clamp(0, _maxBidones);
+    if (atFee) _resetAmount();
   });
+  int? get _amountPaid => AmountField.parseAmount(_amount.text);
   int get _cashPart => AmountField.parseAmount(_cash.text) ?? 0;
   int get _transferPart => AmountField.parseAmount(_transfer.text) ?? 0;
 
-  /// The payment of the whole fee as chosen; null when not paying now or
-  /// while the choice is incomplete.
+  /// The payment of the amount paid now as chosen (above 0, up to the fee;
+  /// mixto's parts add up to it); null when not paying now or while the
+  /// choice is incomplete or out of range.
   PaymentSplit? get _feePayment {
     final fee = _fee;
+    final amount = _amountPaid;
     if (fee == null || _payNow != true) return null;
+    if (amount == null || amount <= 0 || amount > fee) return null;
     return switch (_method) {
-      PaymentMethod.cash => PaymentSplit(cash: fee),
-      PaymentMethod.transfer => PaymentSplit(transfer: fee),
-      PaymentMethod.mixed when _cashPart + _transferPart == fee => PaymentSplit(
-        cash: _cashPart,
-        transfer: _transferPart,
-      ),
+      PaymentMethod.cash => PaymentSplit(cash: amount),
+      PaymentMethod.transfer => PaymentSplit(transfer: amount),
+      PaymentMethod.mixed when _cashPart + _transferPart == amount =>
+        PaymentSplit(cash: _cashPart, transfer: _transferPart),
       _ => null,
     };
   }
+
+  /// The amount paid back at the whole fee.
+  void _resetAmount() => _amount.text = switch (_fee) {
+    final fee? => formatMoneyInput(fee),
+    null => '',
+  };
 
   bool get _canConfirm =>
       _fee == null || _payNow == false || _feePayment != null;
 
   void _choosePayNow(bool payNow) => setState(() {
     _payNow = payNow;
+    _resetAmount();
     _resetMethod(null);
   });
 
@@ -237,6 +255,7 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
 
   @override
   void dispose() {
+    _amount.dispose();
     _cash.dispose();
     _transfer.dispose();
     super.dispose();
@@ -366,6 +385,7 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
               fee: _fee,
               payNow: _payNow,
               method: _method,
+              amount: _amount,
               cash: _cash,
               transfer: _transfer,
               onPayNow: _choosePayNow,
@@ -406,14 +426,16 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
   }
 }
 
-/// "Primera cuota": the fee and the required choice to pay it now (with
-/// its method; mixto asks both parts) or leave it as debt; without a [fee],
-/// only that the system charges it.
+/// "Primera cuota": the fee and the required choice to pay it now (the
+/// [amount], whole or in part, and its method; mixto asks both parts adding
+/// up to it) or leave it as debt; without a [fee], only that the system
+/// charges it.
 class _FirstFeeSection extends StatelessWidget {
   const _FirstFeeSection({
     required this.fee,
     required this.payNow,
     required this.method,
+    required this.amount,
     required this.cash,
     required this.transfer,
     required this.onPayNow,
@@ -424,6 +446,7 @@ class _FirstFeeSection extends StatelessWidget {
   final int? fee;
   final bool? payNow;
   final PaymentMethod? method;
+  final TextEditingController amount;
   final TextEditingController cash;
   final TextEditingController transfer;
   final ValueChanged<bool> onPayNow;
@@ -469,6 +492,23 @@ class _FirstFeeSection extends StatelessWidget {
         ),
         if (payNow == true) ...[
           const SizedBox(height: 12),
+          AmountField(
+            key: StartRentalSheet.amountKey,
+            label: 'Monto que paga',
+            controller: amount,
+            onChanged: (_) => onAmountChanged(),
+          ),
+          if (switch (AmountField.parseAmount(amount.text)) {
+                final paid? when paid > fee => 'Excede la cuota',
+                final paid? when paid > 0 && paid < fee =>
+                  'Queda debiendo ${formatMoney(fee - paid)}',
+                _ => null,
+              }
+              case final note?) ...[
+            const SizedBox(height: 4),
+            Text(note, style: textTheme.bodySmall),
+          ],
+          const SizedBox(height: 12),
           Text('Forma de pago', style: textTheme.labelLarge),
           const SizedBox(height: 8),
           Wrap(
@@ -501,11 +541,11 @@ class _FirstFeeSection extends StatelessWidget {
               onChanged: (_) => onAmountChanged(),
             ),
             const SizedBox(height: 4),
-            Text(switch (fee -
+            Text(switch ((AmountField.parseAmount(amount.text) ?? 0) -
                 (AmountField.parseAmount(cash.text) ?? 0) -
                 (AmountField.parseAmount(transfer.text) ?? 0)) {
               0 => 'Cubierto',
-              < 0 => 'Excede la cuota',
+              < 0 => 'Excede el monto',
               final rest => 'Restante: ${formatMoney(rest)}',
             }, style: textTheme.bodySmall),
           ],
