@@ -104,13 +104,12 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     final isDone = stop.status != StopStatus.pending;
     final salesAsync = ref.watch(stopSalesProvider(widget.stopId));
     final session = ref.watch(visitSessionProvider(widget.stopId));
-    // Payments that settle a sale are part of that sale's card.
-    final payments = [
-      for (final payment
-          in ref.watch(visitPaymentsProvider(widget.stopId)).value ??
-              const <Payment>[])
-        if (payment.saleId == null) payment,
-    ];
+    // Every payment of the visit, those that settled a sale too, so the
+    // REGISTRO matches Historial (L14); a sale's payment is cancelled with
+    // the sale, not on its own.
+    final payments =
+        ref.watch(visitPaymentsProvider(widget.stopId)).value ??
+        const <Payment>[];
     final returns = [
       for (final movement
           in ref.watch(visitMovementsProvider(widget.stopId)).value ??
@@ -941,7 +940,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
             )
           : null,
       icon: Icons.payments_outlined,
-      title: 'Cobro registrado',
+      title: payment.saleId == null ? 'Cobro registrado' : 'Cobro de la venta',
       detail: switch (payment.type) {
         PaymentType.cash => 'Efectivo',
         PaymentType.transfer => 'Transferencia',

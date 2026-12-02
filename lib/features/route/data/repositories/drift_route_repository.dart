@@ -205,27 +205,16 @@ class DriftRouteRepository
       // Pending-first in the route order: position (stops without one
       // last), then the time, then the local sequence, then id; the driver
       // walks the route order and the time is only informative. Closed
-      // stops follow in the order they were closed (S5), each keeping its
-      // route number. The order must be total: List.sort is not stable and
-      // the query has no ORDER BY, so stops sharing a time would otherwise
-      // reshuffle on every emission, and the paginated list would repeat
-      // some stops and skip others.
-      DateTime? closedAt(RouteStop stop) =>
-          rowById[stop.id]!.visitedAt ?? stop.visit?.arrivedAt;
+      // stops follow, also in the route order (L14 supersedes the
+      // visit-order choice of S5: the driver guides himself by the route
+      // number, so 1, 3, 2 visited still list 1, 2, 3). The order must be
+      // total: List.sort is not stable and the query has no ORDER BY, so
+      // stops sharing a time would otherwise reshuffle on every emission,
+      // and the paginated list would repeat some stops and skip others.
       stops.sort((a, b) {
         final aPending = a.status == StopStatus.pending;
         final bPending = b.status == StopStatus.pending;
         if (aPending != bPending) return aPending ? -1 : 1;
-        if (!aPending) {
-          final aAt = closedAt(a);
-          final bAt = closedAt(b);
-          if (aAt != bAt) {
-            if (aAt == null) return 1;
-            if (bAt == null) return -1;
-            final byClose = aAt.compareTo(bAt);
-            if (byClose != 0) return byClose;
-          }
-        }
         return _routeOrder(rowById[a.id]!, rowById[b.id]!);
       });
 

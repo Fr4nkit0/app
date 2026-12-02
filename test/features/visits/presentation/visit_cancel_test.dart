@@ -225,7 +225,29 @@ void main() {
     );
 
     expect(cancelSaleAction, findsOneWidget);
-    // The payment that settled the sale is part of the sale's card.
+    // The payment that settled the sale is listed (L14) but goes with the
+    // sale: only the debt payment can be cancelled on its own.
+    expect(find.text('Cobro registrado'), findsOneWidget);
+    expect(find.text('Cobro de la venta'), findsOneWidget);
+    expect(cancelPaymentAction, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Cobro de la venta'),
+          matching: find.byType(VisitRecordTile),
+        ),
+        matching: cancelPaymentAction,
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a debt-only payment still shows one "Cobro registrado" with '
+      'its cancellation', (tester) async {
+    await pumpVisit(tester, sales: const [], payments: [_payment()]);
+
+    expect(find.text('Cobro registrado'), findsOneWidget);
+    expect(find.text('Cobro de la venta'), findsNothing);
     expect(cancelPaymentAction, findsOneWidget);
   });
 

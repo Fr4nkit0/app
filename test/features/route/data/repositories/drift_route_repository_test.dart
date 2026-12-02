@@ -1716,39 +1716,65 @@ void main() {
       return jsonDecode(queued.single.payload!) as Map<String, dynamic>;
     }
 
-    test('each stop carries its route number, kept after visits out of '
-        'sequence; visited go last in the order they were visited', () async {
-      await seedRoute(5);
-      expect(await listed(), [
-        ('stop-1', 1),
-        ('stop-2', 2),
-        ('stop-3', 3),
-        ('stop-4', 4),
-        ('stop-5', 5),
-      ]);
+    test(
+      'each stop carries its route number, kept after visits out of '
+      'sequence; visited go last in route order, not visit order (L14)',
+      () async {
+        await seedRoute(5);
+        expect(await listed(), [
+          ('stop-1', 1),
+          ('stop-2', 2),
+          ('stop-3', 3),
+          ('stop-4', 4),
+          ('stop-5', 5),
+        ]);
 
-      await closeAt('stop-1', todayAt(9, 0));
-      await closeAt('stop-3', todayAt(9, 10));
-      expect(await listed(), [
-        ('stop-2', 2),
-        ('stop-4', 4),
-        ('stop-5', 5),
-        ('stop-1', 1),
-        ('stop-3', 3),
-      ]);
+        await closeAt('stop-1', todayAt(9, 0));
+        await closeAt('stop-3', todayAt(9, 10));
+        expect(await listed(), [
+          ('stop-2', 2),
+          ('stop-4', 4),
+          ('stop-5', 5),
+          ('stop-1', 1),
+          ('stop-3', 3),
+        ]);
 
-      await closeAt('stop-2', todayAt(9, 20));
+        await closeAt('stop-2', todayAt(9, 20));
+        expect(await listed(), [
+          ('stop-4', 4),
+          ('stop-5', 5),
+          ('stop-1', 1),
+          ('stop-2', 2),
+          ('stop-3', 3),
+        ]);
+      },
+    );
+
+    test('visited out of sequence 1, 3, 2, 5, 4 are listed 1, 2, 3, 4, 5 '
+        '(L14)', () async {
+      await seedRoute(6);
+      for (final (stopId, minute) in [
+        ('stop-1', 0),
+        ('stop-3', 10),
+        ('stop-2', 20),
+        ('stop-5', 30),
+        ('stop-4', 40),
+      ]) {
+        await closeAt(stopId, todayAt(9, minute));
+      }
+
       expect(await listed(), [
+        ('stop-6', 6),
+        ('stop-1', 1),
+        ('stop-2', 2),
+        ('stop-3', 3),
         ('stop-4', 4),
         ('stop-5', 5),
-        ('stop-1', 1),
-        ('stop-3', 3),
-        ('stop-2', 2),
       ]);
     });
 
-    test('a closed stop without a close time is ordered by its visit '
-        'arrival', () async {
+    test('a closed stop without a close time is ordered by its route '
+        'number, not its visit arrival', () async {
       await seedRoute(3);
       for (final (stopId, customer, minute) in [
         ('stop-1', 'mock-customer-1', 30),
@@ -1769,7 +1795,7 @@ void main() {
             );
       }
 
-      expect(await listed(), [('stop-3', 3), ('stop-2', 2), ('stop-1', 1)]);
+      expect(await listed(), [('stop-3', 3), ('stop-1', 1), ('stop-2', 2)]);
     });
 
     test('a reorder after 10 visits numbers the pending from 11 and keeps '
