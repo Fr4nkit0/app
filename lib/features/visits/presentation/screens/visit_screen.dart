@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:app/core/utils/address_formatter.dart';
 import 'package:app/core/widgets/error_state.dart';
+import 'package:app/core/widgets/suggestion_chips.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
@@ -46,12 +47,17 @@ import 'package:app/features/visits/presentation/providers/visit_session.dart';
 import 'package:app/features/visits/presentation/providers/edit_visit_usecase_provider.dart';
 import 'package:app/features/visits/presentation/widgets/visit_edit_sheet.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
+import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/customers/presentation/screens/edit_customer_screen.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/customers/presentation/providers/customer_usecase_providers.dart';
+import 'package:app/features/customers/presentation/widgets/disable_customer_dialog.dart';
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
+import 'package:app/features/rentals/domain/models/customer_rental.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/widgets/visit_rental_section.dart';
 
 class VisitScreen extends ConsumerStatefulWidget {
@@ -99,13 +105,12 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     final isDone = stop.status != StopStatus.pending;
     final salesAsync = ref.watch(stopSalesProvider(widget.stopId));
     final session = ref.watch(visitSessionProvider(widget.stopId));
-    // Payments that settle a sale are part of that sale's card.
-    final payments = [
-      for (final payment
-          in ref.watch(visitPaymentsProvider(widget.stopId)).value ??
-              const <Payment>[])
-        if (payment.saleId == null) payment,
-    ];
+    // Every payment of the visit, those that settled a sale too, so the
+    // REGISTRO matches Historial (L14); a sale's payment is cancelled with
+    // the sale, not on its own.
+    final payments =
+        ref.watch(visitPaymentsProvider(widget.stopId)).value ??
+        const <Payment>[];
     final returns = [
       for (final movement
           in ref.watch(visitMovementsProvider(widget.stopId)).value ??
@@ -221,6 +226,29 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                 ),
               ],
             ),
+            actions: [
+              if (!isDone)
+                PopupMenuButton<_VisitMenuAction>(
+                  tooltip: 'Más opciones',
+                  icon: const Icon(Icons.more_vert),
+                  onSelected: (action) => switch (action) {
+                    _VisitMenuAction.disableCustomer => _disableFromVisit(stop),
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: _VisitMenuAction.disableCustomer,
+                      child: ListTile(
+                        leading: Icon(Icons.person_off_outlined),
+                        title: Text('Dar de baja'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                // Keeps the title centered against the back button.
+                const SizedBox(width: 48),
+            ],
             backgroundColor: context.marilin.surface,
             elevation: 0,
             scrolledUnderElevation: 0,
@@ -244,6 +272,14 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                         ),
                         VisitCustomerCard(
                           customerName: stop.customer.name,
+                          customerNumber: stop.customer.number,
+                          onOpenProfile: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => CustomerProfileScreen(
+                                customerId: stop.customer.id,
+                              ),
+                            ),
+                          ),
                           formattedAddress: _formatStopAddress(stop),
                           phone: stop.customer.phone,
                           onEdit: switch (editableCustomer) {
@@ -508,6 +544,120 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     });
   }
 
+  /// Whether [customerId] has an active rental, for the disable warning
+  /// (S9). The rental section keeps the rentals live; a first read waits
+  /// for them. Rentals that cannot be read count as none: the warning is
+  /// informative and must not stop the disable.
+  Future<bool> _hasActiveRental(String customerId) async {
+    final rentalsProvider = customerActiveRentalsProvider(customerId);
+    try {
+      final List<CustomerRental> rentals =
+          ref.read(rentalsProvider).value ??
+          await ref.read(rentalsProvider.future);
+      return rentals.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Closes the visit without an outcome and disables its customer (S6,
+  /// L7), after the same confirmation as the profile. Only a visit where
+  /// nothing was chosen nor delivered can; otherwise it says why and
+  /// nothing is saved.
+  Future<void> _disableFromVisit(RouteStop stop) async {
+    final blocker = ref
+        .read(visitSessionProvider(widget.stopId))
+        .disableBlocker;
+    if (blocker != null) {
+      TopToast.showWarning(context, switch (blocker) {
+        VisitDisableBlocker.delivery =>
+          'Dar de baja solo se puede en una visita sin venta ni entrega.',
+        VisitDisableBlocker.outcome =>
+          'Dar de baja solo se puede sin elegir qué pasó en la visita.',
+      }, duration: const Duration(seconds: 4));
+      return;
+    }
+
+    final customer = stop.customer;
+    // This stop stays on the route once closed; only another pending stop
+    // of the customer today leaves it.
+    final hasOtherStopToday =
+        ref
+            .read(routeAllStopsProvider)
+            .value
+            ?.any(
+              (s) =>
+                  s.id != stop.id &&
+                  s.customer.id == customer.id &&
+                  s.status == StopStatus.pending,
+            ) ??
+        false;
+    final hasActiveRental = await _hasActiveRental(customer.id);
+    if (!mounted) return;
+    final confirmed = await confirmDisableCustomer(
+      context,
+      customerName: customer.name,
+      hasStopToday: hasOtherStopToday,
+      hasActiveRental: hasActiveRental,
+    );
+    if (!confirmed || !mounted) return;
+
+    final disableCustomer = ref.read(disableCustomerUseCaseProvider);
+    final result = await _session.close(
+      observations: _noteController.text,
+      toDisable: true,
+    );
+    if (!mounted) return;
+    switch (result) {
+      case VisitCloseRejected():
+        return;
+      case VisitCloseFailed(:final error):
+        TopToast.showError(
+          context,
+          failureMessage(
+            error,
+            fallback: 'No se guardó la visita ni la baja. Reintentá.',
+          ),
+        );
+        return;
+      case VisitClosedWithSales() ||
+          VisitClosed() ||
+          VisitRescheduled() ||
+          VisitRescheduledToDay():
+        break;
+    }
+
+    String? failure;
+    try {
+      await disableCustomer.execute(customer.id);
+    } catch (error) {
+      failure = failureMessage(
+        error,
+        fallback:
+            'La visita se cerró, pero no se pudo dar de baja. '
+            'Hacelo desde Clientes.',
+      );
+    }
+    if (!mounted) return;
+
+    // The visit is closed either way, so the driver goes back to the route;
+    // the toast outlives this screen.
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!navigator.mounted) return;
+      if (failure != null) {
+        TopToast.showError(navigator.context, failure);
+      } else {
+        TopToast.showSuccess(
+          navigator.context,
+          '${customer.name} dado de baja',
+          duration: const Duration(seconds: 4),
+        );
+      }
+    });
+  }
+
   /// Lets the driver change the outcome and notes of the closed visit.
   Future<void> _editVisit(
     VisitSummary visit,
@@ -667,8 +817,17 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
           ),
         ],
 
-        // Notes Text Field
+        // Notes Text Field, with quick notes for the chosen outcome (S1).
         const SizedBox(height: 16),
+        if (visitNoteSuggestions(session.selectedOutcome) case final suggestions
+            when suggestions.isNotEmpty) ...[
+          SuggestionChips(
+            suggestions: suggestions,
+            onSelected: (note) =>
+                SuggestionChips.applyTo(_noteController, note),
+          ),
+          const SizedBox(height: 12),
+        ],
         TextField(
           controller: _noteController,
           decoration: InputDecoration(
@@ -789,7 +948,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
             )
           : null,
       icon: Icons.payments_outlined,
-      title: 'Cobro registrado',
+      title: payment.saleId == null ? 'Cobro registrado' : 'Cobro de la venta',
       detail: switch (payment.type) {
         PaymentType.cash => 'Efectivo',
         PaymentType.transfer => 'Transferencia',
@@ -1098,3 +1257,6 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     );
   }
 }
+
+/// The visit's overflow menu entries.
+enum _VisitMenuAction { disableCustomer }

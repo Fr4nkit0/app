@@ -2,18 +2,28 @@ import 'package:flutter/material.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 
-/// One pending stop in the reorder list: its position, customer, address,
-/// informative scheduled time and the handle the driver drags it by.
+/// One pending stop in the reorder list: its route number, customer,
+/// address, informative scheduled time and the handle the driver drags it by.
 ///
 /// [index] is the stop's index in the list; the handle starts the drag of
 /// that index, so the tile must be a direct child of a [ReorderableListView].
+/// [number] is the route number the stop gets at that index (S4); it
+/// defaults to the index's 1-based place.
 class ReorderStopTile extends StatelessWidget {
-  const ReorderStopTile({super.key, required this.stop, required this.index});
+  const ReorderStopTile({
+    super.key,
+    required this.stop,
+    required this.index,
+    this.number,
+  });
 
   final RouteStop stop;
   final int index;
+  final int? number;
 
   static Key handleKey(String stopId) => ValueKey('reorder-handle-$stopId');
+
+  static Key numberKey(String stopId) => ValueKey('reorder-number-$stopId');
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +50,10 @@ class ReorderStopTile extends StatelessWidget {
           child: Row(
             children: [
               const SizedBox(width: 12),
-              _PositionBadge(position: index + 1),
+              _PositionBadge(
+                textKey: numberKey(stop.id),
+                position: number ?? index + 1,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -108,8 +121,9 @@ class ReorderStopTile extends StatelessWidget {
 }
 
 class _PositionBadge extends StatelessWidget {
-  const _PositionBadge({required this.position});
+  const _PositionBadge({required this.textKey, required this.position});
 
+  final Key textKey;
   final int position;
 
   @override
@@ -124,8 +138,10 @@ class _PositionBadge extends StatelessWidget {
       ),
       child: Text(
         '$position',
-        style: const TextStyle(
-          fontSize: 15,
+        key: textKey,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: position >= 100 ? 12 : 15,
           fontWeight: FontWeight.w800,
           color: MarilinColors.brandBlue,
         ),

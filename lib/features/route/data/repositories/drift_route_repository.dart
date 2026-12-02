@@ -7,6 +7,7 @@ import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/customers/domain/models/customer.address.dart';
 import 'package:app/features/customers/domain/models/preference_details.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
+import 'package:app/features/route/data/repositories/new_customer_stop.repository.dart';
 import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
@@ -19,7 +20,8 @@ import 'package:app/features/visits/domain/models/visit_outcome.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
 import 'package:app/features/visits/domain/reschedule_time.dart';
 
-class DriftRouteRepository implements RouteRepository {
+class DriftRouteRepository
+    implements RouteRepository, NewCustomerStopRepository {
   DriftRouteRepository(AppDatabase db, {DateTime Function()? now})
     : _db = db,
       _now = now ?? DateTime.now,
@@ -84,12 +86,20 @@ class DriftRouteRepository implements RouteRepository {
         for (final stop in stopRows) stop.routeStopId: stop.scheduledAt,
       };
       final rowById = {for (final stop in stopRows) stop.routeStopId: stop};
-      final sequenceById = {
-        for (final stop in stopRows) stop.routeStopId: stop.sequence,
-      };
-      final positionById = {
-        for (final stop in stopRows) stop.routeStopId: stop.position,
-      };
+      // The route number of a stop is its rank in its route's order among
+      // the listed stops. It ignores the status, so a visited stop keeps
+      // the number it had while pending (S3, S5).
+      final routeNumberById = <String, int>{};
+      final byRoute = <String, List<RouteStopTableData>>{};
+      for (final stop in stopRows) {
+        byRoute.putIfAbsent(stop.routeId, () => []).add(stop);
+      }
+      for (final routeStops in byRoute.values) {
+        routeStops.sort(_routeOrder);
+        for (var i = 0; i < routeStops.length; i++) {
+          routeNumberById[routeStops[i].routeStopId] = i + 1;
+        }
+      }
       final rescheduledToById = {
         for (final stop in stopRows)
           if (stop.rescheduledFromStopId != null)
@@ -187,37 +197,25 @@ class DriftRouteRepository implements RouteRepository {
             isCover: isCover,
             coveredDriverName: isCover ? coverRow!.coveredDriverName : null,
             timeWindow: timeWindows[custRow.customerId],
+            routeNumber: routeNumberById[stopRow.routeStopId],
           ),
         );
       }
 
-      // Pending-first, then the route position (stops without one last),
-      // then scheduledAt, then the local sequence, then id: the driver walks
-      // the route order and the time is only informative. The order must be
+      // Pending-first in the route order: position (stops without one
+      // last), then the time, then the local sequence, then id; the driver
+      // walks the route order and the time is only informative. Closed
+      // stops follow, also in the route order (L14 supersedes the
+      // visit-order choice of S5: the driver guides himself by the route
+      // number, so 1, 3, 2 visited still list 1, 2, 3). The order must be
       // total: List.sort is not stable and the query has no ORDER BY, so
-      // stops sharing a time would otherwise reshuffle on every emission, and
-      // the paginated list would repeat some stops and skip others.
+      // stops sharing a time would otherwise reshuffle on every emission,
+      // and the paginated list would repeat some stops and skip others.
       stops.sort((a, b) {
         final aPending = a.status == StopStatus.pending;
         final bPending = b.status == StopStatus.pending;
         if (aPending != bPending) return aPending ? -1 : 1;
-        final aPosition = positionById[a.id];
-        final bPosition = positionById[b.id];
-        if (aPosition != bPosition) {
-          if (aPosition == null) return 1;
-          if (bPosition == null) return -1;
-          return aPosition.compareTo(bPosition);
-        }
-        // A stop without a time is scheduled at the start of the day; it
-        // goes after the timed ones, as the server orders it.
-        if (a.hasScheduledTime != b.hasScheduledTime) {
-          return a.hasScheduledTime ? -1 : 1;
-        }
-        final byTime = a.scheduledAt.compareTo(b.scheduledAt);
-        if (byTime != 0) return byTime;
-        final bySequence = sequenceById[a.id]!.compareTo(sequenceById[b.id]!);
-        if (bySequence != 0) return bySequence;
-        return a.id.compareTo(b.id);
+        return _routeOrder(rowById[a.id]!, rowById[b.id]!);
       });
 
       return stops;
@@ -538,18 +536,30 @@ class DriftRouteRepository implements RouteRepository {
                 (t) => t.routeId.equals(routeId) & t.enabled.equals(true),
               ))
               .get();
-      // The listed stops first, in the driver's order; the rest keep
-      // their current place after them.
-      stops.sort((a, b) {
-        final aRank = rank[a.routeStopId];
-        final bRank = rank[b.routeStopId];
-        if (aRank != null || bRank != null) {
-          if (aRank == null) return 1;
-          if (bRank == null) return -1;
-          return aRank.compareTo(bRank);
+      stops.sort(_routeOrder);
+      // Closed stops keep their rank (S4, L4): the driver's order only
+      // redistributes the ranks of the open stops, the listed ones first in
+      // the driver's order, the unlisted ones after them in their current
+      // order.
+      final open =
+          stops.where((s) => s.status == StopStatus.pending.name).toList()
+            ..sort((a, b) {
+              final aRank = rank[a.routeStopId];
+              final bRank = rank[b.routeStopId];
+              if (aRank != null || bRank != null) {
+                if (aRank == null) return 1;
+                if (bRank == null) return -1;
+                return aRank.compareTo(bRank);
+              }
+              return _routeOrder(a, b);
+            });
+      final openInOrder = open.iterator;
+      for (var i = 0; i < stops.length; i++) {
+        if (stops[i].status == StopStatus.pending.name) {
+          openInOrder.moveNext();
+          stops[i] = openInOrder.current;
         }
-        return _routeOrder(a, b);
-      });
+      }
       for (var i = 0; i < stops.length; i++) {
         await (_db.update(_db.routeStopTable)
               ..where((t) => t.routeStopId.equals(stops[i].routeStopId)))
@@ -568,6 +578,171 @@ class DriftRouteRepository implements RouteRepository {
         },
       );
     }
+  }
+
+  @override
+  Future<bool> hasTodayRoute() async =>
+      (await _todayRoutesOnServer()).isNotEmpty;
+
+  /// The enabled routes of today the server already has: only those can
+  /// take a stop the app creates (L10 sends the route's server id).
+  Future<List<RouteTableData>> _todayRoutesOnServer() =>
+      (_db.select(_db.routeTable)
+            ..where(
+              (t) =>
+                  t.route_date.equals(_dateOnly(_now())) &
+                  t.enabled.equals(true) &
+                  t.serverId.isNotNull(),
+            )
+            ..orderBy([(t) => OrderingTerm.asc(t.serverId)]))
+          .get();
+
+  @override
+  Future<String?> addNewCustomerStop(String customerId, DateTime at) async {
+    final routes = await _todayRoutesOnServer();
+    if (routes.isEmpty) return null;
+
+    final stops =
+        await (_db.select(_db.routeStopTable)..where(
+              (t) =>
+                  t.routeId.isIn([for (final r in routes) r.routeId]) &
+                  t.enabled.equals(true),
+            ))
+            .get();
+    final anchor = await _openVisitStop(stops) ?? await _closedLast(stops);
+    final routeId = anchor?.routeId ?? routes.first.routeId;
+    final routeStops = stops.where((s) => s.routeId == routeId).toList()
+      ..sort(_routeOrder);
+
+    final maxSequence = _db.routeStopTable.sequence.max();
+    final last =
+        await (_db.selectOnly(_db.routeStopTable)
+              ..addColumns([maxSequence])
+              ..where(_db.routeStopTable.routeId.equals(routeId)))
+            .map((r) => r.read(maxSequence))
+            .getSingle();
+    final primary =
+        await (_db.select(_db.customerAddressTable)..where(
+              (t) =>
+                  t.customerId.equals(customerId) &
+                  t.isPrimary.equals(true) &
+                  t.enabled.equals(true),
+            ))
+            .getSingleOrNull();
+    final time =
+        '${at.hour.toString().padLeft(2, '0')}:'
+        '${at.minute.toString().padLeft(2, '0')}:00';
+    final created = await _db
+        .into(_db.routeStopTable)
+        .insertReturning(
+          RouteStopTableCompanion.insert(
+            routeId: routeId,
+            customerId: customerId,
+            customerAddressId: Value(primary?.addressId),
+            sequence: (last ?? 0) + 1,
+            scheduledAt: at,
+            scheduledTime: Value(time),
+          ),
+        );
+    await _queue.enqueue(
+      entity: PendingEntity.routeStop,
+      entityId: created.routeStopId,
+      action: PendingAction.insert,
+      payload: {
+        'routeStopId': created.routeStopId,
+        'customerId': customerId,
+        'scheduledTime': time,
+      },
+    );
+
+    // Right after the stop being attended, else the stop closed last; the
+    // pending stops before it in the route stay before the new one. The route order then shifts the rest
+    // and is queued with the new stop in place (L10).
+    final anchorIndex = anchor == null ? -1 : routeStops.indexOf(anchor);
+    final pending = [
+      for (var i = 0; i < routeStops.length; i++)
+        if (routeStops[i].status == StopStatus.pending.name)
+          (i, routeStops[i].routeStopId),
+    ];
+    await reorderDayStops([
+      for (final (i, id) in pending)
+        if (i <= anchorIndex) id,
+      created.routeStopId,
+      for (final (i, id) in pending)
+        if (i > anchorIndex) id,
+    ]);
+    return created.routeStopId;
+  }
+
+  /// The stop of [stops] whose visit is open (T8 A2): still pending, with
+  /// no visit recorded (it is recorded when the visit closes) and something
+  /// already recorded in it (a sale, a payment, a rental delivery, a
+  /// container movement, a balance correction or a rental quantity change
+  /// carrying the stop's id). The latest activity wins when there are
+  /// several; null when there is none.
+  Future<RouteStopTableData?> _openVisitStop(
+    List<RouteStopTableData> stops,
+  ) async {
+    final pending = {
+      for (final s in stops)
+        if (s.status == StopStatus.pending.name) s.routeStopId: s,
+    };
+    if (pending.isEmpty) return null;
+    final ids = pending.keys.toList();
+    final marks = List.filled(ids.length, '?').join(', ');
+    final rows = await _db
+        .customSelect(
+          'WITH activity(stop_id, at) AS ('
+          'SELECT visit_id, created_at FROM sales '
+          'UNION ALL SELECT visit_id, created_at FROM payments '
+          'UNION ALL SELECT visit_id, created_at FROM rental_deliveries '
+          'UNION ALL SELECT visit_id, created_at FROM container_movements '
+          'UNION ALL SELECT visit_id, created_at FROM balance_corrections '
+          'UNION ALL SELECT visit_id, created_at '
+          'FROM customer_rental_quantity_changes) '
+          'SELECT a.stop_id AS id, MAX(a.at) AS last_at FROM activity a '
+          'WHERE a.stop_id IN ($marks) AND NOT EXISTS '
+          '(SELECT 1 FROM visits v WHERE v.route_stop_id = a.stop_id) '
+          'GROUP BY a.stop_id ORDER BY last_at DESC LIMIT 1',
+          variables: [for (final id in ids) Variable.withString(id)],
+        )
+        .get();
+    return rows.isEmpty ? null : pending[rows.first.read<String>('id')];
+  }
+
+  /// The stop of [stops] closed most recently: the same close time the
+  /// route lists closed stops by (S5), the stop's own one or else its
+  /// latest visit's arrival. Null when none is closed.
+  Future<RouteStopTableData?> _closedLast(
+    List<RouteStopTableData> stops,
+  ) async {
+    if (stops.isEmpty) return null;
+    final visits =
+        await (_db.select(_db.visitTable)..where(
+              (t) => t.routeStopId.isIn([for (final s in stops) s.routeStopId]),
+            ))
+            .get();
+    final visitedAt = <String, DateTime>{};
+    for (final v in visits) {
+      final current = visitedAt[v.routeStopId];
+      if (current == null || v.arrived_at.isAfter(current)) {
+        visitedAt[v.routeStopId] = v.arrived_at;
+      }
+    }
+    RouteStopTableData? latest;
+    DateTime? latestAt;
+    for (final stop in stops) {
+      final closed =
+          stop.status != StopStatus.pending.name ||
+          visitedAt.containsKey(stop.routeStopId);
+      final closedAt = stop.visitedAt ?? visitedAt[stop.routeStopId];
+      if (!closed || closedAt == null) continue;
+      if (latestAt == null || closedAt.isAfter(latestAt)) {
+        latest = stop;
+        latestAt = closedAt;
+      }
+    }
+    return latest;
   }
 
   /// The route order without the pending-first rule: position (stops

@@ -88,6 +88,16 @@ class VisitSessionState {
   /// Only a visit without deliveries can be rescheduled.
   bool get triggersReschedule => !hasDeliveries && isRescheduleSelected;
 
+  /// Why the visit cannot close to disable its customer (S6, L7); null
+  /// when it can. The customer is disabled only from a visit where nothing
+  /// was chosen nor delivered: it then closes without an outcome, keeping
+  /// its payments and returns.
+  VisitDisableBlocker? get disableBlocker {
+    if (hasDeliveries) return VisitDisableBlocker.delivery;
+    if (selectedOutcome != null) return VisitDisableBlocker.outcome;
+    return null;
+  }
+
   StopStatus get nextStatus =>
       triggersReschedule ? StopStatus.absent : StopStatus.done;
 
@@ -131,6 +141,15 @@ class VisitSessionState {
     hasPayments: hasPayments ?? this.hasPayments,
     hasRentalDeliveries: hasRentalDeliveries ?? this.hasRentalDeliveries,
   );
+}
+
+/// Why "Dar de baja" cannot close the visit (S6, L7).
+enum VisitDisableBlocker {
+  /// A sale or a rental delivery was made in the visit.
+  delivery,
+
+  /// An outcome without sale was chosen.
+  outcome,
 }
 
 /// How [VisitSession.close] ended.
@@ -301,10 +320,19 @@ class VisitSession extends Notifier<VisitSessionState> {
   }
 
   /// Records the visit and closes, or reschedules, its stop.
-  Future<VisitCloseResult> close({String observations = ''}) async {
+  ///
+  /// [toDisable] closes a visit where nothing was chosen nor delivered,
+  /// without an outcome, before its customer is disabled (S6, L7).
+  Future<VisitCloseResult> close({
+    String observations = '',
+    bool toDisable = false,
+  }) async {
     final current = state;
     final stop = ref.read(routeStopByIdProvider(stopId));
-    if (current.isClosing || !current.canClose || stop == null) {
+    final allowed = toDisable
+        ? current.disableBlocker == null
+        : current.canClose;
+    if (current.isClosing || !allowed || stop == null) {
       return const VisitCloseRejected();
     }
 
@@ -345,7 +373,7 @@ class VisitSession extends Notifier<VisitSessionState> {
           .execute(
             stopId: stop.id,
             customerId: stop.customer.id,
-            visitType: current.visitType,
+            visitType: toDisable ? VisitType.visit : current.visitType,
             nextStatus: current.nextStatus,
             outcomeId: current.hasDeliveries
                 ? null

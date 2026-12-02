@@ -49,6 +49,12 @@ class RouteStop {
   /// one with a start and an end (S7).
   final StopTimeWindow? timeWindow;
 
+  /// The stop's 1-based number in the route order (position, then time,
+  /// then download order). It does not change when the stop is visited, so
+  /// the driver keeps the reference to the original order; null when the
+  /// stop was not read from a route.
+  final int? routeNumber;
+
   /// The time shown on the stop: the customer's window, else the scheduled
   /// time as "HH:mm"; null when there is neither.
   String? get timeLabel {
@@ -76,6 +82,7 @@ class RouteStop {
     this.isCover = false,
     this.coveredDriverName,
     this.timeWindow,
+    this.routeNumber,
   });
 
   RouteStop copyWith({StopStatus? status}) => RouteStop(
@@ -95,5 +102,6 @@ class RouteStop {
     isCover: isCover,
     coveredDriverName: coveredDriverName,
     timeWindow: timeWindow,
+    routeNumber: routeNumber,
   );
 }

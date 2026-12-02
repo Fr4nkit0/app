@@ -137,9 +137,10 @@ void main() {
     expect(order['stops'], [
       {'uuid': rescheduled},
       {'id': 71},
-      {'id': 70},
-      // Listed after the driver's ones: it is not on screen any more.
+      // Closed (rescheduled) stops keep their route number on a reorder
+      // (field-test-4 S4): the driver's stops fill the other places.
       {'id': 72},
+      {'id': 70},
     ]);
     expect((await orderChanges()).map((c) => c.status), ['sent', 'sent']);
   });

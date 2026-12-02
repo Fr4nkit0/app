@@ -37,6 +37,8 @@ import 'package:app/features/payments/presentation/providers/payment_repository_
 import 'package:app/features/payments/presentation/register_debt_payment.dart';
 import 'package:app/features/rentals/presentation/widgets/customer_rental_section.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
+import 'package:app/features/rentals/domain/models/customer_rental.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 
 /// The tabs under the profile header, in order.
 enum _ProfileTab {
@@ -70,6 +72,22 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   /// The records last shown, kept while a larger page loads.
   List<CustomerRecord>? _shownRecords;
 
+  /// Whether [customerId] has an active rental, for the disable warning
+  /// (S9). The screen keeps the rentals live; while they are still loading
+  /// the read waits for them. Rentals that cannot be read count as none:
+  /// the warning is informative and must not stop the disable.
+  Future<bool> _hasActiveRental(String customerId) async {
+    final rentalsProvider = customerActiveRentalsProvider(customerId);
+    try {
+      final List<CustomerRental> rentals =
+          ref.read(rentalsProvider).value ??
+          await ref.read(rentalsProvider.future);
+      return rentals.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Disabling is allowed with a stop today; the dialog only warns about it.
   Future<void> _disable(Customer customer) async {
     final hasStopToday =
@@ -78,10 +96,13 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
             .value
             ?.any((s) => s.customer.id == customer.id) ??
         false;
+    final hasActiveRental = await _hasActiveRental(customer.id);
+    if (!mounted) return;
     final confirmed = await confirmDisableCustomer(
       context,
       customerName: customer.name,
       hasStopToday: hasStopToday,
+      hasActiveRental: hasActiveRental,
     );
     if (!confirmed || !mounted) return;
 
@@ -104,6 +125,8 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     final customerAsync = ref.watch(customerByIdProvider(widget.customerId));
     // Kept live so the disable dialog knows about today's stop.
     ref.watch(routeAllStopsProvider);
+    // Kept live so the disable dialog knows about an active rental (S9).
+    ref.watch(customerActiveRentalsProvider(widget.customerId));
 
     // Every address or preference write re-emits the customer list, which
     // reloads this provider; keeping the shown customer keeps the scroll view

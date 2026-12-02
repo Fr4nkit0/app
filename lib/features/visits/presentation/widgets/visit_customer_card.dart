@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/features/customers/domain/models/customer_number.dart';
 
 class VisitCustomerCard extends StatelessWidget {
   const VisitCustomerCard({
@@ -10,15 +11,25 @@ class VisitCustomerCard extends StatelessWidget {
     this.phone,
     this.onWhatsAppLongPress,
     this.onEdit,
+    this.customerNumber,
+    this.onOpenProfile,
   });
 
   final String customerName;
+
+  /// The number drivers know the customer by, shown as "#152"; hidden
+  /// while the customer has none (created on the device, not pushed yet).
+  final int? customerNumber;
   final String formattedAddress;
   final String? phone;
   final VoidCallback? onWhatsAppLongPress;
 
   /// Opens the edit of this customer; no edit button when null.
   final VoidCallback? onEdit;
+
+  /// Opens the customer profile when the name or number is tapped; the
+  /// name is plain text when null.
+  final VoidCallback? onOpenProfile;
 
   static const _editButtonSize = 48.0;
 
@@ -49,32 +60,48 @@ class VisitCustomerCard extends StatelessWidget {
               // Mirrors the edit button so the name stays centered.
               if (onEdit != null) const SizedBox(width: _editButtonSize),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text(
-                      'CLIENTE ACTUAL',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: context.marilin.textMuted.withValues(alpha: 0.9),
-                        letterSpacing: 1.0,
+                child: _ProfileLink(
+                  onTap: onOpenProfile,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        'CLIENTE ACTUAL',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: context.marilin.textMuted.withValues(
+                            alpha: 0.9,
+                          ),
+                          letterSpacing: 1.0,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      customerName,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: context.marilin.ink,
-                        letterSpacing: -0.5,
+                      const SizedBox(height: 6),
+                      Text(
+                        customerName,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color: context.marilin.ink,
+                          letterSpacing: -0.5,
+                        ),
                       ),
-                    ),
-                  ],
+                      if (customerNumber case final number?) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          CustomerNumber.format(number),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: context.marilin.textMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
               if (onEdit != null)
@@ -157,6 +184,32 @@ class VisitCustomerCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Makes the customer's name a link to the profile when [onTap] is set.
+class _ProfileLink extends StatelessWidget {
+  const _ProfileLink({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tap = onTap;
+    if (tap == null) return child;
+    return Semantics(
+      button: true,
+      label: 'Ver perfil del cliente',
+      child: InkWell(
+        onTap: tap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: child,
+        ),
       ),
     );
   }

@@ -22,6 +22,7 @@ import 'package:app/features/visits/domain/models/visit_outcome.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
 import 'package:app/features/visits/presentation/providers/visit_repository_provider.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
+import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
 
 import '../../../support/container_types.dart';
 
@@ -200,7 +201,7 @@ void main() {
 
   group('records of a visit (S8)', () {
     testWidgets('a closed visit lists its sales, payments and returns, '
-        'without the payments that settle a sale', (tester) async {
+        'including the payment that settled a sale (L14)', (tester) async {
       await pumpVisit(
         tester,
         _closed(const VisitSummary(outcome: _refused)),
@@ -216,8 +217,75 @@ void main() {
       expect(find.text('Venta registrada'), findsOneWidget);
       expect(find.text('Cobro registrado'), findsOneWidget);
       expect(find.text('\$2.000'), findsOneWidget);
+      expect(find.text('Cobro de la venta'), findsOneWidget);
+      // The sale total and the payment that settled it.
+      expect(find.text('\$5.700'), findsNWidgets(2));
       expect(find.text('Devolución de envases'), findsOneWidget);
       expect(find.text('2 × Bidón 20L\n1 × Sifón 1.5L'), findsOneWidget);
+    });
+
+    testWidgets('a cash sale with a debt payment lists both payments, like '
+        'Historial (L14)', (tester) async {
+      final sale = Sale(
+        id: 'sale-1',
+        customer: _customer,
+        items: const [
+          SaleItem(
+            product: Product(
+              id: 'p-1',
+              name: 'Bidón 20L',
+              unitLabel: 'u',
+              price: 3800,
+            ),
+            quantity: 3,
+          ),
+        ],
+        total: 11400,
+        paymentMethod: PaymentMethod.cash,
+        date: DateTime(2026, 10, 29, 10),
+        visitId: 's-1',
+      );
+      await pumpVisit(
+        tester,
+        _closed(
+          const VisitSummary(
+            salesTotal: 11400,
+            saleMethods: [PaymentMethod.cash],
+          ),
+        ),
+        sales: [sale],
+        payments: [
+          _payment(amount: 485400),
+          _payment(saleId: 'sale-1', amount: 11400),
+        ],
+      );
+
+      Finder tile(String title) => find.ancestor(
+        of: find.text(title),
+        matching: find.byType(VisitRecordTile),
+      );
+      expect(find.byType(VisitRecordTile), findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: tile('Cobro registrado'),
+          matching: find.text('\$485.400'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: tile('Cobro de la venta'),
+          matching: find.text('\$11.400'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: tile('Cobro de la venta'),
+          matching: find.text('Efectivo'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('an open visit lists a payment made before any sale', (
