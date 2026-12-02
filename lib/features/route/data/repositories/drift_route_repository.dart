@@ -84,12 +84,20 @@ class DriftRouteRepository implements RouteRepository {
         for (final stop in stopRows) stop.routeStopId: stop.scheduledAt,
       };
       final rowById = {for (final stop in stopRows) stop.routeStopId: stop};
-      final sequenceById = {
-        for (final stop in stopRows) stop.routeStopId: stop.sequence,
-      };
-      final positionById = {
-        for (final stop in stopRows) stop.routeStopId: stop.position,
-      };
+      // The route number of a stop is its rank in its route's order among
+      // the listed stops. It ignores the status, so a visited stop keeps
+      // the number it had while pending (S3, S5).
+      final routeNumberById = <String, int>{};
+      final byRoute = <String, List<RouteStopTableData>>{};
+      for (final stop in stopRows) {
+        byRoute.putIfAbsent(stop.routeId, () => []).add(stop);
+      }
+      for (final routeStops in byRoute.values) {
+        routeStops.sort(_routeOrder);
+        for (var i = 0; i < routeStops.length; i++) {
+          routeNumberById[routeStops[i].routeStopId] = i + 1;
+        }
+      }
       final rescheduledToById = {
         for (final stop in stopRows)
           if (stop.rescheduledFromStopId != null)
@@ -187,37 +195,36 @@ class DriftRouteRepository implements RouteRepository {
             isCover: isCover,
             coveredDriverName: isCover ? coverRow!.coveredDriverName : null,
             timeWindow: timeWindows[custRow.customerId],
+            routeNumber: routeNumberById[stopRow.routeStopId],
           ),
         );
       }
 
-      // Pending-first, then the route position (stops without one last),
-      // then scheduledAt, then the local sequence, then id: the driver walks
-      // the route order and the time is only informative. The order must be
-      // total: List.sort is not stable and the query has no ORDER BY, so
-      // stops sharing a time would otherwise reshuffle on every emission, and
-      // the paginated list would repeat some stops and skip others.
+      // Pending-first in the route order: position (stops without one
+      // last), then the time, then the local sequence, then id; the driver
+      // walks the route order and the time is only informative. Closed
+      // stops follow in the order they were closed (S5), each keeping its
+      // route number. The order must be total: List.sort is not stable and
+      // the query has no ORDER BY, so stops sharing a time would otherwise
+      // reshuffle on every emission, and the paginated list would repeat
+      // some stops and skip others.
+      DateTime? closedAt(RouteStop stop) =>
+          rowById[stop.id]!.visitedAt ?? stop.visit?.arrivedAt;
       stops.sort((a, b) {
         final aPending = a.status == StopStatus.pending;
         final bPending = b.status == StopStatus.pending;
         if (aPending != bPending) return aPending ? -1 : 1;
-        final aPosition = positionById[a.id];
-        final bPosition = positionById[b.id];
-        if (aPosition != bPosition) {
-          if (aPosition == null) return 1;
-          if (bPosition == null) return -1;
-          return aPosition.compareTo(bPosition);
+        if (!aPending) {
+          final aAt = closedAt(a);
+          final bAt = closedAt(b);
+          if (aAt != bAt) {
+            if (aAt == null) return 1;
+            if (bAt == null) return -1;
+            final byClose = aAt.compareTo(bAt);
+            if (byClose != 0) return byClose;
+          }
         }
-        // A stop without a time is scheduled at the start of the day; it
-        // goes after the timed ones, as the server orders it.
-        if (a.hasScheduledTime != b.hasScheduledTime) {
-          return a.hasScheduledTime ? -1 : 1;
-        }
-        final byTime = a.scheduledAt.compareTo(b.scheduledAt);
-        if (byTime != 0) return byTime;
-        final bySequence = sequenceById[a.id]!.compareTo(sequenceById[b.id]!);
-        if (bySequence != 0) return bySequence;
-        return a.id.compareTo(b.id);
+        return _routeOrder(rowById[a.id]!, rowById[b.id]!);
       });
 
       return stops;
@@ -538,18 +545,30 @@ class DriftRouteRepository implements RouteRepository {
                 (t) => t.routeId.equals(routeId) & t.enabled.equals(true),
               ))
               .get();
-      // The listed stops first, in the driver's order; the rest keep
-      // their current place after them.
-      stops.sort((a, b) {
-        final aRank = rank[a.routeStopId];
-        final bRank = rank[b.routeStopId];
-        if (aRank != null || bRank != null) {
-          if (aRank == null) return 1;
-          if (bRank == null) return -1;
-          return aRank.compareTo(bRank);
+      stops.sort(_routeOrder);
+      // Closed stops keep their rank (S4, L4): the driver's order only
+      // redistributes the ranks of the open stops, the listed ones first in
+      // the driver's order, the unlisted ones after them in their current
+      // order.
+      final open =
+          stops.where((s) => s.status == StopStatus.pending.name).toList()
+            ..sort((a, b) {
+              final aRank = rank[a.routeStopId];
+              final bRank = rank[b.routeStopId];
+              if (aRank != null || bRank != null) {
+                if (aRank == null) return 1;
+                if (bRank == null) return -1;
+                return aRank.compareTo(bRank);
+              }
+              return _routeOrder(a, b);
+            });
+      final openInOrder = open.iterator;
+      for (var i = 0; i < stops.length; i++) {
+        if (stops[i].status == StopStatus.pending.name) {
+          openInOrder.moveNext();
+          stops[i] = openInOrder.current;
         }
-        return _routeOrder(a, b);
-      });
+      }
       for (var i = 0; i < stops.length; i++) {
         await (_db.update(_db.routeStopTable)
               ..where((t) => t.routeStopId.equals(stops[i].routeStopId)))

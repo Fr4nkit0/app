@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../../../support/seed_customers.dart';
 import 'package:drift/native.dart';
 import 'package:drift/drift.dart' as drift;
@@ -1650,6 +1652,205 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 30));
 
       expect(emissions.last.single.timeLabel, '08:15 – 10:30');
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // Route number and visited order (field test 4: S3, S4, S5)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  group('route number (S3–S5)', () {
+    const customers = [
+      'mock-customer-1',
+      'mock-customer-2',
+      'mock-customer-3',
+      'mock-customer-4',
+    ];
+
+    /// Today's route with [count] pending stops `stop-1`..`stop-N` at
+    /// positions 1..N.
+    Future<void> seedRoute(int count) async {
+      await insertRoute('route-today', todayStr);
+      final now = DateTime.now();
+      for (var i = 1; i <= count; i++) {
+        await insertStop(
+          stopId: 'stop-$i',
+          routeId: 'route-today',
+          customerId: customers[(i - 1) % customers.length],
+          sequence: i,
+          position: i,
+          scheduledAt: DateTime(now.year, now.month, now.day, 8, 0),
+        );
+      }
+    }
+
+    /// Closes [stopId] as done at [at], as the visit close does.
+    Future<void> closeAt(String stopId, DateTime at) =>
+        (db.update(
+          db.routeStopTable,
+        )..where((t) => t.routeStopId.equals(stopId))).write(
+          RouteStopTableCompanion(
+            status: const drift.Value('done'),
+            visitedAt: drift.Value(at),
+          ),
+        );
+
+    DateTime todayAt(int hour, int minute) {
+      final now = DateTime.now();
+      return DateTime(now.year, now.month, now.day, hour, minute);
+    }
+
+    Future<List<(String, int?)>> listed() async => [
+      for (final s in await sut.watchDayStops().first) (s.id, s.routeNumber),
+    ];
+
+    Future<Map<String, int?>> positions() async => {
+      for (final r in await db.select(db.routeStopTable).get())
+        r.routeStopId: r.position,
+    };
+
+    Future<Map<String, dynamic>> queuedOrder() async {
+      final queued = await db.select(db.pendingChangeTable).get();
+      expect(queued, hasLength(1));
+      expect(queued.single.entity, 'route_stop_order');
+      return jsonDecode(queued.single.payload!) as Map<String, dynamic>;
+    }
+
+    test('each stop carries its route number, kept after visits out of '
+        'sequence; visited go last in the order they were visited', () async {
+      await seedRoute(5);
+      expect(await listed(), [
+        ('stop-1', 1),
+        ('stop-2', 2),
+        ('stop-3', 3),
+        ('stop-4', 4),
+        ('stop-5', 5),
+      ]);
+
+      await closeAt('stop-1', todayAt(9, 0));
+      await closeAt('stop-3', todayAt(9, 10));
+      expect(await listed(), [
+        ('stop-2', 2),
+        ('stop-4', 4),
+        ('stop-5', 5),
+        ('stop-1', 1),
+        ('stop-3', 3),
+      ]);
+
+      await closeAt('stop-2', todayAt(9, 20));
+      expect(await listed(), [
+        ('stop-4', 4),
+        ('stop-5', 5),
+        ('stop-1', 1),
+        ('stop-3', 3),
+        ('stop-2', 2),
+      ]);
+    });
+
+    test('a closed stop without a close time is ordered by its visit '
+        'arrival', () async {
+      await seedRoute(3);
+      for (final (stopId, customer, minute) in [
+        ('stop-1', 'mock-customer-1', 30),
+        ('stop-2', 'mock-customer-2', 5),
+      ]) {
+        await (db.update(db.routeStopTable)
+              ..where((t) => t.routeStopId.equals(stopId)))
+            .write(const RouteStopTableCompanion(status: drift.Value('done')));
+        await db
+            .into(db.visitTable)
+            .insert(
+              VisitTableCompanion.insert(
+                routeStopId: stopId,
+                customerId: customer,
+                visitType: 'sale',
+                arrived_at: todayAt(9, minute),
+              ),
+            );
+      }
+
+      expect(await listed(), [('stop-3', 3), ('stop-2', 2), ('stop-1', 1)]);
+    });
+
+    test('a reorder after 10 visits numbers the pending from 11 and keeps '
+        'the visited numbers', () async {
+      await seedRoute(13);
+      for (var i = 1; i <= 10; i++) {
+        await closeAt('stop-$i', todayAt(8, i));
+      }
+
+      await sut.reorderDayStops([
+        'stop-13',
+        'stop-11',
+        'stop-12',
+        for (var i = 1; i <= 10; i++) 'stop-$i',
+      ]);
+
+      expect(await positions(), {
+        for (var i = 1; i <= 10; i++) 'stop-$i': i,
+        'stop-13': 11,
+        'stop-11': 12,
+        'stop-12': 13,
+      });
+      expect((await listed()).take(3), [
+        ('stop-13', 11),
+        ('stop-11', 12),
+        ('stop-12', 13),
+      ]);
+      expect((await queuedOrder())['stops'], [
+        for (var i = 1; i <= 10; i++) 'stop-$i',
+        'stop-13',
+        'stop-11',
+        'stop-12',
+      ]);
+    });
+
+    test(
+      'a reorder with 1 and 3 visited gives the pending 2, 4 and 5',
+      () async {
+        await seedRoute(5);
+        await closeAt('stop-1', todayAt(9, 0));
+        await closeAt('stop-3', todayAt(9, 10));
+
+        await sut.reorderDayStops(['stop-5', 'stop-4', 'stop-2']);
+
+        expect(await positions(), {
+          'stop-1': 1,
+          'stop-5': 2,
+          'stop-3': 3,
+          'stop-4': 4,
+          'stop-2': 5,
+        });
+        expect(await listed(), [
+          ('stop-5', 2),
+          ('stop-4', 4),
+          ('stop-2', 5),
+          ('stop-1', 1),
+          ('stop-3', 3),
+        ]);
+        expect((await queuedOrder())['stops'], [
+          'stop-1',
+          'stop-5',
+          'stop-3',
+          'stop-4',
+          'stop-2',
+        ]);
+      },
+    );
+
+    test('a reorder without visited stops still numbers 1..N and queues the '
+        'same snapshot shape', () async {
+      await seedRoute(3);
+
+      await sut.reorderDayStops(['stop-2', 'stop-3', 'stop-1']);
+
+      expect(await positions(), {'stop-2': 1, 'stop-3': 2, 'stop-1': 3});
+      expect(await listed(), [('stop-2', 1), ('stop-3', 2), ('stop-1', 3)]);
+      final payload = await queuedOrder();
+      expect(payload.keys.toSet(), {'uuid', 'stops', 'applyToTemplate'});
+      expect(payload['stops'], ['stop-2', 'stop-3', 'stop-1']);
+      expect(payload['applyToTemplate'], isFalse);
+      expect(payload['uuid'], isA<String>());
     });
   });
 }
