@@ -168,6 +168,38 @@ void main() {
     );
   });
 
+  test(
+    'attending stop 4 (a payment taken, the visit not closed yet), the '
+    'new customer gets route number 5 and stop 5 becomes 6 (T8 A2)',
+    () async {
+      await addRoute();
+      await addStops(6, closedAt: {1: 1, 2: 2, 3: 3});
+      await db
+          .into(db.paymentTable)
+          .insert(
+            PaymentTableCompanion.insert(
+              paymentId: const drift.Value('pay-4'),
+              customerId: 'c-old',
+              amount: 450,
+              paymentMethod: 'EFECTIVO',
+              visitId: const drift.Value('s-4'),
+            ),
+          );
+
+      final result = await useCase().execute(newCustomer());
+
+      expect(await routeNumbers(), {
+        's-1': 1,
+        's-2': 2,
+        's-3': 3,
+        's-4': 4,
+        result.stopId!: 5,
+        's-5': 6,
+        's-6': 7,
+      });
+    },
+  );
+
   test('visits out of route order: the new stop follows the stop visited '
       'last and pending stops keep the numbers left', () async {
     await addRoute();

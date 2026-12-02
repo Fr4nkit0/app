@@ -620,7 +620,7 @@ class DriftRouteRepository
                   t.enabled.equals(true),
             ))
             .get();
-    final anchor = await _closedLast(stops);
+    final anchor = await _openVisitStop(stops) ?? await _closedLast(stops);
     final routeId = anchor?.routeId ?? routes.first.routeId;
     final routeStops = stops.where((s) => s.routeId == routeId).toList()
       ..sort(_routeOrder);
@@ -666,8 +666,8 @@ class DriftRouteRepository
       },
     );
 
-    // Right after the stop closed last; the pending stops before it in the
-    // route stay before the new one. The route order then shifts the rest
+    // Right after the stop being attended, else the stop closed last; the
+    // pending stops before it in the route stay before the new one. The route order then shifts the rest
     // and is queued with the new stop in place (L10).
     final anchorIndex = anchor == null ? -1 : routeStops.indexOf(anchor);
     final pending = [
@@ -683,6 +683,42 @@ class DriftRouteRepository
         if (i > anchorIndex) id,
     ]);
     return created.routeStopId;
+  }
+
+  /// The stop of [stops] whose visit is open (T8 A2): still pending, with
+  /// no visit recorded (it is recorded when the visit closes) and something
+  /// already recorded in it (a sale, a payment, a rental delivery, a
+  /// container movement, a balance correction or a rental quantity change
+  /// carrying the stop's id). The latest activity wins when there are
+  /// several; null when there is none.
+  Future<RouteStopTableData?> _openVisitStop(
+    List<RouteStopTableData> stops,
+  ) async {
+    final pending = {
+      for (final s in stops)
+        if (s.status == StopStatus.pending.name) s.routeStopId: s,
+    };
+    if (pending.isEmpty) return null;
+    final ids = pending.keys.toList();
+    final marks = List.filled(ids.length, '?').join(', ');
+    final rows = await _db
+        .customSelect(
+          'WITH activity(stop_id, at) AS ('
+          'SELECT visit_id, created_at FROM sales '
+          'UNION ALL SELECT visit_id, created_at FROM payments '
+          'UNION ALL SELECT visit_id, created_at FROM rental_deliveries '
+          'UNION ALL SELECT visit_id, created_at FROM container_movements '
+          'UNION ALL SELECT visit_id, created_at FROM balance_corrections '
+          'UNION ALL SELECT visit_id, created_at '
+          'FROM customer_rental_quantity_changes) '
+          'SELECT a.stop_id AS id, MAX(a.at) AS last_at FROM activity a '
+          'WHERE a.stop_id IN ($marks) AND NOT EXISTS '
+          '(SELECT 1 FROM visits v WHERE v.route_stop_id = a.stop_id) '
+          'GROUP BY a.stop_id ORDER BY last_at DESC LIMIT 1',
+          variables: [for (final id in ids) Variable.withString(id)],
+        )
+        .get();
+    return rows.isEmpty ? null : pending[rows.first.read<String>('id')];
   }
 
   /// The stop of [stops] closed most recently: the same close time the

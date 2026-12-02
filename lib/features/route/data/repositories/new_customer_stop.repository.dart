@@ -6,8 +6,9 @@ abstract interface class NewCustomerStopRepository {
   Future<bool> hasTodayRoute();
 
   /// Adds a pending stop of [customerId] at [at] to today's route, right
-  /// after the stop closed most recently (the one being attended), or first
-  /// among the pending stops when none was closed yet; the pending stops
+  /// after the stop being attended (a pending stop whose open visit has
+  /// something recorded), else after the stop closed most recently, or
+  /// first among the pending stops when none was closed yet; the pending stops
   /// after it move one place down, closed stops keep theirs. Queues the
   /// stop and the route's new order.
   ///

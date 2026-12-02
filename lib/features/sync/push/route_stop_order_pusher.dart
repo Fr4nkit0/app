@@ -11,7 +11,9 @@ import 'entity_pusher.dart';
 /// the last order it receives). A snapshot that also rewrites the driver's
 /// pile for the coming weekdays is never dropped by a later today-only one. A stop travels by its server id, or by its
 /// client uuid when the server does not have it yet (a reschedule sent in
-/// the same request, which the server processes after `route_stops`).
+/// the same request, which the server processes after `route_stops`). A
+/// stop disabled on the device since the snapshot was taken (a rejected new
+/// customer's stop, T8 A1) is left out.
 class RouteStopOrderPusher implements EntityPusher {
   RouteStopOrderPusher(this._db);
 
@@ -75,9 +77,11 @@ class RouteStopOrderPusher implements EntityPusher {
       for (final id in change.payload?['stops'] as List? ?? const [])
         id as String,
     ];
-    final rows = await (_db.select(
-      _db.routeStopTable,
-    )..where((t) => t.routeStopId.isIn(stopIds))).get();
+    final rows =
+        await (_db.select(_db.routeStopTable)..where(
+              (t) => t.routeStopId.isIn(stopIds) & t.enabled.equals(true),
+            ))
+            .get();
     final serverIdOf = {for (final r in rows) r.routeStopId: r.serverId};
     final uuid = change.payload?['uuid'] as String? ?? '$routeId-${change.id}';
     return PushRecord(

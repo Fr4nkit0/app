@@ -9,8 +9,17 @@ import 'package:uuid/uuid.dart';
 import 'customer_form_state.dart';
 
 class CustomerForm extends Notifier<CustomerFormState> {
+  bool? _joinedTodayRoute;
+
+  /// After a save for today ([submitForToday]), whether the customer got a
+  /// stop on today's route, as the use case answered (T8 A3); null before
+  /// that save or after a plain [submit]. Set before
+  /// [CustomerFormState.isSuccess], so a success listener reads it.
+  bool? get joinedTodayRoute => _joinedTodayRoute;
+
   @override
   CustomerFormState build() {
+    _joinedTodayRoute = null;
     return CustomerFormState(
       preferences: [
         CustomerPreference(
@@ -204,14 +213,18 @@ class CustomerForm extends Notifier<CustomerFormState> {
             .toList(),
       );
 
-      final stored = visitToday
-          ? (await ref
-                    .read(createCustomerForTodayUseCaseProvider)
-                    .execute(customer, opening: state.openingBalance))
-                .customer
-          : await ref
-                .read(createCustomerUseCaseProvider)
-                .execute(customer, opening: state.openingBalance);
+      final Customer stored;
+      if (visitToday) {
+        final result = await ref
+            .read(createCustomerForTodayUseCaseProvider)
+            .execute(customer, opening: state.openingBalance);
+        _joinedTodayRoute = result.stopId != null;
+        stored = result.customer;
+      } else {
+        stored = await ref
+            .read(createCustomerUseCaseProvider)
+            .execute(customer, opening: state.openingBalance);
+      }
 
       state = state.copyWith(
         isSubmitting: false,

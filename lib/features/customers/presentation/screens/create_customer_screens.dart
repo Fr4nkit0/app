@@ -85,7 +85,9 @@ class _CreateCustomerScreenState extends ConsumerState<CreateCustomerScreen> {
       if (next == true) {
         if (!_joinsToday) {
           TopToast.showSuccess(context, 'Cliente guardado exitosamente');
-        } else if (ref.read(todayRouteJoinableProvider).value == true) {
+        } else if (ref.read(customerFormProvider.notifier).joinedTodayRoute ==
+            true) {
+          // What the use case did, not what the form expected (T8 A3).
           TopToast.showSuccess(context, 'Cliente sumado a tu ruta de hoy');
         } else {
           TopToast.showWarning(

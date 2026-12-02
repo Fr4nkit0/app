@@ -227,8 +227,12 @@ void main() {
     },
   );
 
+  Future<RouteStopTableData> stopRow(String id) => (db.select(
+    db.routeStopTable,
+  )..where((t) => t.routeStopId.equals(id))).getSingle();
+
   group('a new stop the server rejects shows its reason like other '
-      'rejected records and stays on the route', () {
+      'rejected records and leaves the route (T8 A1)', () {
     for (final (code, error) in [
       ('route_not_today', 'La ruta no es tu ruta despachada de hoy.'),
       ('customer_not_found', 'El cliente referido no existe.'),
@@ -258,13 +262,114 @@ void main() {
           db.customerTable,
         )..where((t) => t.customerId.equals('c-new'))).getSingle();
         expect(customer.serverId, isNotNull);
-        // Like a rejected reschedule, the stop is not rolled back.
-        final stop = await (db.select(
-          db.routeStopTable,
-        )..where((t) => t.routeStopId.equals(stopId))).getSingle();
+        // With nothing recorded in it, the stop is disabled on the device
+        // and leaves today's route.
+        final stop = await stopRow(stopId);
         expect(stop.serverId, isNull);
+        expect(stop.enabled, isFalse);
+        final listed = await routes.watchDayStops().first;
+        expect([for (final s in listed) s.id], isNot(contains(stopId)));
       });
     }
+  });
+
+  test('a route order unanswered with the rejected stop is sent again '
+      'without it', () async {
+    final stopId = await signUpForToday();
+    answer = (entity, record) => switch (entity) {
+      'route_stops' => rejected(
+        record,
+        'El cliente ya tiene una parada en la ruta.',
+        'stop_exists',
+      ),
+      // No answer: the order stays pending for the next push.
+      'route_stop_orders' => {'uuid': 'unrelated'},
+      _ => null,
+    };
+
+    await engine.push();
+    expect(
+      sent('route_stop_orders').single['stops'],
+      contains(equals({'uuid': stopId})),
+    );
+
+    answer = null;
+    await engine.push();
+
+    expect(pushBodies, hasLength(2));
+    expect(pushBodies[1].containsKey('route_stops'), isFalse);
+    expect(sent('route_stop_orders', 1).single['stops'], [
+      {'id': 71},
+      {'id': 72},
+      {'id': 73},
+      {'id': 74},
+      {'id': 75},
+    ]);
+  });
+
+  test('a later reorder does not list the rejected stop', () async {
+    final stopId = await signUpForToday();
+    answer = (entity, record) => entity == 'route_stops'
+        ? rejected(record, 'El cliente no es tuyo.', 'customer_not_yours')
+        : null;
+    await engine.push();
+
+    answer = null;
+    await routes.reorderDayStops(['s-5']);
+    await engine.push();
+
+    final stops = sent('route_stop_orders', 1).single['stops'] as List;
+    expect(stops, isNot(contains(equals({'uuid': stopId}))));
+    expect(stops, contains(equals({'id': 75})));
+  });
+
+  group('a rejected new stop with something recorded in it stays on the '
+      'route', () {
+    test('a payment taken at the stop', () async {
+      final stopId = await signUpForToday();
+      await db
+          .into(db.paymentTable)
+          .insert(
+            PaymentTableCompanion.insert(
+              paymentId: const drift.Value('pay-1'),
+              customerId: 'c-new',
+              amount: 450,
+              paymentMethod: 'EFECTIVO',
+              visitId: drift.Value(stopId),
+            ),
+          );
+      answer = (entity, record) => entity == 'route_stops'
+          ? rejected(record, 'El cliente no es tuyo.', 'customer_not_yours')
+          : null;
+
+      await engine.push();
+
+      final refused = await queue.getRejected();
+      expect(refused.map((c) => c.entityId), contains(stopId));
+      expect((await stopRow(stopId)).enabled, isTrue);
+    });
+
+    test('a recorded visit', () async {
+      final stopId = await signUpForToday();
+      await db
+          .into(db.visitTable)
+          .insert(
+            VisitTableCompanion.insert(
+              visitId: const drift.Value('v-1'),
+              routeStopId: stopId,
+              customerId: 'c-new',
+              visitType: 'delivery',
+              arrived_at: now,
+            ),
+          );
+      answer = (entity, record) => entity == 'route_stops'
+          ? rejected(record, 'El cliente no es tuyo.', 'customer_not_yours')
+          : null;
+
+      await engine.push();
+
+      expect((await stopRow(stopId)).enabled, isTrue);
+    });
   });
 
   test('a rescheduled stop keeps its shape and shows a stop_not_found '
@@ -286,5 +391,7 @@ void main() {
     final refused = await queue.getRejected();
     expect(refused.single.entityId, stopId);
     expect(refused.single.rejectionReason, error);
+    // A rejected reschedule is not rolled back: the stop stays.
+    expect((await stopRow(stopId)).enabled, isTrue);
   });
 }

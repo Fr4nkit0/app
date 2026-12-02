@@ -99,7 +99,10 @@ void main() {
   }
 
   /// Opens the form from the route and fills the first two steps.
-  Future<WidgetRef> openAtVisitStep(WidgetTester tester) async {
+  Future<WidgetRef> openAtVisitStep(
+    WidgetTester tester, {
+    bool? joinable,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2600);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -109,6 +112,8 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => now),
+          if (joinable != null)
+            todayRouteJoinableProvider.overrideWith((ref) async => joinable),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
@@ -222,6 +227,22 @@ void main() {
       ],
       [(3, '10:30', '13:30')],
     );
+    await _unmount(tester);
+  });
+
+  testWidgets('the save toast follows what was saved, not what the form '
+      'expected: no stop added means no route today (T8 A3)', (tester) async {
+    // The form still believes today's route can take the customer.
+    await openAtVisitStep(tester, joinable: true);
+
+    await save(tester);
+
+    expect(
+      find.text('Cliente guardado. No tenés una ruta de hoy para sumarlo.'),
+      findsOneWidget,
+    );
+    expect(find.text('Cliente sumado a tu ruta de hoy'), findsNothing);
+    expect(await newStops(tester), isEmpty);
     await _unmount(tester);
   });
 
