@@ -37,6 +37,7 @@ import 'package:app/features/payments/presentation/providers/payment_repository_
 import 'package:app/features/payments/presentation/register_debt_payment.dart';
 import 'package:app/features/rentals/presentation/widgets/customer_rental_section.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 
 /// The tabs under the profile header, in order.
 enum _ProfileTab {
@@ -78,10 +79,17 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
             .value
             ?.any((s) => s.customer.id == customer.id) ??
         false;
+    final hasActiveRental =
+        ref
+            .read(customerActiveRentalsProvider(customer.id))
+            .value
+            ?.isNotEmpty ??
+        false;
     final confirmed = await confirmDisableCustomer(
       context,
       customerName: customer.name,
       hasStopToday: hasStopToday,
+      hasActiveRental: hasActiveRental,
     );
     if (!confirmed || !mounted) return;
 
@@ -104,6 +112,8 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     final customerAsync = ref.watch(customerByIdProvider(widget.customerId));
     // Kept live so the disable dialog knows about today's stop.
     ref.watch(routeAllStopsProvider);
+    // Kept live so the disable dialog knows about an active rental (S9).
+    ref.watch(customerActiveRentalsProvider(widget.customerId));
 
     // Every address or preference write re-emits the customer list, which
     // reloads this provider; keeping the shown customer keeps the scroll view

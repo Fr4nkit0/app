@@ -109,6 +109,64 @@ void main() {
     await dispose(tester);
   });
 
+  const rentalWarning =
+      'Tiene un alquiler activo: la baja no lo cierra. Retirá el equipo aparte.';
+
+  Future<void> giveActiveRental({bool enabled = true}) async {
+    await db
+        .into(db.productTable)
+        .insert(
+          ProductTableCompanion.insert(
+            productId: const drift.Value('p-disp'),
+            name: 'Dispenser frío/calor',
+            price: 5000,
+          ),
+        );
+    await db
+        .into(db.customerRentalTable)
+        .insert(
+          CustomerRentalTableCompanion.insert(
+            rentalId: const drift.Value('rent-1'),
+            customerId: 'cust-1',
+            productId: 'p-disp',
+            enabled: drift.Value(enabled),
+          ),
+        );
+  }
+
+  Future<CustomerRentalTableData> rental() => (db.select(
+    db.customerRentalTable,
+  )..where((t) => t.rentalId.equals('rent-1'))).getSingle();
+
+  testWidgets('S9 a customer with an active rental is warned the disable does '
+      'not end it, and the rental stays active', (tester) async {
+    await giveActiveRental();
+
+    await openProfileFromList(tester);
+
+    expect(find.textContaining(rentalWarning), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Dar de baja'));
+    await settle(tester);
+
+    expect((await tester.runAsync(customer))!.enabled, isFalse);
+    expect((await tester.runAsync(rental))!.enabled, isTrue);
+
+    await dispose(tester);
+  });
+
+  testWidgets('S9 no rental warning without an active rental', (tester) async {
+    await giveActiveRental(enabled: false);
+
+    await openProfileFromList(tester);
+
+    expect(find.text('¿Dar de baja a Kiosco Norte?'), findsOneWidget);
+    expect(find.textContaining('alquiler activo'), findsNothing);
+
+    await tester.tap(find.text('Cancelar'));
+    await settle(tester);
+    await dispose(tester);
+  });
+
   testWidgets('a customer with a stop today can be disabled and the dialog '
       'says so', (tester) async {
     await db.into(db.routeTable).insert(

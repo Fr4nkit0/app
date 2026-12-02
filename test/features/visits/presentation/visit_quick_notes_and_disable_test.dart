@@ -264,8 +264,11 @@ void main() {
       db.customerTable,
     )..where((t) => t.customerId.equals('c-1'))).getSingle();
 
-    Future<_FakeCompleteVisit> pumpWithDatabase(WidgetTester tester) async {
-      db = AppDatabase(NativeDatabase.memory());
+    Future<_FakeCompleteVisit> pumpWithDatabase(
+      WidgetTester tester, {
+      bool reuseDatabase = false,
+    }) async {
+      if (!reuseDatabase) db = AppDatabase(NativeDatabase.memory());
       await tester.runAsync(
         () => db
             .into(db.customerTable)
@@ -333,6 +336,66 @@ void main() {
       expect(find.byType(VisitScreen), findsNothing);
       expect(find.text('$_name dado de baja'), findsOneWidget);
 
+      await dispose(tester);
+    });
+
+    const rentalWarning =
+        'Tiene un alquiler activo: la baja no lo cierra. '
+        'Retirá el equipo aparte.';
+
+    testWidgets('S9 with an active rental the dialog warns the disable does '
+        'not end it, and the rental stays active', (tester) async {
+      db = AppDatabase(NativeDatabase.memory());
+      await tester.runAsync(() async {
+        await db
+            .into(db.productTable)
+            .insert(
+              ProductTableCompanion.insert(
+                productId: const drift.Value('p-disp'),
+                name: 'Dispenser frío/calor',
+                price: 5000,
+              ),
+            );
+        await db
+            .into(db.customerRentalTable)
+            .insert(
+              CustomerRentalTableCompanion.insert(
+                rentalId: const drift.Value('rent-1'),
+                customerId: 'c-1',
+                productId: 'p-disp',
+              ),
+            );
+      });
+      final fake = await pumpWithDatabase(tester, reuseDatabase: true);
+
+      await openDisable(tester);
+      expect(find.textContaining(rentalWarning), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Dar de baja'));
+      await _settle(tester);
+
+      expect(fake.calls, hasLength(1));
+      expect((await tester.runAsync(customerRow))!.enabled, isFalse);
+      final rental = (await tester.runAsync(
+        () => (db.select(
+          db.customerRentalTable,
+        )..where((t) => t.rentalId.equals('rent-1'))).getSingle(),
+      ))!;
+      expect(rental.enabled, isTrue);
+
+      await dispose(tester);
+    });
+
+    testWidgets('S9 without an active rental the dialog does not warn', (
+      tester,
+    ) async {
+      await pumpWithDatabase(tester);
+
+      await openDisable(tester);
+      expect(find.text('¿Dar de baja a $_name?'), findsOneWidget);
+      expect(find.textContaining('alquiler activo'), findsNothing);
+
+      await tester.tap(find.text('Cancelar'));
+      await _settle(tester);
       await dispose(tester);
     });
 

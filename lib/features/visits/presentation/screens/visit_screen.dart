@@ -55,6 +55,8 @@ import 'package:app/features/customers/presentation/widgets/disable_customer_dia
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
+import 'package:app/features/rentals/domain/models/customer_rental.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/widgets/visit_rental_section.dart';
 
 class VisitScreen extends ConsumerStatefulWidget {
@@ -567,10 +569,19 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                   s.status == StopStatus.pending,
             ) ??
         false;
+    // The rental section keeps the rentals live; a first read waits for
+    // them (S9).
+    final rentalsProvider = customerActiveRentalsProvider(customer.id);
+    final List<CustomerRental> rentals =
+        ref.read(rentalsProvider).value ??
+        await ref.read(rentalsProvider.future);
+    if (!mounted) return;
+    final hasActiveRental = rentals.isNotEmpty;
     final confirmed = await confirmDisableCustomer(
       context,
       customerName: customer.name,
       hasStopToday: hasOtherStopToday,
+      hasActiveRental: hasActiveRental,
     );
     if (!confirmed || !mounted) return;
 
