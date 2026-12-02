@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/features/customers/domain/models/customer_number.dart';
 
 class VisitCustomerCard extends StatelessWidget {
   const VisitCustomerCard({
@@ -10,9 +11,14 @@ class VisitCustomerCard extends StatelessWidget {
     this.phone,
     this.onWhatsAppLongPress,
     this.onEdit,
+    this.customerNumber,
   });
 
   final String customerName;
+
+  /// The number drivers know the customer by, shown as "#152"; hidden
+  /// while the customer has none (created on the device, not pushed yet).
+  final int? customerNumber;
   final String formattedAddress;
   final String? phone;
   final VoidCallback? onWhatsAppLongPress;
@@ -74,6 +80,17 @@ class VisitCustomerCard extends StatelessWidget {
                         letterSpacing: -0.5,
                       ),
                     ),
+                    if (customerNumber case final number?) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        CustomerNumber.format(number),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: context.marilin.textMuted,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

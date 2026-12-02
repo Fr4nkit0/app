@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/core/widgets/suggestion_chips.dart';
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/payments/presentation/widgets/amount_field.dart';
@@ -40,6 +41,20 @@ class BalanceCorrectionSheet extends StatefulWidget {
 
   static const minReasonLength = 3;
   static const maxReasonLength = 500;
+
+  /// Quick reasons offered for the debt (S1).
+  static const debtReasons = [
+    'Pago no registrado',
+    'Error en la carga anterior',
+    'Acuerdo con el cliente',
+  ];
+
+  /// Quick reasons offered for a container type (S1).
+  static const containerReasons = [
+    'Conteo en el domicilio',
+    'Devolvió envases sin registrar',
+    'Entrega no registrada',
+  ];
 
   /// The customer account the device shows (positive: the customer owes).
   final int debt;
@@ -148,6 +163,16 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
       _counted != null &&
       _reason.length >= BalanceCorrectionSheet.minReasonLength &&
       _reason.length <= BalanceCorrectionSheet.maxReasonLength;
+
+  List<String> get _reasonSuggestions => switch (_target) {
+    BalanceTarget.debt => BalanceCorrectionSheet.debtReasons,
+    BalanceTarget.containers => BalanceCorrectionSheet.containerReasons,
+  };
+
+  void _applyReason(String reason) {
+    SuggestionChips.applyTo(_reasonController, reason);
+    setState(() {});
+  }
 
   String _format(int value) =>
       _target == BalanceTarget.debt ? formatAccountBalance(value) : '$value';
@@ -266,6 +291,11 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
             const SizedBox(height: 20),
             _sectionLabel('Motivo'),
             const SizedBox(height: 8),
+            SuggestionChips(
+              suggestions: _reasonSuggestions,
+              onSelected: _saving ? null : _applyReason,
+            ),
+            const SizedBox(height: 10),
             TextField(
               key: BalanceCorrectionSheet.reasonFieldKey,
               controller: _reasonController,
