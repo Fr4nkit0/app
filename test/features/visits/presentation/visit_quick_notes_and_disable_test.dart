@@ -180,7 +180,7 @@ Future<void> _tapChip(WidgetTester tester, String label) async {
 void main() {
   const absentNotes = ['No atendió', 'Timbre sin respuesta', 'Local cerrado'];
   const refusedNotes = [
-    'Tiene stock',
+    'Tiene agua',
     'No necesita esta semana',
     'Sin dinero hoy',
   ];
@@ -238,7 +238,7 @@ void main() {
         'unchanged)', (tester) async {
       final fake = await _pumpVisit(tester);
       await _selectOutcome(tester, 'Sin pedido');
-      await _tapChip(tester, 'Tiene stock');
+      await _tapChip(tester, 'Tiene agua');
 
       await tester.tap(find.widgetWithText(FilledButton, 'Cerrar visita'));
       await tester.pump();
@@ -246,7 +246,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(fake.calls, [
-        (outcomeId: 2, observations: 'Tiene stock', status: StopStatus.done),
+        (outcomeId: 2, observations: 'Tiene agua', status: StopStatus.done),
       ]);
       expect(find.byType(VisitScreen), findsNothing);
       expect(find.text('Visita cerrada · $_name'), findsOneWidget);

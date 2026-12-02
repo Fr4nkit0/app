@@ -27,7 +27,7 @@ List<String> visitNoteSuggestions(VisitOutcome? outcome) =>
     switch (outcome?.code) {
       'absent' => const ['No atendió', 'Timbre sin respuesta', 'Local cerrado'],
       'refused' => const [
-        'Tiene stock',
+        'Tiene agua',
         'No necesita esta semana',
         'Sin dinero hoy',
       ],
