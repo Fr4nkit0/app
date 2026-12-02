@@ -47,6 +47,7 @@ import 'package:app/features/visits/presentation/providers/visit_session.dart';
 import 'package:app/features/visits/presentation/providers/edit_visit_usecase_provider.dart';
 import 'package:app/features/visits/presentation/widgets/visit_edit_sheet.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
+import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/customers/presentation/screens/edit_customer_screen.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
@@ -272,6 +273,13 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                         VisitCustomerCard(
                           customerName: stop.customer.name,
                           customerNumber: stop.customer.number,
+                          onOpenProfile: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => CustomerProfileScreen(
+                                customerId: stop.customer.id,
+                              ),
+                            ),
+                          ),
                           formattedAddress: _formatStopAddress(stop),
                           phone: stop.customer.phone,
                           onEdit: switch (editableCustomer) {
