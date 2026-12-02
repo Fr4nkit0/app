@@ -7,6 +7,7 @@ import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
 import 'package:app/features/route/presentation/screens/route_reorder_screen.dart';
+import 'package:app/features/customers/presentation/screens/create_customer_screens.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 import 'package:app/features/route/presentation/widgets/next_stop_card.dart';
 import 'package:app/features/route/presentation/widgets/route_downloading_state.dart';
@@ -29,6 +30,7 @@ class RouteDayScreen extends ConsumerStatefulWidget {
   const RouteDayScreen({super.key});
 
   static const searchFieldKey = Key('route-search-field');
+  static const newCustomerKey = Key('route-new-customer');
 
   @override
   ConsumerState<RouteDayScreen> createState() => _RouteDayScreenState();
@@ -233,25 +235,60 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                         ),
                       ),
                     ),
-                  if (!filtering &&
-                      allStops
-                              .where((s) => s.status == StopStatus.pending)
-                              .length >=
-                          2)
+                  if (!filtering)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 12, 0),
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const RouteReorderScreen(),
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                        // One line, as the order button had alone: the
+                        // labels shorten on a narrow phone or a large font.
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            // A customer signed up on the street joins
+                            // today's route (S7).
+                            Flexible(
+                              child: TextButton.icon(
+                                key: RouteDayScreen.newCustomerKey,
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const CreateCustomerScreen(
+                                      fromRoute: true,
+                                    ),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.person_add_alt_1_rounded,
+                                ),
+                                label: const Text(
+                                  'Nuevo cliente',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
-                            icon: const Icon(Icons.swap_vert_rounded),
-                            label: const Text('Ordenar paradas'),
-                          ),
+                            if (allStops
+                                    .where(
+                                      (s) => s.status == StopStatus.pending,
+                                    )
+                                    .length >=
+                                2)
+                              Flexible(
+                                child: TextButton.icon(
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const RouteReorderScreen(),
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.swap_vert_rounded),
+                                  label: const Text(
+                                    'Ordenar paradas',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),

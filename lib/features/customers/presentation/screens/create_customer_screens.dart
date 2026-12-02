@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
+import 'package:app/core/providers/clock_provider.dart';
+import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
 
 import '../providers/customer_form_provider.dart';
 import '../widgets/step_identity_view.dart';
@@ -11,10 +13,16 @@ import '../widgets/step_address_view.dart';
 import '../widgets/step_preference_view.dart';
 import '../widgets/discard_customer_dialog.dart';
 import '../widgets/opening_balance_section.dart';
+import '../widgets/preference_dialog.dart' show preferenceDayName;
+import '../widgets/route_visit_choice.dart';
 import 'package:app/core/widgets/core_horizontal_stepper.dart';
 
 class CreateCustomerScreen extends ConsumerStatefulWidget {
-  const CreateCustomerScreen({super.key});
+  /// With [fromRoute] (opened from the Ruta screen, S7) the form asks when
+  /// the customer is visited: today, joining today's route, or another day.
+  const CreateCustomerScreen({super.key, this.fromRoute = false});
+
+  final bool fromRoute;
 
   @override
   ConsumerState<CreateCustomerScreen> createState() =>
@@ -23,6 +31,11 @@ class CreateCustomerScreen extends ConsumerStatefulWidget {
 
 class _CreateCustomerScreenState extends ConsumerState<CreateCustomerScreen> {
   late final PageController _pageController;
+
+  /// From the route, whether the customer is visited today (the default).
+  bool _visitToday = true;
+
+  bool get _joinsToday => widget.fromRoute && _visitToday;
 
   @override
   void initState() {
@@ -40,6 +53,9 @@ class _CreateCustomerScreenState extends ConsumerState<CreateCustomerScreen> {
   Widget build(BuildContext context) {
     final formState = ref.watch(customerFormProvider);
     final formNotifier = ref.read(customerFormProvider.notifier);
+    final bool? canJoinToday = widget.fromRoute
+        ? ref.watch(todayRouteJoinableProvider).value
+        : null;
     // The catalog is read only once the driver opens the opening balance.
     final List<ContainerType>? containerTypes = formState.isOpeningBalanceShown
         ? ref
@@ -67,7 +83,16 @@ class _CreateCustomerScreenState extends ConsumerState<CreateCustomerScreen> {
       next,
     ) {
       if (next == true) {
-        TopToast.showSuccess(context, 'Cliente guardado exitosamente');
+        if (!_joinsToday) {
+          TopToast.showSuccess(context, 'Cliente guardado exitosamente');
+        } else if (ref.read(todayRouteJoinableProvider).value == true) {
+          TopToast.showSuccess(context, 'Cliente sumado a tu ruta de hoy');
+        } else {
+          TopToast.showWarning(
+            context,
+            'Cliente guardado. ${RouteVisitChoice.noRouteToday}',
+          );
+        }
         // Returns the new customer so a sale started here can go on with it.
         Navigator.of(
           context,
@@ -133,6 +158,18 @@ class _CreateCustomerScreenState extends ConsumerState<CreateCustomerScreen> {
                         formNotifier.updateVisualReference,
                   ),
                   StepPreferenceView(
+                    header: widget.fromRoute
+                        ? RouteVisitChoice(
+                            visitToday: _visitToday,
+                            todayName: preferenceDayName(
+                              ref.read(clockProvider)().weekday % 7,
+                            ).toLowerCase(),
+                            canJoinToday: canJoinToday,
+                            onChanged: (today) =>
+                                setState(() => _visitToday = today),
+                          )
+                        : null,
+                    showsPreferences: !_joinsToday,
                     preferences: formState.preferences,
                     onAddPreference: formNotifier.addPreference,
                     onRemovePreference: formNotifier.removePreference,
@@ -198,7 +235,9 @@ class _CreateCustomerScreenState extends ConsumerState<CreateCustomerScreen> {
                     onPressed:
                         formState.isCurrentStepValid && !formState.isSubmitting
                         ? (formState.currentStep == 2
-                              ? formNotifier.submit
+                              ? (_joinsToday
+                                    ? formNotifier.submitForToday
+                                    : formNotifier.submit)
                               : formNotifier.nextStep)
                         : null,
                     style: FilledButton.styleFrom(

@@ -154,7 +154,15 @@ class CustomerForm extends Notifier<CustomerFormState> {
     );
   }
 
-  Future<void> submit() async {
+  /// Saves the customer with the typed preferences.
+  Future<void> submit() => _save(visitToday: false);
+
+  /// Saves a customer signed up from the route and visited today (S7): its
+  /// preference is today's from now, replacing the typed ones, and it joins
+  /// today's route when there is one.
+  Future<void> submitForToday() => _save(visitToday: true);
+
+  Future<void> _save({required bool visitToday}) async {
     if (state.currentStep != 2) return;
     if (!state.isOpeningBalanceValid) {
       state = state.copyWith(
@@ -196,9 +204,14 @@ class CustomerForm extends Notifier<CustomerFormState> {
             .toList(),
       );
 
-      final stored = await ref
-          .read(createCustomerUseCaseProvider)
-          .execute(customer, opening: state.openingBalance);
+      final stored = visitToday
+          ? (await ref
+                    .read(createCustomerForTodayUseCaseProvider)
+                    .execute(customer, opening: state.openingBalance))
+                .customer
+          : await ref
+                .read(createCustomerUseCaseProvider)
+                .execute(customer, opening: state.openingBalance);
 
       state = state.copyWith(
         isSubmitting: false,

@@ -7,6 +7,7 @@ import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/customers/domain/models/customer.address.dart';
 import 'package:app/features/customers/domain/models/preference_details.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
+import 'package:app/features/route/data/repositories/new_customer_stop.repository.dart';
 import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
@@ -19,7 +20,8 @@ import 'package:app/features/visits/domain/models/visit_outcome.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
 import 'package:app/features/visits/domain/reschedule_time.dart';
 
-class DriftRouteRepository implements RouteRepository {
+class DriftRouteRepository
+    implements RouteRepository, NewCustomerStopRepository {
   DriftRouteRepository(AppDatabase db, {DateTime Function()? now})
     : _db = db,
       _now = now ?? DateTime.now,
@@ -587,6 +589,135 @@ class DriftRouteRepository implements RouteRepository {
         },
       );
     }
+  }
+
+  @override
+  Future<bool> hasTodayRoute() async =>
+      (await _todayRoutesOnServer()).isNotEmpty;
+
+  /// The enabled routes of today the server already has: only those can
+  /// take a stop the app creates (L10 sends the route's server id).
+  Future<List<RouteTableData>> _todayRoutesOnServer() =>
+      (_db.select(_db.routeTable)
+            ..where(
+              (t) =>
+                  t.route_date.equals(_dateOnly(_now())) &
+                  t.enabled.equals(true) &
+                  t.serverId.isNotNull(),
+            )
+            ..orderBy([(t) => OrderingTerm.asc(t.serverId)]))
+          .get();
+
+  @override
+  Future<String?> addNewCustomerStop(String customerId, DateTime at) async {
+    final routes = await _todayRoutesOnServer();
+    if (routes.isEmpty) return null;
+
+    final stops =
+        await (_db.select(_db.routeStopTable)..where(
+              (t) =>
+                  t.routeId.isIn([for (final r in routes) r.routeId]) &
+                  t.enabled.equals(true),
+            ))
+            .get();
+    final anchor = await _closedLast(stops);
+    final routeId = anchor?.routeId ?? routes.first.routeId;
+    final routeStops = stops.where((s) => s.routeId == routeId).toList()
+      ..sort(_routeOrder);
+
+    final maxSequence = _db.routeStopTable.sequence.max();
+    final last =
+        await (_db.selectOnly(_db.routeStopTable)
+              ..addColumns([maxSequence])
+              ..where(_db.routeStopTable.routeId.equals(routeId)))
+            .map((r) => r.read(maxSequence))
+            .getSingle();
+    final primary =
+        await (_db.select(_db.customerAddressTable)..where(
+              (t) =>
+                  t.customerId.equals(customerId) &
+                  t.isPrimary.equals(true) &
+                  t.enabled.equals(true),
+            ))
+            .getSingleOrNull();
+    final time =
+        '${at.hour.toString().padLeft(2, '0')}:'
+        '${at.minute.toString().padLeft(2, '0')}:00';
+    final created = await _db
+        .into(_db.routeStopTable)
+        .insertReturning(
+          RouteStopTableCompanion.insert(
+            routeId: routeId,
+            customerId: customerId,
+            customerAddressId: Value(primary?.addressId),
+            sequence: (last ?? 0) + 1,
+            scheduledAt: at,
+            scheduledTime: Value(time),
+          ),
+        );
+    await _queue.enqueue(
+      entity: PendingEntity.routeStop,
+      entityId: created.routeStopId,
+      action: PendingAction.insert,
+      payload: {
+        'routeStopId': created.routeStopId,
+        'customerId': customerId,
+        'scheduledTime': time,
+      },
+    );
+
+    // Right after the stop closed last; the pending stops before it in the
+    // route stay before the new one. The route order then shifts the rest
+    // and is queued with the new stop in place (L10).
+    final anchorIndex = anchor == null ? -1 : routeStops.indexOf(anchor);
+    final pending = [
+      for (var i = 0; i < routeStops.length; i++)
+        if (routeStops[i].status == StopStatus.pending.name)
+          (i, routeStops[i].routeStopId),
+    ];
+    await reorderDayStops([
+      for (final (i, id) in pending)
+        if (i <= anchorIndex) id,
+      created.routeStopId,
+      for (final (i, id) in pending)
+        if (i > anchorIndex) id,
+    ]);
+    return created.routeStopId;
+  }
+
+  /// The stop of [stops] closed most recently: the same close time the
+  /// route lists closed stops by (S5), the stop's own one or else its
+  /// latest visit's arrival. Null when none is closed.
+  Future<RouteStopTableData?> _closedLast(
+    List<RouteStopTableData> stops,
+  ) async {
+    if (stops.isEmpty) return null;
+    final visits =
+        await (_db.select(_db.visitTable)..where(
+              (t) => t.routeStopId.isIn([for (final s in stops) s.routeStopId]),
+            ))
+            .get();
+    final visitedAt = <String, DateTime>{};
+    for (final v in visits) {
+      final current = visitedAt[v.routeStopId];
+      if (current == null || v.arrived_at.isAfter(current)) {
+        visitedAt[v.routeStopId] = v.arrived_at;
+      }
+    }
+    RouteStopTableData? latest;
+    DateTime? latestAt;
+    for (final stop in stops) {
+      final closed =
+          stop.status != StopStatus.pending.name ||
+          visitedAt.containsKey(stop.routeStopId);
+      final closedAt = stop.visitedAt ?? visitedAt[stop.routeStopId];
+      if (!closed || closedAt == null) continue;
+      if (latestAt == null || closedAt.isAfter(latestAt)) {
+        latest = stop;
+        latestAt = closedAt;
+      }
+    }
+    return latest;
   }
 
   /// The route order without the pending-first rule: position (stops

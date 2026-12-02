@@ -52,9 +52,14 @@ class CreateCustomerUseCase {
   /// balance 0), queued after it so one push carries both. Throws
   /// [ValidationFailure] for a negative debt or a container count that is
   /// not a whole number >= 0.
+  ///
+  /// [alongside] runs last in the same unit of work with the stored
+  /// customer, for an operation that signs the customer up together with
+  /// more records (its stop of today, S7): a throw rolls everything back.
   Future<Customer> execute(
     Customer customer, {
     OpeningBalance opening = OpeningBalance.none,
+    Future<void> Function(Customer stored)? alongside,
   }) async {
     if (customer.name.isEmpty) {
       throw const ValidationFailure('El nombre es requerido');
@@ -96,6 +101,7 @@ class CreateCustomerUseCase {
       for (final correction in corrections) {
         await repo!.record(correction);
       }
+      await alongside?.call(stored);
     });
     return stored;
   }

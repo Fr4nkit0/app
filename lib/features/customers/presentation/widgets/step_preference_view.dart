@@ -21,6 +21,14 @@ class StepPreferenceView extends StatelessWidget {
   /// Shown below the preferences, e.g. the optional opening balance.
   final Widget? footer;
 
+  /// Shown above the preferences, e.g. when a customer signed up from the
+  /// route is visited.
+  final Widget? header;
+
+  /// Whether the driver picks the preferences; false when they follow from
+  /// the [header]'s choice (visited today).
+  final bool showsPreferences;
+
   const StepPreferenceView({
     super.key,
     required this.preferences,
@@ -29,6 +37,8 @@ class StepPreferenceView extends StatelessWidget {
     required this.onPreferenceChanged,
     required this.onNewPreferenceSaved,
     this.footer,
+    this.header,
+    this.showsPreferences = true,
   });
 
   /// Opens the dialog for a new preference, or to edit [existing]. A day
@@ -85,7 +95,13 @@ class StepPreferenceView extends StatelessWidget {
             ).textTheme.bodyMedium?.copyWith(color: context.marilin.inkHint),
           ),
           const SizedBox(height: 20),
-          if (preferences.isEmpty)
+          if (header case final header?) ...[
+            header,
+            const SizedBox(height: 20),
+          ],
+          if (!showsPreferences)
+            const SizedBox.shrink()
+          else if (preferences.isEmpty)
             _EmptyState(onAdd: () => _openPreferenceModal(context))
           else
             ...preferences.map(
@@ -99,8 +115,10 @@ class StepPreferenceView extends StatelessWidget {
                 ),
               ),
             ),
-          const SizedBox(height: 16),
-          _AddButton(onTap: () => _openPreferenceModal(context)),
+          if (showsPreferences) ...[
+            const SizedBox(height: 16),
+            _AddButton(onTap: () => _openPreferenceModal(context)),
+          ],
           if (footer case final footer?) ...[
             const SizedBox(height: 24),
             footer,

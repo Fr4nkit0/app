@@ -6,6 +6,7 @@ import 'package:app/features/customers/data/repositories/drift.customer_agreemen
 import 'package:app/features/customers/domain/usecases/add_address.usecase.dart';
 import 'package:app/features/customers/domain/usecases/add_preference.usecase.dart';
 import 'package:app/features/customers/domain/usecases/create.customer.usecase.dart';
+import 'package:app/features/customers/domain/usecases/create_customer_for_today.usecase.dart';
 import 'package:app/features/customers/domain/usecases/create_customer_agreement.usecase.dart';
 import 'package:app/features/customers/domain/usecases/delete_customer_agreement.usecase.dart';
 import 'package:app/features/customers/domain/usecases/edit_customer_agreement.usecase.dart';
@@ -19,6 +20,7 @@ import 'package:app/features/customers/domain/usecases/set_primary_address.useca
 import 'package:app/features/customers/presentation/providers/customer_addresses_provider.dart';
 import 'package:app/features/customers/presentation/providers/customer_preferences_provider.dart';
 import 'package:app/features/customers/presentation/providers/customer_repository_provider.dart';
+import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
 
 final createCustomerUseCaseProvider = Provider<CreateCustomerUseCase>(
   (ref) => CreateCustomerUseCase(
@@ -28,6 +30,16 @@ final createCustomerUseCaseProvider = Provider<CreateCustomerUseCase>(
     now: ref.watch(clockProvider),
   ),
 );
+
+/// Signs a customer up from the route to visit today (S7).
+final createCustomerForTodayUseCaseProvider =
+    Provider<CreateCustomerForTodayUseCase>(
+      (ref) => CreateCustomerForTodayUseCase(
+        createCustomer: ref.watch(createCustomerUseCaseProvider),
+        stops: ref.watch(newCustomerStopRepositoryProvider),
+        now: ref.watch(clockProvider),
+      ),
+    );
 
 final editCustomerUseCaseProvider = Provider<EditCustomerUseCase>(
   (ref) => EditCustomerUseCase(

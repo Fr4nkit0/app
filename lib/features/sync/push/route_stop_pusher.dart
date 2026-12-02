@@ -5,7 +5,10 @@ import '../domain/models/pending_change.dart';
 import 'entity_pusher.dart';
 import 'references.dart';
 
-/// Stops the app creates: reschedules later the same day (ADR 0002).
+/// Stops the app creates: reschedules later the same day (ADR 0002) and
+/// the stop of today of a customer signed up from the route (field-test-4
+/// S7, L10, ADR 0005). The two shapes never mix: a new customer's stop
+/// carries no `rescheduled_from_*`.
 ///
 /// The server owns stops, so a status change of an existing stop is not
 /// sent: the server derives it from the stop's visit (and marks the original
@@ -14,8 +17,8 @@ class RouteStopPusher implements EntityPusher {
   RouteStopPusher(this._db);
 
   static const deletedLocally = 'La parada ya no existe en el dispositivo.';
-  static const notRescheduled =
-      'La app solo crea paradas reprogramadas para el mismo día.';
+  static const routeNotOnServer = 'La ruta todavía no está en el servidor.';
+  static const noTime = 'La parada no tiene horario.';
 
   final AppDatabase _db;
 
@@ -47,12 +50,33 @@ class RouteStopPusher implements EntityPusher {
         rejections.add(LocalRejection(ids, deletedLocally));
         continue;
       }
-      final fromId = stop.rescheduledFromStopId;
-      final from = fromId == null ? null : await _stop(fromId);
       final time = stop.scheduledTime;
-      if (fromId == null || time == null) {
-        rejections.add(LocalRejection(ids, notRescheduled));
+      if (time == null) {
+        rejections.add(LocalRejection(ids, noTime));
         continue;
+      }
+      final fromId = stop.rescheduledFromStopId;
+      final Json shape;
+      if (fromId != null) {
+        final from = await _stop(fromId);
+        shape = reference(
+          'rescheduled_from',
+          serverId: from?.serverId,
+          uuid: fromId,
+        );
+      } else {
+        final route = await (_db.select(
+          _db.routeTable,
+        )..where((t) => t.routeId.equals(stop.routeId))).getSingleOrNull();
+        final routeServerId = route?.serverId;
+        if (routeServerId == null) {
+          rejections.add(LocalRejection(ids, routeNotOnServer));
+          continue;
+        }
+        shape = {
+          'route_id': routeServerId,
+          ...await customerReference(_db, stop.customerId),
+        };
       }
       records.add(
         PushRecord(
@@ -60,11 +84,7 @@ class RouteStopPusher implements EntityPusher {
           changeIds: ids,
           body: {
             'uuid': stopId,
-            ...reference(
-              'rescheduled_from',
-              serverId: from?.serverId,
-              uuid: fromId,
-            ),
+            ...shape,
             // The server takes HH:mm.
             'scheduled_time': time.substring(0, 5),
           },
