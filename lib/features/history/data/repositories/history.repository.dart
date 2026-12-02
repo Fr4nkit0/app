@@ -501,6 +501,9 @@ class DriftHistoryRepository implements HistoryRepository {
           PendingEntity.paymentCancellation => _describe(entity, action),
           PendingEntity.customerAddress || PendingEntity.customerPreference =>
             _describeToggle(entity, action, row),
+          // The stop's shape names only its creation.
+          PendingEntity.routeStop when action != PendingAction.insert =>
+            _describe(entity, action),
           _ => detail.description ?? _describe(entity, action),
         },
         status: PendingStatus.fromWire(row.status),
@@ -601,9 +604,19 @@ class DriftHistoryRepository implements HistoryRepository {
       _db.routeStopTable,
     )..where((t) => t.routeStopId.isIn(ids))).get();
     return {
-      for (final r in rows) r.routeStopId: _Detail(customerId: r.customerId),
+      for (final r in rows)
+        r.routeStopId: _Detail(
+          customerId: r.customerId,
+          // An app-created stop either reschedules a same-day stop or puts
+          // a customer created on the street on today's route (S7, L10).
+          description: r.rescheduledFromStopId == null
+              ? _newCustomerStop
+              : null,
+        ),
     };
   }
+
+  static const _newCustomerStop = 'Parada de cliente nuevo';
 
   Future<Map<String, _Detail>> _visits(Set<String> ids) async {
     final query = _db.select(_db.visitTable).join([

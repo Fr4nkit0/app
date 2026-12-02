@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/customers/presentation/screens/customer_list_screen.dart';
+import 'package:app/features/rentals/domain/models/customer_rental.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 
 /// Lets the in-memory database answer; its queries run outside fake time.
 Future<void> settle(WidgetTester tester) async {
@@ -27,18 +31,35 @@ void main() {
 
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
-    for (final (id, name) in [('cust-1', 'Kiosco Norte'), ('cust-2', 'Almacén Sur')]) {
-      await db.into(db.customerTable).insert(
-        CustomerTableCompanion.insert(customerId: drift.Value(id), name: name),
-      );
+    for (final (id, name) in [
+      ('cust-1', 'Kiosco Norte'),
+      ('cust-2', 'Almacén Sur'),
+    ]) {
+      await db
+          .into(db.customerTable)
+          .insert(
+            CustomerTableCompanion.insert(
+              customerId: drift.Value(id),
+              name: name,
+            ),
+          );
     }
   });
   tearDown(() => db.close());
 
-  Future<void> openProfileFromList(WidgetTester tester) async {
+  Future<void> openProfileFromList(
+    WidgetTester tester, {
+    Stream<List<CustomerRental>>? rentals,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          if (rentals != null)
+            customerActiveRentalsProvider(
+              'cust-1',
+            ).overrideWith((_) => rentals),
+        ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
           home: const Scaffold(body: CustomerListScreen()),
@@ -64,34 +85,35 @@ void main() {
     await tester.pump(Duration.zero);
   }
 
-  testWidgets('confirming the disable returns to the list without the customer', (
-    tester,
-  ) async {
-    await openProfileFromList(tester);
+  testWidgets(
+    'confirming the disable returns to the list without the customer',
+    (tester) async {
+      await openProfileFromList(tester);
 
-    expect(find.text('¿Dar de baja a Kiosco Norte?'), findsOneWidget);
-    expect(
-      find.textContaining('Solo la oficina puede volver a darlo de alta'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('ruta de hoy'), findsNothing);
+      expect(find.text('¿Dar de baja a Kiosco Norte?'), findsOneWidget);
+      expect(
+        find.textContaining('Solo la oficina puede volver a darlo de alta'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('ruta de hoy'), findsNothing);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Dar de baja'));
-    await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Dar de baja'));
+      await settle(tester);
 
-    expect((await tester.runAsync(customer))!.enabled, isFalse);
-    final queued = await tester.runAsync(
-      () => db.select(db.pendingChangeTable).get(),
-    );
-    expect(queued, hasLength(1));
+      expect((await tester.runAsync(customer))!.enabled, isFalse);
+      final queued = await tester.runAsync(
+        () => db.select(db.pendingChangeTable).get(),
+      );
+      expect(queued, hasLength(1));
 
-    // Back on the list, which no longer shows the customer.
-    expect(find.text('Perfil de Cliente'), findsNothing);
-    expect(find.text('Kiosco Norte'), findsNothing);
-    expect(find.text('Almacén Sur'), findsOneWidget);
+      // Back on the list, which no longer shows the customer.
+      expect(find.text('Perfil de Cliente'), findsNothing);
+      expect(find.text('Kiosco Norte'), findsNothing);
+      expect(find.text('Almacén Sur'), findsOneWidget);
 
-    await dispose(tester);
-  });
+      await dispose(tester);
+    },
+  );
 
   testWidgets('cancelling the dialog changes nothing', (tester) async {
     await openProfileFromList(tester);
@@ -167,23 +189,70 @@ void main() {
     await dispose(tester);
   });
 
+  testWidgets('S9 while the active rentals are still loading the disable '
+      'waits for them and still warns', (tester) async {
+    final rentals = StreamController<List<CustomerRental>>();
+    addTearDown(rentals.close);
+
+    await openProfileFromList(tester, rentals: rentals.stream);
+    expect(find.text('¿Dar de baja a Kiosco Norte?'), findsNothing);
+
+    rentals.add(const [
+      CustomerRental(
+        id: 'rent-1',
+        customerId: 'cust-1',
+        productId: 'p-disp',
+        productName: 'Dispenser frío/calor',
+      ),
+    ]);
+    await settle(tester);
+
+    expect(find.text('¿Dar de baja a Kiosco Norte?'), findsOneWidget);
+    expect(find.textContaining(rentalWarning), findsOneWidget);
+
+    await tester.tap(find.text('Cancelar'));
+    await settle(tester);
+    await dispose(tester);
+  });
+
+  testWidgets('S9 when the active rentals cannot be read the dialog shows '
+      'without the warning and the disable goes on', (tester) async {
+    await openProfileFromList(
+      tester,
+      rentals: Stream<List<CustomerRental>>.error(StateError('db')),
+    );
+
+    expect(find.text('¿Dar de baja a Kiosco Norte?'), findsOneWidget);
+    expect(find.textContaining('alquiler activo'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Dar de baja'));
+    await settle(tester);
+
+    expect((await tester.runAsync(customer))!.enabled, isFalse);
+
+    await dispose(tester);
+  });
+
   testWidgets('a customer with a stop today can be disabled and the dialog '
       'says so', (tester) async {
-    await db.into(db.routeTable).insert(
-      RouteTableCompanion.insert(
-        routeId: const drift.Value('r-1'),
-        route_date: _today(),
-      ),
-    );
-    await db.into(db.routeStopTable).insert(
-      RouteStopTableCompanion.insert(
-        routeStopId: const drift.Value('stop-1'),
-        routeId: 'r-1',
-        customerId: 'cust-1',
-        sequence: 1,
-        scheduledAt: DateTime.now(),
-      ),
-    );
+    await db
+        .into(db.routeTable)
+        .insert(
+          RouteTableCompanion.insert(
+            routeId: const drift.Value('r-1'),
+            route_date: _today(),
+          ),
+        );
+    await db
+        .into(db.routeStopTable)
+        .insert(
+          RouteStopTableCompanion.insert(
+            routeStopId: const drift.Value('stop-1'),
+            routeId: 'r-1',
+            customerId: 'cust-1',
+            sequence: 1,
+            scheduledAt: DateTime.now(),
+          ),
+        );
 
     await openProfileFromList(tester);
 

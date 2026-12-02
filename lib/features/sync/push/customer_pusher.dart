@@ -23,8 +23,8 @@ import 'entity_pusher.dart';
 /// one again.
 ///
 /// A disable of a customer the server knows waits while any of that
-/// customer's visits, sales, rental deliveries, container movements or
-/// payments is unsent (S8): the server processes customers first, so in the
+/// customer's visits, sales, rental deliveries, container movements,
+/// payments or balance corrections is unsent (S8): the server processes customers first, so in the
 /// same push it would flag those records as of a disabled customer. It
 /// travels in a later push, once they were accepted, with the modified_at
 /// of the moment it was made (the customer's last local change).
@@ -136,7 +136,8 @@ class CustomerPusher implements EntityPusher, RejectionAware {
   }
 
   /// Whether a visit record of [customerId] (visit, sale, rental delivery,
-  /// container movement or payment) is still waiting to be sent.
+  /// container movement, payment or balance correction) is still waiting to
+  /// be sent.
   Future<bool> _hasUnsentVisitRecords(String customerId) async {
     final rows = await _db
         .customSelect(
@@ -149,7 +150,10 @@ class CustomerPusher implements EntityPusher, RejectionAware {
           '(SELECT container_movement_id FROM container_movements '
           'WHERE customer_id = ?1)) OR '
           "(c.entity = 'payment' AND c.entity_id IN "
-          '(SELECT payment_id FROM payments WHERE customer_id = ?1))'
+          '(SELECT payment_id FROM payments WHERE customer_id = ?1)) OR '
+          "(c.entity = 'balance_correction' AND c.entity_id IN "
+          '(SELECT correction_id FROM balance_corrections '
+          'WHERE customer_id = ?1))'
           '${rentalDeliveries ? " OR (c.entity = 'rental_delivery' AND "
                     "c.entity_id IN (SELECT rental_delivery_id FROM "
                     "rental_deliveries WHERE customer_id = ?1))" : ''}'
@@ -164,6 +168,7 @@ class CustomerPusher implements EntityPusher, RejectionAware {
             _db.saleTable,
             _db.containerMovementTable,
             _db.paymentTable,
+            _db.balanceCorrectionTable,
             _db.rentalDeliveryTable,
           },
         )

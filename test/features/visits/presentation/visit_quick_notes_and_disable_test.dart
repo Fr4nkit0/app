@@ -11,6 +11,8 @@ import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
+import 'package:app/features/rentals/domain/models/customer_rental.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
@@ -267,6 +269,7 @@ void main() {
     Future<_FakeCompleteVisit> pumpWithDatabase(
       WidgetTester tester, {
       bool reuseDatabase = false,
+      List<Override> extra = const [],
     }) async {
       if (!reuseDatabase) db = AppDatabase(NativeDatabase.memory());
       await tester.runAsync(
@@ -282,7 +285,7 @@ void main() {
       return _pumpVisit(
         tester,
         usesDatabase: true,
-        extra: [databaseProvider.overrideWithValue(db)],
+        extra: [databaseProvider.overrideWithValue(db), ...extra],
       );
     }
 
@@ -396,6 +399,30 @@ void main() {
 
       await tester.tap(find.text('Cancelar'));
       await _settle(tester);
+      await dispose(tester);
+    });
+
+    testWidgets('S9 when the active rentals cannot be read the dialog still '
+        'shows without the warning and the disable goes on', (tester) async {
+      final fake = await pumpWithDatabase(
+        tester,
+        extra: [
+          customerActiveRentalsProvider('c-1').overrideWith(
+            (_) => Stream<List<CustomerRental>>.error(StateError('db')),
+          ),
+        ],
+      );
+
+      await openDisable(tester);
+      expect(find.text('¿Dar de baja a $_name?'), findsOneWidget);
+      expect(find.textContaining('alquiler activo'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Dar de baja'));
+      await _settle(tester);
+
+      expect(fake.calls, hasLength(1));
+      expect((await tester.runAsync(customerRow))!.enabled, isFalse);
+      expect(find.text('$_name dado de baja'), findsOneWidget);
+
       await dispose(tester);
     });
 

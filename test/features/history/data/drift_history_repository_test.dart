@@ -350,6 +350,62 @@ void main() {
       expect(entries.map((e) => e.type), [HistoryEntryType.visit]);
     });
 
+    group('S7 a route stop insert reads by its shape', () {
+      Future<String?> describeInsertedStop({String? rescheduledFrom}) async {
+        await db
+            .into(db.routeStopTable)
+            .insert(
+              RouteStopTableCompanion.insert(
+                routeStopId: const Value('stop-2'),
+                routeId: 'r-1',
+                customerId: 'cus-1',
+                sequence: 2,
+                scheduledAt: DateTime(2026, 10, 29, 16),
+                rescheduledFromStopId: Value(rescheduledFrom),
+              ),
+            );
+        await queue.enqueue(
+          entity: PendingEntity.routeStop,
+          entityId: 'stop-2',
+          action: PendingAction.insert,
+        );
+        return (await sut.watchHistory().first).single.description;
+      }
+
+      test('a stop for a new customer reads as such', () async {
+        expect(await describeInsertedStop(), 'Parada de cliente nuevo');
+      });
+
+      test(
+        'a stop rescheduled from another stop still reads as rescheduled',
+        () async {
+          expect(
+            await describeInsertedStop(rescheduledFrom: 'stop-1'),
+            'Parada reprogramada',
+          );
+        },
+      );
+
+      test(
+        'an update of a new-customer stop keeps the generic label',
+        () async {
+          await describeInsertedStop();
+          await queue.enqueue(
+            entity: PendingEntity.routeStop,
+            entityId: 'stop-2',
+            action: PendingAction.update,
+          );
+
+          final entries = await sut.watchHistory().first;
+
+          expect(
+            entries.map((e) => e.description),
+            containsAll(['Parada actualizada', 'Parada de cliente nuevo']),
+          );
+        },
+      );
+    });
+
     test('a reschedule of the visited stop is still listed', () async {
       await queue.enqueue(
         entity: PendingEntity.routeStop,

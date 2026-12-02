@@ -537,6 +537,22 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     });
   }
 
+  /// Whether [customerId] has an active rental, for the disable warning
+  /// (S9). The rental section keeps the rentals live; a first read waits
+  /// for them. Rentals that cannot be read count as none: the warning is
+  /// informative and must not stop the disable.
+  Future<bool> _hasActiveRental(String customerId) async {
+    final rentalsProvider = customerActiveRentalsProvider(customerId);
+    try {
+      final List<CustomerRental> rentals =
+          ref.read(rentalsProvider).value ??
+          await ref.read(rentalsProvider.future);
+      return rentals.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Closes the visit without an outcome and disables its customer (S6,
   /// L7), after the same confirmation as the profile. Only a visit where
   /// nothing was chosen nor delivered can; otherwise it says why and
@@ -569,14 +585,8 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                   s.status == StopStatus.pending,
             ) ??
         false;
-    // The rental section keeps the rentals live; a first read waits for
-    // them (S9).
-    final rentalsProvider = customerActiveRentalsProvider(customer.id);
-    final List<CustomerRental> rentals =
-        ref.read(rentalsProvider).value ??
-        await ref.read(rentalsProvider.future);
+    final hasActiveRental = await _hasActiveRental(customer.id);
     if (!mounted) return;
-    final hasActiveRental = rentals.isNotEmpty;
     final confirmed = await confirmDisableCustomer(
       context,
       customerName: customer.name,

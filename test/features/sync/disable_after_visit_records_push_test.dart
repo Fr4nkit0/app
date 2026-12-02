@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
+import 'package:app/features/balance_corrections/data/repositories/balance_correction.repository.dart';
+import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/customers/data/repositories/drift.customer.repository.dart';
 import 'package:app/features/customers/domain/usecases/disable_customer.usecase.dart';
 import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
@@ -268,6 +270,39 @@ void main() {
       'enabled': false,
     });
     expect(await queue.getPending(), isEmpty);
+  });
+
+  test('a disable waits for a pending balance correction of the same '
+      'customer and travels in the next push', () async {
+    await DriftBalanceCorrectionRepository(db).record(
+      BalanceCorrection(
+        id: 'bc-1',
+        customerId: 'c-1',
+        target: BalanceTarget.debt,
+        counted: 0,
+        seenBalance: 500,
+        reason: 'Pago no registrado',
+        correctedAt: visitedAt,
+      ),
+    );
+    await disable();
+    final disabledAt = await storedModifiedAt();
+
+    await engine.push();
+
+    expect(pushBodies, hasLength(2));
+    final first = pushBodies.first;
+    expect(first.containsKey('customers'), isFalse);
+    expect(recordsIn(first, 'balance_corrections').single['uuid'], 'bc-1');
+    expect(pushBodies.last.keys.toList(), ['customers']);
+    expect(recordsIn(pushBodies.last, 'customers').single, {
+      'uuid': 'c-1',
+      'server_id': 10,
+      'modified_at': disabledAt,
+      'enabled': false,
+    });
+    expect(await queue.getPending(), isEmpty);
+    expect(await queue.getRejected(), isEmpty);
   });
 
   test('a disable is not held by visit records of another customer', () async {
