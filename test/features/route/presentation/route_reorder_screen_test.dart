@@ -12,19 +12,23 @@ import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
 import 'package:app/features/route/presentation/screens/route_reorder_screen.dart';
 
-RouteStop _stop(String id, {StopStatus status = StopStatus.pending}) =>
-    RouteStop(
-      id: id,
-      customer: Customer(
-        id: 'cust-$id',
-        name: 'Cliente $id',
-        addresses: const [],
-        preferences: const [],
-      ),
-      status: status,
-      scheduledAt: DateTime(2026, 11, 25, 9),
-      hasScheduledTime: true,
-    );
+RouteStop _stop(
+  String id, {
+  StopStatus status = StopStatus.pending,
+  int? routeNumber,
+}) => RouteStop(
+  id: id,
+  customer: Customer(
+    id: 'cust-$id',
+    name: 'Cliente $id',
+    addresses: const [],
+    preferences: const [],
+  ),
+  status: status,
+  scheduledAt: DateTime(2026, 11, 25, 9),
+  hasScheduledTime: true,
+  routeNumber: routeNumber,
+);
 
 class _FakeRouteRepository implements RouteRepository {
   _FakeRouteRepository(this.stops);
@@ -58,15 +62,21 @@ class _FakeRouteRepository implements RouteRepository {
 }
 
 void main() {
-  Future<_FakeRouteRepository> pumpScreen(WidgetTester tester) async {
+  Future<_FakeRouteRepository> pumpScreen(
+    WidgetTester tester, {
+    List<RouteStop>? stops,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(360, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final repository = _FakeRouteRepository([
-      _stop('A'),
-      _stop('B'),
-      _stop('C'),
-      _stop('D', status: StopStatus.done),
-    ]);
+    final repository = _FakeRouteRepository(
+      stops ??
+          [
+            _stop('A'),
+            _stop('B'),
+            _stop('C'),
+            _stop('D', status: StopStatus.done),
+          ],
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -198,5 +208,94 @@ void main() {
 
     expect(repository.reorders, isEmpty);
     expect(find.text('Ordenar paradas'), findsOneWidget);
+  });
+
+  /// The number badge of each listed stop, top to bottom.
+  List<String> badges(WidgetTester tester, List<String> ids) => [
+    for (final id in ids)
+      tester.widget<Text>(find.byKey(ValueKey('reorder-number-$id'))).data!,
+  ];
+
+  group('route numbers (S4)', () {
+    List<RouteStop> afterTenVisits() => [
+      _stop('K', routeNumber: 11),
+      _stop('L', routeNumber: 12),
+      _stop('M', routeNumber: 13),
+      for (var i = 1; i <= 10; i++)
+        _stop('V$i', status: StopStatus.done, routeNumber: i),
+    ];
+
+    testWidgets('after 10 visits the pending stops show 11, 12, 13 and the '
+        'screen says the visited keep their number', (tester) async {
+      await pumpScreen(tester, stops: afterTenVisits());
+
+      expect(badges(tester, ['K', 'L', 'M']), ['11', '12', '13']);
+      expect(find.text('1'), findsNothing);
+      expect(
+        find.textContaining('Las visitadas conservan su número'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('dragging keeps the numbers 11, 12, 13 in place and saves '
+        'the new pending order before the visited', (tester) async {
+      final repository = await pumpScreen(tester, stops: afterTenVisits());
+
+      await tester.drag(
+        find.byKey(const ValueKey('reorder-handle-K')),
+        const Offset(0, 110),
+      );
+      await tester.pumpAndSettle();
+
+      expect(badges(tester, ['L', 'K', 'M']), ['11', '12', '13']);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Solo hoy'));
+      await tester.pumpAndSettle();
+
+      expect(repository.reorders, [
+        ('L,K,M,${[for (var i = 1; i <= 10; i++) 'V$i'].join(',')}', false),
+      ]);
+    });
+
+    testWidgets('with 1 and 3 visited the pending reuse 2, 4 and 5', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        stops: [
+          _stop('B', routeNumber: 2),
+          _stop('D', routeNumber: 4),
+          _stop('E', routeNumber: 5),
+          _stop('A', status: StopStatus.done, routeNumber: 1),
+          _stop('C', status: StopStatus.done, routeNumber: 3),
+        ],
+      );
+
+      expect(badges(tester, ['B', 'D', 'E']), ['2', '4', '5']);
+
+      await tester.drag(
+        find.byKey(const ValueKey('reorder-handle-E')),
+        const Offset(0, -110),
+      );
+      await tester.pumpAndSettle();
+
+      expect(badges(tester, ['B', 'E', 'D']), ['2', '4', '5']);
+    });
+
+    testWidgets('without visited stops it numbers from 1 and shows no '
+        'visited copy', (tester) async {
+      await pumpScreen(
+        tester,
+        stops: [_stop('A', routeNumber: 1), _stop('B', routeNumber: 2)],
+      );
+
+      expect(badges(tester, ['A', 'B']), ['1', '2']);
+      expect(
+        find.textContaining('Las visitadas conservan su número'),
+        findsNothing,
+      );
+    });
   });
 }

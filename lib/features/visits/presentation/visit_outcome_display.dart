@@ -21,6 +21,20 @@ IconData visitOutcomeIcon(VisitOutcome outcome) {
       : Icons.check_circle_outline;
 }
 
+/// Quick notes offered for the visit notes, by the outcome's server code
+/// (S1); none for no outcome or an unknown code.
+List<String> visitNoteSuggestions(VisitOutcome? outcome) =>
+    switch (outcome?.code) {
+      'absent' => const ['No atendió', 'Timbre sin respuesta', 'Local cerrado'],
+      'refused' => const [
+        'Tiene agua',
+        'No necesita esta semana',
+        'Sin dinero hoy',
+      ],
+      'reschedule' => const ['Pidió que pase más tarde', 'Pidió otro día'],
+      _ => const [],
+    };
+
 /// An absent customer cannot have returned containers or paid, and a visit
 /// with payments cannot be rescheduled. A visit with returns can still be
 /// rescheduled, only to another day (S2): see

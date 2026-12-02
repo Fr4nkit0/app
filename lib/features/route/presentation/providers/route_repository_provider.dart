@@ -3,6 +3,7 @@ import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/route/data/repositories/drift_route_repository.dart';
+import 'package:app/features/route/data/repositories/new_customer_stop.repository.dart';
 import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/route_stop_filter.dart';
@@ -14,6 +15,20 @@ final routeRepositoryProvider = Provider<RouteRepository>(
     ref.watch(databaseProvider),
     now: ref.watch(clockProvider),
   ),
+);
+
+/// Adds the stop of today of a customer signed up from the route (S7).
+final newCustomerStopRepositoryProvider = Provider<NewCustomerStopRepository>(
+  (ref) => DriftRouteRepository(
+    ref.watch(databaseProvider),
+    now: ref.watch(clockProvider),
+  ),
+);
+
+/// Whether a customer signed up now can join today's route: the driver has
+/// a route of today the server knows (S7).
+final todayRouteJoinableProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(newCustomerStopRepositoryProvider).hasTodayRoute(),
 );
 
 final reorderDayStopsUseCaseProvider = Provider<ReorderDayStopsUseCase>(

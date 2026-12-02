@@ -25,6 +25,12 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
   List<RouteStop> _closed = const [];
 
   List<String> _initialPendingIds = const [];
+
+  /// The route numbers the pending stops hold, ascending: the place at each
+  /// index of the list gets the number at that index, so the visited stops
+  /// keep theirs (S4). Empty when a stop has no route number; the list is
+  /// then numbered from 1.
+  List<int> _pendingNumbers = const [];
   bool _saving = false;
   Object? _loadError;
 
@@ -56,10 +62,14 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
 
   void _takeSnapshot(List<RouteStop> stops) {
     final pending = stops.where((s) => s.status == StopStatus.pending).toList();
+    final numbers = [for (final s in pending) ?s.routeNumber];
     _update(() {
       _pending = pending;
       _closed = stops.where((s) => s.status != StopStatus.pending).toList();
       _initialPendingIds = pending.map((s) => s.id).toList();
+      _pendingNumbers = numbers.length == pending.length
+          ? (numbers..sort())
+          : const [];
       _loadError = null;
     });
   }
@@ -208,7 +218,8 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
                           ? 'No quedan paradas pendientes para ordenar.'
                           : 'Arrastrá cada parada desde la manija para '
                                 'ponerlas en el orden de tu pila. '
-                                'La hora es solo informativa.',
+                                'La hora es solo informativa.'
+                                '${_closed.isEmpty ? '' : '\n\nLas visitadas conservan su número; las pendientes usan los que quedan libres, en el orden que elijas.'}',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -226,6 +237,9 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
                         key: ValueKey(pending[i].id),
                         stop: pending[i],
                         index: i,
+                        number: _pendingNumbers.isEmpty
+                            ? null
+                            : _pendingNumbers[i],
                       ),
                     ),
                   ),

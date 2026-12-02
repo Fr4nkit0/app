@@ -9,8 +9,17 @@ import 'package:uuid/uuid.dart';
 import 'customer_form_state.dart';
 
 class CustomerForm extends Notifier<CustomerFormState> {
+  bool? _joinedTodayRoute;
+
+  /// After a save for today ([submitForToday]), whether the customer got a
+  /// stop on today's route, as the use case answered (T8 A3); null before
+  /// that save or after a plain [submit]. Set before
+  /// [CustomerFormState.isSuccess], so a success listener reads it.
+  bool? get joinedTodayRoute => _joinedTodayRoute;
+
   @override
   CustomerFormState build() {
+    _joinedTodayRoute = null;
     return CustomerFormState(
       preferences: [
         CustomerPreference(
@@ -154,7 +163,15 @@ class CustomerForm extends Notifier<CustomerFormState> {
     );
   }
 
-  Future<void> submit() async {
+  /// Saves the customer with the typed preferences.
+  Future<void> submit() => _save(visitToday: false);
+
+  /// Saves a customer signed up from the route and visited today (S7): its
+  /// preference is today's from now, replacing the typed ones, and it joins
+  /// today's route when there is one.
+  Future<void> submitForToday() => _save(visitToday: true);
+
+  Future<void> _save({required bool visitToday}) async {
     if (state.currentStep != 2) return;
     if (!state.isOpeningBalanceValid) {
       state = state.copyWith(
@@ -196,9 +213,18 @@ class CustomerForm extends Notifier<CustomerFormState> {
             .toList(),
       );
 
-      final stored = await ref
-          .read(createCustomerUseCaseProvider)
-          .execute(customer, opening: state.openingBalance);
+      final Customer stored;
+      if (visitToday) {
+        final result = await ref
+            .read(createCustomerForTodayUseCaseProvider)
+            .execute(customer, opening: state.openingBalance);
+        _joinedTodayRoute = result.stopId != null;
+        stored = result.customer;
+      } else {
+        stored = await ref
+            .read(createCustomerUseCaseProvider)
+            .execute(customer, opening: state.openingBalance);
+      }
 
       state = state.copyWith(
         isSubmitting: false,

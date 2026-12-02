@@ -44,6 +44,7 @@ class PushPlan {
     this.records = const [],
     this.rejections = const [],
     this.settled = const [],
+    this.deferred = const [],
   });
 
   /// One queued change may produce several records; it is sent only once
@@ -54,6 +55,11 @@ class PushPlan {
   /// Queue entries the server learns through other records (a stop status
   /// travels with its visit), so they are settled without being sent.
   final List<int> settled;
+
+  /// Queue entries held back until other records of this push are accepted
+  /// (a customer disable after that customer's visit records, S8): they stay
+  /// pending, and the engine pushes once more right after this push.
+  final List<int> deferred;
 }
 
 /// Translates one entity type of the pending queue into its list of the

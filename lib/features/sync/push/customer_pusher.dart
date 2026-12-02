@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/services/database.helper.dart';
 import '../data/repositories/server_shadow.dart';
 import '../domain/models/pending_change.dart';
@@ -21,11 +22,18 @@ import 'entity_pusher.dart';
 /// changes is unsent: once those are in, the server's primary is the local
 /// one again.
 ///
+/// A disable of a customer the server knows waits while any of that
+/// customer's visits, sales, rental deliveries, container movements,
+/// payments or balance corrections is unsent (S8): the server processes customers first, so in the
+/// same push it would flag those records as of a disabled customer. It
+/// travels in a later push, once they were accepted, with the modified_at
+/// of the moment it was made (the customer's last local change).
+///
 /// A rejected customer goes back to the server's values (the server row the
 /// answer carries, or the last ones known), or, when the server never stored
 /// it, is deleted unless other records reference it.
 class CustomerPusher implements EntityPusher, RejectionAware {
-  CustomerPusher(this._db);
+  CustomerPusher(this._db, {this.rentalDeliveries = rentalDeliveriesEnabled});
 
   /// The app no longer deletes customers; a delete still queued by an older
   /// version finds no local row and is rejected with this reason.
@@ -33,6 +41,10 @@ class CustomerPusher implements EntityPusher, RejectionAware {
       'La baja de clientes no se sincroniza con el servidor.';
 
   final AppDatabase _db;
+
+  /// Whether rental deliveries are pushed; only then does an unsent one hold
+  /// a disable, since otherwise it would never be sent.
+  final bool rentalDeliveries;
 
   @override
   PendingEntity get entity => PendingEntity.customer;
@@ -50,6 +62,7 @@ class CustomerPusher implements EntityPusher, RejectionAware {
     final records = <PushRecord>[];
     final rejections = <LocalRejection>[];
     final settled = <int>[];
+    final deferred = <int>[];
     for (final MapEntry(key: customerId, value: ofCustomer)
         in changesByCustomer.entries) {
       final changeIds = [for (final c in ofCustomer) c.id];
@@ -65,6 +78,13 @@ class CustomerPusher implements EntityPusher, RejectionAware {
         continue;
       }
       final fields = PendingChange.changedFieldsOf(ofCustomer);
+      if (customer.serverId != null &&
+          !customer.enabled &&
+          (fields?.contains('enabled') ?? false) &&
+          await _hasUnsentVisitRecords(customerId)) {
+        deferred.addAll(changeIds);
+        continue;
+      }
       final body = customer.serverId == null || fields == null
           ? await _body(customer)
           : await _editBody(customer, fields);
@@ -77,7 +97,12 @@ class CustomerPusher implements EntityPusher, RejectionAware {
         PushRecord(uuid: customerId, body: body, changeIds: changeIds),
       );
     }
-    return PushPlan(records: records, rejections: rejections, settled: settled);
+    return PushPlan(
+      records: records,
+      rejections: rejections,
+      settled: settled,
+      deferred: deferred,
+    );
   }
 
   @override
@@ -108,6 +133,47 @@ class CustomerPusher implements EntityPusher, RejectionAware {
           )
           ..limit(1);
     return (await query.get()).isNotEmpty;
+  }
+
+  /// Whether a visit record of [customerId] (visit, sale, rental delivery,
+  /// container movement, payment or balance correction) is still waiting to
+  /// be sent.
+  Future<bool> _hasUnsentVisitRecords(String customerId) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT 1 FROM pending_changes c WHERE c.status = ?2 AND ('
+          "(c.entity = 'visit' AND c.entity_id IN "
+          '(SELECT visit_id FROM visits WHERE customer_id = ?1)) OR '
+          "(c.entity = 'sale' AND c.entity_id IN "
+          '(SELECT sale_id FROM sales WHERE customer_id = ?1)) OR '
+          "(c.entity = 'container_movement' AND c.entity_id IN "
+          '(SELECT container_movement_id FROM container_movements '
+          'WHERE customer_id = ?1)) OR '
+          "(c.entity = 'payment' AND c.entity_id IN "
+          '(SELECT payment_id FROM payments WHERE customer_id = ?1)) OR '
+          "(c.entity = 'balance_correction' AND c.entity_id IN "
+          '(SELECT correction_id FROM balance_corrections '
+          'WHERE customer_id = ?1))'
+          '${rentalDeliveries ? " OR (c.entity = 'rental_delivery' AND "
+                    "c.entity_id IN (SELECT rental_delivery_id FROM "
+                    "rental_deliveries WHERE customer_id = ?1))" : ''}'
+          ') LIMIT 1',
+          variables: [
+            Variable.withString(customerId),
+            Variable.withString(PendingStatus.pending.wireName),
+          ],
+          readsFrom: {
+            _db.pendingChangeTable,
+            _db.visitTable,
+            _db.saleTable,
+            _db.containerMovementTable,
+            _db.paymentTable,
+            _db.balanceCorrectionTable,
+            _db.rentalDeliveryTable,
+          },
+        )
+        .get();
+    return rows.isNotEmpty;
   }
 
   /// The floor travels as typed ("PB", "3"); a blank floor travels as null.

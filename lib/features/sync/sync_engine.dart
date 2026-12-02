@@ -96,7 +96,7 @@ class SyncEngine {
     DateTime Function()? today,
     bool rentalDeliveries = rentalDeliveriesEnabled,
   }) => [
-    CustomerPusher(db),
+    CustomerPusher(db, rentalDeliveries: rentalDeliveries),
     CustomerAddressPusher(db),
     CustomerPreferencePusher(db),
     AgreementPusher(db),
@@ -221,18 +221,26 @@ class SyncEngine {
   /// driver's customer ([foreignCustomerReason]) is marked awaiting approval
   /// and its row keeps the values sent. Once the queue is settled, the
   /// server values kept for rows with nothing pending are forgotten.
+  ///
+  /// A change a pusher held back until the rest of the push was accepted
+  /// ([PushPlan.deferred], a customer disable after its visit records, S8)
+  /// is retried by one more push right after, in the same cycle; if what
+  /// held it is still unsent, it keeps waiting for the next cycle.
   Future<void> push() async {
-    await _push();
+    if (await _push()) await _push();
     await _shadow.clearSettled();
   }
 
-  Future<void> _push() async {
+  /// Sends one request; true when it was sent while a change was held back
+  /// for after it.
+  Future<bool> _push() async {
     final pending = await _queue.getPending();
-    if (pending.isEmpty) return;
+    if (pending.isEmpty) return false;
     final entityIdOf = {for (final c in pending) c.id: c.entityId};
 
     final plans = <EntityPusher, PushPlan>{};
     final body = <String, dynamic>{};
+    var deferred = false;
     for (final pusher in _pushers) {
       final changes = [
         for (final c in pending)
@@ -241,6 +249,7 @@ class SyncEngine {
       if (changes.isEmpty) continue;
       final plan = await pusher.plan(changes);
       plans[pusher] = plan;
+      if (plan.deferred.isNotEmpty) deferred = true;
       if (plan.records.isNotEmpty) {
         body[pusher.wireKey] = [for (final r in plan.records) r.body];
       }
@@ -261,7 +270,7 @@ class SyncEngine {
         ], entityIdOf);
       }
     });
-    if (body.isEmpty) return;
+    if (body.isEmpty) return false;
 
     final response = await _dio.post('/sync/push', data: body);
     final data = Map<String, dynamic>.from(response.data['data'] as Map);
@@ -355,6 +364,7 @@ class SyncEngine {
         }
       }
     });
+    return deferred;
   }
 
   /// Lets [pusher] take back what its rejected local records moved, once

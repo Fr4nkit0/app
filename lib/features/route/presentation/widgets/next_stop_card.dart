@@ -60,13 +60,21 @@ class NextStopCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Próxima parada',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: context.marilin.textMuted,
-                  ),
+                Row(
+                  children: [
+                    Text(
+                      'Próxima parada',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: context.marilin.textMuted,
+                      ),
+                    ),
+                    if (stop.routeNumber case final routeNumber?) ...[
+                      const SizedBox(width: 8),
+                      _RouteNumberPill(routeNumber: routeNumber),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 6),
                 CustomerNameText(
@@ -166,6 +174,32 @@ class NextStopCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The stop's number in the route order (S5).
+class _RouteNumberPill extends StatelessWidget {
+  const _RouteNumberPill({required this.routeNumber});
+
+  final int routeNumber;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: MarilinColors.brandBlue.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        'Parada $routeNumber',
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+          color: MarilinColors.brandBlue,
         ),
       ),
     );

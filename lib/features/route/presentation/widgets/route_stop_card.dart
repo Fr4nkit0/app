@@ -113,32 +113,12 @@ class RouteStopCard extends StatelessWidget {
                     ),
                   ),
                   alignment: Alignment.center,
-                  child: isDone
-                      ? const Icon(
-                          Icons.check_rounded,
-                          size: 16,
-                          color: MarilinColors.success,
-                        )
-                      : isRescheduled
-                      ? const Icon(
-                          Icons.event_repeat_rounded,
-                          size: 16,
-                          color: MarilinColors.destructive,
-                        )
-                      : isAbsent
-                      ? const Icon(
-                          Icons.close_rounded,
-                          size: 16,
-                          color: MarilinColors.destructive,
-                        )
-                      : Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: MarilinColors.brandBlue,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
+                  child: _buildIndicatorContent(
+                    context,
+                    isDone: isDone,
+                    isRescheduled: isRescheduled,
+                    isAbsent: isAbsent,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -272,6 +252,67 @@ class RouteStopCard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  /// The route number when the stop has one, colored by its status, so a
+  /// visited stop keeps the reference to its place in the route (S5);
+  /// otherwise the status mark.
+  Widget _buildIndicatorContent(
+    BuildContext context, {
+    required bool isDone,
+    required bool isRescheduled,
+    required bool isAbsent,
+  }) {
+    final routeNumber = stop.routeNumber;
+    if (routeNumber != null) {
+      return Semantics(
+        label: 'Parada $routeNumber',
+        excludeSemantics: true,
+        child: Text(
+          '$routeNumber',
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: routeNumber >= 100 ? 11 : 13,
+            fontWeight: FontWeight.w800,
+            color: isDone
+                ? context.marilin.vivid(MarilinColors.success)
+                : isAbsent
+                ? context.marilin.vivid(MarilinColors.destructive)
+                : MarilinColors.brandBlue,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      );
+    }
+    if (isDone) {
+      return const Icon(
+        Icons.check_rounded,
+        size: 16,
+        color: MarilinColors.success,
+      );
+    }
+    if (isRescheduled) {
+      return const Icon(
+        Icons.event_repeat_rounded,
+        size: 16,
+        color: MarilinColors.destructive,
+      );
+    }
+    if (isAbsent) {
+      return const Icon(
+        Icons.close_rounded,
+        size: 16,
+        color: MarilinColors.destructive,
+      );
+    }
+    return Container(
+      width: 8,
+      height: 8,
+      decoration: const BoxDecoration(
+        color: MarilinColors.brandBlue,
+        shape: BoxShape.circle,
+      ),
     );
   }
 
