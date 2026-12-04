@@ -5,7 +5,6 @@ import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/domain/models/units_in_favor.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
-import 'package:app/features/inventory/domain/custody.dart';
 import 'package:uuid/uuid.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
@@ -154,19 +153,16 @@ class SaleDraft extends Notifier<SaleDraftState> {
       }
     }
 
-    // Custody rule: by default the customer returns as many containers of
-    // each type as the sale delivers. A cash or transfer amount starts
-    // again at the new amount due.
+    // No container return is assumed from the deliveries: the driver
+    // counts them from 0 at the sale close (S5). A cash or transfer amount
+    // starts again at the new amount due.
     final singleMethod =
         state.paymentMethod == PaymentMethod.cash ||
         state.paymentMethod == PaymentMethod.transfer;
-    final next = state.copyWith(
+    state = state.copyWith(
       items: newItems,
       clearCashAmount: singleMethod,
       clearTransferAmount: singleMethod,
-    );
-    state = next.copyWith(
-      returnedContainers: deliveredByContainerType(next.containerDeliveries),
     );
   }
 
@@ -191,24 +187,15 @@ class SaleDraft extends Notifier<SaleDraftState> {
       }
     }
     if (!repriced) return;
-    final removed = items.length != state.items.length;
     // A cash or transfer amount starts again at the new amount due.
     final singleMethod =
         state.paymentMethod == PaymentMethod.cash ||
         state.paymentMethod == PaymentMethod.transfer;
-    final next = state.copyWith(
+    state = state.copyWith(
       items: items,
       clearCashAmount: singleMethod,
       clearTransferAmount: singleMethod,
     );
-    // Custody rule (see [setQuantity]) only when a delivery went away.
-    state = removed
-        ? next.copyWith(
-            returnedContainers: deliveredByContainerType(
-              next.containerDeliveries,
-            ),
-          )
-        : next;
   }
 
   static bool _pricedDifferently(Product a, Product b) =>
@@ -221,6 +208,19 @@ class SaleDraft extends Notifier<SaleDraftState> {
     final updated = Map<String, int>.from(state.returnedContainers);
     updated[type] = quantity;
     state = state.copyWith(returnedContainers: updated);
+  }
+
+  /// The containers taken back with this sale, by container code, replacing
+  /// any set before; negative quantities are dropped. Any type may come
+  /// back, delivered in this sale or not (S3). Skeletons go apart, see
+  /// [setSkeletonReturned].
+  void setReturnedContainers(Map<String, int> returns) {
+    state = state.copyWith(
+      returnedContainers: Map.unmodifiable({
+        for (final MapEntry(:key, :value) in returns.entries)
+          if (value >= 0) key: value,
+      }),
+    );
   }
 
   /// Skeletons lent with this sale, from 0 to [maxQuantity].

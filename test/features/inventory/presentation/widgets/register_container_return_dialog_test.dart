@@ -81,13 +81,18 @@ Future<void> _openDialog(
 
 void main() {
   testWidgets(
-    'saves the returns of the catalog types and closes with a toast',
+    'saves the returns of the types under custody and closes with a toast',
     (tester) async {
       final fake = _FakeRegisterContainerReturn();
       await _openDialog(tester, fake);
 
-      expect(find.text('Bidón 20L'), findsOneWidget);
+      // S4: the jug the customer does not hold is hidden; all start at 0.
+      expect(find.text('Bidón 20L'), findsNothing);
       expect(find.text('Sifón 1.5L'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(AlertDialog), matching: find.text('0')),
+        findsOneWidget,
+      );
       await tester.tap(find.byTooltip('Sumar').last);
       await tester.pump();
       await tester.tap(find.text('Guardar'));
@@ -96,7 +101,7 @@ void main() {
 
       expect(fake.calls.single.customerId, 'c-1');
       expect(fake.calls.single.visitId, 's-1');
-      expect(fake.calls.single.returns, {'JUG': 0, 'SIPHON': 1});
+      expect(fake.calls.single.returns, {'SIPHON': 1});
       expect(find.byType(RegisterContainerReturnDialog), findsNothing);
       expect(find.text('Retorno de envases registrado'), findsOneWidget);
 
@@ -147,18 +152,17 @@ void main() {
     expect(find.text('Entregar al cliente'), findsNothing);
     expect(find.textContaining('En el camión'), findsNothing);
 
-    // The customer holds no skeleton: none can be handed back.
-    final plus = find.ancestor(
-      of: find.byTooltip('Sumar').last,
-      matching: find.byType(IconButton),
+    // The customer holds neither a jug nor a skeleton: nothing to hand back.
+    expect(find.text('Esqueleto'), findsNothing);
+    expect(find.text('Bidón 20L'), findsNothing);
+    expect(
+      find.text('El cliente no tiene envases en custodia.'),
+      findsOneWidget,
     );
-    expect(tester.widget<IconButton>(plus).onPressed, isNull);
     await tester.tap(find.text('Guardar'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(fake.calls.single.returns, {'JUG': 0, 'ESQUELETO': 0});
-
-    await tester.pumpAndSettle(const Duration(seconds: 4));
+    expect(fake.calls, isEmpty);
+    expect(find.byType(RegisterContainerReturnDialog), findsOneWidget);
   });
 }

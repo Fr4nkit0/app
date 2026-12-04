@@ -883,6 +883,10 @@ class _FooterState extends ConsumerState<_Footer> {
   /// is left; false when the driver backs out or the save fails. The types
   /// in [lockedTypes] (the dispenser of the customer's active rental) are
   /// never taken back here (S12 b).
+  ///
+  /// The returns are asked whenever the customer holds a container that can
+  /// come back: every type with custody, delivered in this sale or not, each
+  /// from 0 (S3-S5). Skeletons are not listed: their section counts them.
   Future<bool> _askAndCommit(
     List<CustomerContainerBalance> balances,
     List<ContainerType> containerTypes,
@@ -916,48 +920,37 @@ class _FooterState extends ConsumerState<_Footer> {
       );
       if (!confirmed || !mounted) return false;
     }
-    final delivered = deliveredByContainerType(draft.containerDeliveries);
-    final hasActiveCustody = balances.any((b) => b.quantity > 0);
+    final custody = custodyByContainerType(balances);
+    final returnable = [
+      for (final type in containerTypes)
+        if (type.code != ContainerType.skeletonCode &&
+            (custody[type.code] ?? 0) > 0)
+          type,
+    ];
     final visitId = draft.visitId;
 
-    if (delivered.isNotEmpty && hasActiveCustody) {
-      final custody = custodyByContainerType(balances);
-      final adjustedReturns = await showDialog<Map<String, int>>(
+    // Holding only the rental's dispenser, nothing can come back here.
+    if (returnable.any((type) => !lockedTypes.contains(type.code))) {
+      final returns = await showDialog<Map<String, int>>(
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => ContainerReturnDialog(
-          containerTypes: [
-            for (final type in containerTypes)
-              if (delivered.containsKey(type.code)) type,
-          ],
+          containerTypes: returnable,
           custody: custody,
           lockedTypes: lockedTypes,
-          // Returned = delivered by default, capped at what the customer
-          // actually holds.
-          initialReturns: {
-            for (final MapEntry(:key, :value) in delivered.entries)
-              key: (draft.returnedContainers[key] ?? value).clamp(
-                0,
-                custody[key] ?? 0,
-              ),
-          },
           title: 'Retorno de Envases',
           message:
-              'Confirmá o ajustá la cantidad de envases retornados por el '
-              'cliente.',
+              'Cargá los envases vacíos que devuelve el cliente. '
+              '${isRentalDelivery ? 'Se registran con esta entrega.' : 'Se registran con esta venta.'}',
           confirmLabel: 'Confirmar',
           onConfirm: (returns) => Navigator.of(dialogContext).pop(returns),
         ),
       );
       // Closed without confirming: nothing is saved.
-      if (adjustedReturns == null || !mounted) return false;
-      for (final entry in adjustedReturns.entries) {
-        notifier.setReturnedQuantity(entry.key, entry.value);
-      }
+      if (returns == null || !mounted) return false;
+      notifier.setReturnedContainers(returns);
     } else {
-      for (final type in delivered.keys) {
-        notifier.setReturnedQuantity(type, 0);
-      }
+      notifier.setReturnedContainers(const {});
     }
 
     setState(() => _saving = true);

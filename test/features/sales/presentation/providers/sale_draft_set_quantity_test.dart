@@ -12,12 +12,7 @@ void main() {
     unitLabel: 'bidón',
     price: 1500,
   );
-  const unpriced = Product(
-    id: 'p2',
-    name: 'Soda',
-    unitLabel: 'u',
-    price: 0,
-  );
+  const unpriced = Product(id: 'p2', name: 'Soda', unitLabel: 'u', price: 0);
 
   late ProviderContainer container;
   setUp(() => container = ProviderContainer());
@@ -72,21 +67,31 @@ void main() {
     Map<String, int> returned() =>
         container.read(saleDraftProvider).returnedContainers;
 
-    test('returned equals delivered for every container type', () {
+    test('delivering containers prefills no return (S5)', () {
       notifier().setQuantity(SaleItem(product: jug, quantity: 0), 2);
       notifier().setQuantity(SaleItem(product: jugRefill, quantity: 0), 1);
       notifier().setQuantity(SaleItem(product: siphon, quantity: 0), 4);
       notifier().setQuantity(SaleItem(product: priced, quantity: 0), 5);
 
-      expect(returned(), {'JUG': 3, 'SIPHON': 4});
+      expect(returned(), isEmpty);
     });
 
-    test('a container type no longer delivered drops its default return', () {
+    test('changing the lines keeps the returns the driver set', () {
       notifier().setQuantity(SaleItem(product: jug, quantity: 0), 2);
+      notifier().setReturnedQuantity('SIPHON', 1);
       notifier().setQuantity(SaleItem(product: siphon, quantity: 0), 1);
       notifier().setQuantity(SaleItem(product: siphon, quantity: 0), 0);
 
-      expect(returned(), {'JUG': 2});
+      expect(returned(), {'SIPHON': 1});
+    });
+
+    test('setReturnedContainers replaces every return', () {
+      notifier().setReturnedQuantity('JUG', 2);
+      notifier().setReturnedContainers(const {'SIPHON': 3});
+
+      expect(returned(), {'SIPHON': 3});
+      notifier().setReturnedContainers(const {});
+      expect(returned(), isEmpty);
     });
 
     test('the sale records delivered and returned containers per type', () {
@@ -103,9 +108,26 @@ void main() {
           for (final m in movements)
             m.containerType: (m.deliveredQuantity, m.returnedQuantity),
         },
-        {'JUG': (3, 1), 'SIPHON': (2, 2)},
+        {'JUG': (3, 1), 'SIPHON': (2, 0)},
       );
       expect(movements.map((m) => m.visitId).toSet(), {'visit-1'});
+    });
+
+    test('a return of a type not in the order is its own movement (S3)', () {
+      notifier().setQuantity(SaleItem(product: jug, quantity: 0), 1);
+      notifier().setReturnedContainers(const {'SIPHON': 2});
+
+      final movements = container
+          .read(saleDraftProvider)
+          .toContainerMovements('cust-1', null);
+
+      expect(
+        {
+          for (final m in movements)
+            m.containerType: (m.deliveredQuantity, m.returnedQuantity),
+        },
+        {'JUG': (1, 0), 'SIPHON': (0, 2)},
+      );
     });
   });
 }

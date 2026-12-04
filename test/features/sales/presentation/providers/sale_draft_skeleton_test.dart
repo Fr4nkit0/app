@@ -69,7 +69,7 @@ void main() {
     final draft = container.read(saleDraftProvider);
     expect(draft.skeletonDelivered, 1);
     expect(draft.skeletonReturned, 1);
-    expect(draft.returnedContainers, {'SIFON_2L': 6});
+    expect(draft.returnedContainers, isEmpty);
   });
 
   test('clearing the customer clears the skeleton', () {
@@ -99,9 +99,10 @@ void main() {
       expect(skeleton.returnedQuantity, 2);
       expect(skeleton.customerId, 'c-1');
       expect(skeleton.visitId, 'v-1');
-      // The siphon keeps the quantity sold, untouched by the skeleton.
+      // The siphon keeps the quantity sold, untouched by the skeleton; no
+      // return is assumed from the delivery (S5).
       expect(movements.first.deliveredQuantity, 6);
-      expect(movements.first.returnedQuantity, 6);
+      expect(movements.first.returnedQuantity, 0);
     });
 
     test('a return-only skeleton is its own movement', () {

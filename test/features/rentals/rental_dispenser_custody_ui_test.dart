@@ -196,18 +196,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(lockedReturnHint), findsOneWidget);
-      expect(
-        tester
-            .widget<IconButton>(
-              find.widgetWithIcon(IconButton, Icons.add_circle_outline).at(1),
-            )
-            .onPressed,
-        isNull,
-      );
+      // The jug the customer does not hold is hidden (S4).
+      expect(find.text('Bidón 20L'), findsNothing);
+      final plus = find.widgetWithIcon(IconButton, Icons.add_circle_outline);
+      expect(plus, findsOneWidget);
+      expect(tester.widget<IconButton>(plus).onPressed, isNull);
       await tester.tap(find.text('Guardar'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(recording.calls.single, {'BIDON_20L': 0, 'FRIO_Y_CALOR': 0});
+      expect(recording.calls.single, {'FRIO_Y_CALOR': 0});
       await tester.pumpAndSettle(const Duration(seconds: 4));
     });
   });

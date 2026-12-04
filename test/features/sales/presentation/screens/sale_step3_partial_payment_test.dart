@@ -317,6 +317,8 @@ void main() {
       expect(find.text('Retorno de Envases'), findsOneWidget);
       expect(useCase.calls, isEmpty);
 
+      await tester.tap(inDialog(find.byTooltip('Sumar')));
+      await tester.pump();
       await tester.tap(
         inDialog(find.widgetWithText(FilledButton, 'Confirmar')),
       );
