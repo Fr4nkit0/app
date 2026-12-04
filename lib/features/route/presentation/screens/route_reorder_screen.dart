@@ -19,8 +19,9 @@ class RouteReorderScreen extends ConsumerStatefulWidget {
 
 class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
   /// Every stop of the route in the order the driver is building; null
-  /// until the day's stops first arrive. Closed stops stay at the index they
-  /// arrived in (S1); only the pending ones move among the remaining places.
+  /// until the day's stops first arrive. Closed stops stay at their place in
+  /// the route order (S1); only the pending ones move among the remaining
+  /// places.
   List<RouteStop>? _stops;
 
   List<String> _initialPendingIds = const [];
@@ -67,8 +68,19 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
     final closedNumbered = stops.every(
       (s) => _isPending(s) || s.routeNumber != null,
     );
+    // The route list comes pending-first; the screen shows the route order,
+    // so closed stops sit in their place (S1). Stops sharing a number (several
+    // routes) keep their incoming relative order.
+    final ordered = [...stops];
+    if (stops.every((s) => s.routeNumber != null)) {
+      final index = {for (var i = 0; i < stops.length; i++) stops[i].id: i};
+      ordered.sort((a, b) {
+        final byNumber = a.routeNumber!.compareTo(b.routeNumber!);
+        return byNumber != 0 ? byNumber : index[a.id]!.compareTo(index[b.id]!);
+      });
+    }
     _update(() {
-      _stops = [...stops];
+      _stops = ordered;
       _initialPendingIds = pending.map((s) => s.id).toList();
       _pendingNumbers = numbers.length == pending.length && closedNumbered
           ? (numbers..sort())

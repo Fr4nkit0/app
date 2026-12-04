@@ -65,8 +65,11 @@ void main() {
   Future<_FakeRouteRepository> pumpScreen(
     WidgetTester tester, {
     List<RouteStop>? stops,
+    Size surfaceSize = const Size(360, 800),
   }) async {
-    await tester.binding.setSurfaceSize(const Size(360, 800));
+    // The surface size wins over tester.view.physicalSize: a test needing a
+    // taller screen passes it here.
+    await tester.binding.setSurfaceSize(surfaceSize);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final repository = _FakeRouteRepository(
       stops ??
@@ -217,6 +220,15 @@ void main() {
       tester.widget<Text>(find.byKey(ValueKey('reorder-number-$id'))).data!,
   ];
 
+  /// The listed stop ids, top to bottom.
+  List<String> listedOrder(WidgetTester tester) {
+    final names = tester
+        .widgetList<Text>(find.textContaining('Cliente '))
+        .map((t) => t.data!)
+        .toList();
+    return [for (final n in names) n.substring('Cliente '.length)];
+  }
+
   group('route numbers (S4)', () {
     List<RouteStop> afterTenVisits() => [
       _stop('K', routeNumber: 11),
@@ -226,11 +238,19 @@ void main() {
         _stop('V$i', status: StopStatus.done, routeNumber: i),
     ];
 
+    final visited = [for (var i = 1; i <= 10; i++) 'V$i'];
+    // The ten visited stops list first, in route order (S1): a tall screen
+    // keeps the whole route built.
+    const tall = Size(360, 2400);
+
     testWidgets('after 10 visits the pending stops show 11, 12, 13 and the '
         'screen says the visited keep their number', (tester) async {
-      await pumpScreen(tester, stops: afterTenVisits());
+      await pumpScreen(tester, stops: afterTenVisits(), surfaceSize: tall);
 
-      expect(badges(tester, ['K', 'L', 'M', 'V1']), ['11', '12', '13', '1']);
+      expect(listedOrder(tester), [...visited, 'K', 'L', 'M']);
+      expect(badges(tester, [...visited, 'K', 'L', 'M']), [
+        for (var i = 1; i <= 13; i++) '$i',
+      ]);
       expect(
         find.textContaining('Las visitadas conservan su número'),
         findsOneWidget,
@@ -239,7 +259,11 @@ void main() {
 
     testWidgets('dragging keeps the numbers 11, 12, 13 in place and saves '
         'the new pending order before the visited', (tester) async {
-      final repository = await pumpScreen(tester, stops: afterTenVisits());
+      final repository = await pumpScreen(
+        tester,
+        stops: afterTenVisits(),
+        surfaceSize: tall,
+      );
 
       await tester.drag(
         find.byKey(const ValueKey('reorder-handle-K')),
@@ -247,7 +271,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(badges(tester, ['L', 'K', 'M']), ['11', '12', '13']);
+      expect(listedOrder(tester), [...visited, 'L', 'K', 'M']);
+      expect(badges(tester, [...visited, 'L', 'K', 'M']), [
+        for (var i = 1; i <= 13; i++) '$i',
+      ]);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
       await tester.pumpAndSettle();
@@ -255,7 +282,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.reorders, [
-        ('L,K,M,${[for (var i = 1; i <= 10; i++) 'V$i'].join(',')}', false),
+        (['L', 'K', 'M', ...visited].join(','), false),
       ]);
     });
 
@@ -309,14 +336,6 @@ void main() {
       _stop('E', routeNumber: 5),
     ];
 
-    List<String> listedOrder(WidgetTester tester) {
-      final names = tester
-          .widgetList<Text>(find.textContaining('Cliente '))
-          .map((t) => t.data!)
-          .toList();
-      return [for (final n in names) n.substring('Cliente '.length)];
-    }
-
     testWidgets('lists every stop in route order with its own number and '
         'only the pending ones have a handle', (tester) async {
       await pumpScreen(tester, stops: interleaved());
@@ -339,6 +358,27 @@ void main() {
         find.textContaining('Las visitadas conservan su número'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('closed stops go back to their place when the list arrives '
+        'pending-first, as the repository emits it', (tester) async {
+      final routeOrder = interleaved();
+      await pumpScreen(
+        tester,
+        stops: [
+          ...routeOrder.where((s) => s.status == StopStatus.pending),
+          ...routeOrder.where((s) => s.status != StopStatus.pending),
+        ],
+      );
+
+      expect(listedOrder(tester), ['A', 'B', 'C', 'D', 'E']);
+      expect(badges(tester, ['A', 'B', 'C', 'D', 'E']), [
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+      ]);
     });
 
     testWidgets('a closed stop cannot be dragged', (tester) async {
