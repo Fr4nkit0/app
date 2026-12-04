@@ -7,7 +7,8 @@ import 'package:app/features/route/presentation/providers/route_repository_provi
 import 'package:app/features/route/presentation/widgets/reorder_stop_tile.dart';
 
 /// Lets the driver put today's pending stops in the order of their stack of
-/// delivery cards. Works offline: the repository saves the order locally and
+/// delivery cards. The whole route is listed: closed stops stay in their
+/// place with their number and cannot be dragged (S1). Works offline: the repository saves the order locally and
 /// queues it for the next sync.
 class RouteReorderScreen extends ConsumerStatefulWidget {
   const RouteReorderScreen({super.key});
@@ -17,19 +18,18 @@ class RouteReorderScreen extends ConsumerStatefulWidget {
 }
 
 class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
-  /// Pending stops in the order the driver is building; null until the day's
-  /// stops first arrive.
-  List<RouteStop>? _pending;
-
-  /// Closed stops, kept in their current order after the pending ones.
-  List<RouteStop> _closed = const [];
+  /// Every stop of the route in the order the driver is building; null
+  /// until the day's stops first arrive. Closed stops stay at their place in
+  /// the route order (S1); only the pending ones move among the remaining
+  /// places.
+  List<RouteStop>? _stops;
 
   List<String> _initialPendingIds = const [];
 
-  /// The route numbers the pending stops hold, ascending: the place at each
-  /// index of the list gets the number at that index, so the visited stops
-  /// keep theirs (S4). Empty when a stop has no route number; the list is
-  /// then numbered from 1.
+  /// The route numbers the pending stops hold, ascending: the pending stop
+  /// at each pending place gets the number at that place, so the visited
+  /// stops keep theirs (S4). Empty when a stop has no route number; the list
+  /// is then numbered from 1 by place.
   List<int> _pendingNumbers = const [];
   bool _saving = false;
   Object? _loadError;
@@ -47,7 +47,7 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
       _,
       next,
     ) {
-      if (_pending != null) return;
+      if (_stops != null) return;
       next.when(
         data: _takeSnapshot,
         error: (error, _) => _update(() => _loadError = error),
@@ -60,36 +60,82 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
   void _update(VoidCallback change) =>
       _initialized ? setState(change) : change();
 
+  static bool _isPending(RouteStop stop) => stop.status == StopStatus.pending;
+
   void _takeSnapshot(List<RouteStop> stops) {
-    final pending = stops.where((s) => s.status == StopStatus.pending).toList();
+    // The route list comes pending-first (a pending reschedule lists with the
+    // visited ones); the screen shows the route order, so closed stops sit in
+    // their place (S1). Stops sharing a number (several routes) keep their
+    // incoming relative order.
+    final ordered = [...stops];
+    if (stops.every((s) => s.routeNumber != null)) {
+      final index = {for (var i = 0; i < stops.length; i++) stops[i].id: i};
+      ordered.sort((a, b) {
+        final byNumber = a.routeNumber!.compareTo(b.routeNumber!);
+        return byNumber != 0 ? byNumber : index[a.id]!.compareTo(index[b.id]!);
+      });
+    }
+    // The initial pending order is the shown one, so nothing is to save
+    // until the driver moves a stop.
+    final pending = ordered.where(_isPending).toList();
     final numbers = [for (final s in pending) ?s.routeNumber];
+    final closedNumbered = stops.every(
+      (s) => _isPending(s) || s.routeNumber != null,
+    );
     _update(() {
-      _pending = pending;
-      _closed = stops.where((s) => s.status != StopStatus.pending).toList();
+      _stops = ordered;
       _initialPendingIds = pending.map((s) => s.id).toList();
-      _pendingNumbers = numbers.length == pending.length
+      _pendingNumbers = numbers.length == pending.length && closedNumbered
           ? (numbers..sort())
           : const [];
       _loadError = null;
     });
   }
 
+  List<RouteStop> get _pending =>
+      _stops?.where(_isPending).toList() ?? const [];
+
+  List<RouteStop> get _closed =>
+      _stops?.where((s) => !_isPending(s)).toList() ?? const [];
+
   bool get _changed {
+    if (_stops == null) return false;
     final pending = _pending;
-    if (pending == null) return false;
     for (var i = 0; i < pending.length; i++) {
       if (pending[i].id != _initialPendingIds[i]) return true;
     }
     return false;
   }
 
+  /// Moves the dragged pending stop and keeps every closed stop at its
+  /// index: the result is the relative order of the pending stops in the
+  /// list after the drop, laid back into the places the pending stops hold.
   void _onReorder(int oldIndex, int newIndex) {
+    final stops = _stops!;
+    if (!_isPending(stops[oldIndex])) return;
     setState(() {
-      final pending = _pending!;
       // ReorderableListView reports the index before removing the item.
       final target = newIndex > oldIndex ? newIndex - 1 : newIndex;
-      pending.insert(target, pending.removeAt(oldIndex));
+      final moved = [...stops];
+      moved.insert(target, moved.removeAt(oldIndex));
+      final pendingInOrder = moved.where(_isPending).iterator;
+      for (var i = 0; i < stops.length; i++) {
+        if (_isPending(stops[i])) {
+          pendingInOrder.moveNext();
+          stops[i] = pendingInOrder.current;
+        }
+      }
     });
+  }
+
+  /// The number shown for the stop at [index]: closed stops keep their own,
+  /// pending stops take the free numbers in their order (S4).
+  int? _numberAt(List<RouteStop> stops, int index) {
+    if (_pendingNumbers.isEmpty) return null;
+    final stop = stops[index];
+    if (!_isPending(stop)) return stop.routeNumber;
+    final pendingPlace = stops.take(index).where(_isPending).length;
+    return _pendingNumbers[pendingPlace];
   }
 
   static const _weekdays = [
@@ -129,9 +175,11 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
   }
 
   Future<void> _save() async {
+    final stops = _stops;
+    if (stops == null || _saving) return;
     final pending = _pending;
-    if (pending == null || _saving) return;
-    final applyToTemplate = await _askScope([...pending, ..._closed]);
+    final closed = _closed;
+    final applyToTemplate = await _askScope(stops);
     if (applyToTemplate == null || !mounted) return;
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
@@ -139,7 +187,7 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
     try {
       await ref.read(reorderDayStopsUseCaseProvider).execute([
         ...pending.map((s) => s.id),
-        ..._closed.map((s) => s.id),
+        ...closed.map((s) => s.id),
       ], applyToTemplate: applyToTemplate);
     } catch (_) {
       if (!mounted) return;
@@ -187,7 +235,9 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
   @override
   Widget build(BuildContext context) {
     final changed = _changed;
+    final stops = _stops;
     final pending = _pending;
+    final hasClosed = pending.length != (stops?.length ?? 0);
 
     return PopScope(
       canPop: !changed || _saving,
@@ -196,7 +246,7 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
       },
       child: Scaffold(
         appBar: AppBar(title: const Text('Ordenar paradas')),
-        body: pending == null
+        body: stops == null
             ? _loadError != null
                   ? Center(
                       child: Padding(
@@ -219,7 +269,7 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
                           : 'Arrastrá cada parada desde la manija para '
                                 'ponerlas en el orden de tu pila. '
                                 'La hora es solo informativa.'
-                                '${_closed.isEmpty ? '' : '\n\nLas visitadas conservan su número; las pendientes usan los que quedan libres, en el orden que elijas.'}',
+                                '${!hasClosed ? '' : '\n\nLas visitadas conservan su número; las pendientes usan los que quedan libres, en el orden que elijas.'}',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -231,15 +281,14 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
                     child: ReorderableListView.builder(
                       buildDefaultDragHandles: false,
                       padding: const EdgeInsets.only(bottom: 16),
-                      itemCount: pending.length,
+                      itemCount: stops.length,
                       onReorder: _onReorder,
                       itemBuilder: (context, i) => ReorderStopTile(
-                        key: ValueKey(pending[i].id),
-                        stop: pending[i],
+                        key: ValueKey(stops[i].id),
+                        stop: stops[i],
                         index: i,
-                        number: _pendingNumbers.isEmpty
-                            ? null
-                            : _pendingNumbers[i],
+                        number: _numberAt(stops, i),
+                        fixed: !_isPending(stops[i]),
                       ),
                     ),
                   ),

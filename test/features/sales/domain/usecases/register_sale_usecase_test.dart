@@ -595,6 +595,28 @@ void main() {
         expect(p, contains('"saleId":"sale-test-1"'));
       }
     });
+
+    test('a return of a type the sale does not deliver carries its id '
+        '(S3)', () async {
+      await sut.execute(
+        makeSale(),
+        containerMovements: [
+          ContainerMovement(
+            id: 'm-return',
+            customerId: testCustomer.id,
+            containerType: 'SIPHON',
+            deliveredQuantity: 0,
+            returnedQuantity: 3,
+            createdAt: DateTime(2026),
+          ),
+        ],
+      );
+
+      final row = (await db.select(db.containerMovementTable).get()).single;
+      expect(row.saleId, 'sale-test-1');
+      expect(row.returnedQuantity, 3);
+      expect(row.deliveredQuantity, 0);
+    });
   });
 
   group('execute — atomic', () {

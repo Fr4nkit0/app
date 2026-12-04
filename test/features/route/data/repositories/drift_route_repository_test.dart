@@ -11,6 +11,10 @@ import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
+import 'package:app/features/sync/pull/pull_applier.dart';
+import 'package:app/features/sync/pull/server_ids.dart';
+import 'package:app/features/sync/pull/stop_applier.dart';
+import 'package:app/features/sync/pull/unsent.dart';
 import 'package:app/features/visits/domain/reschedule_time.dart';
 
 void main() {
@@ -767,41 +771,45 @@ void main() {
 
         final stops = await sut.watchDayStops().first;
         final created = stops.singleWhere((s) => s.id == newId);
-        final old = stops.singleWhere((s) => s.id == 'stop-1');
         expect(created.status, StopStatus.pending);
         expect(created.customer.id, 'mock-customer-1');
         expect(created.scheduledAt, at);
         expect(created.hasScheduledTime, isTrue);
         expect(created.rescheduledFromStopId, 'stop-1');
         expect(created.rescheduledFromAt, original);
-        expect(old.status, StopStatus.rescheduled);
+        // The replacement takes the original's place in the list (S2).
+        expect(stops.map((s) => s.id), [newId]);
         final row = await (db.select(
           db.routeStopTable,
         )..where((t) => t.routeStopId.equals(newId))).getSingle();
         expect(row.routeId, 'route-today');
         expect(row.scheduledTime, '16:30:00');
+        final old = await (db.select(
+          db.routeStopTable,
+        )..where((t) => t.routeStopId.equals('stop-1'))).getSingle();
+        expect(old.status, StopStatus.rescheduled.name);
       },
     );
 
-    test('the original stop carries the time it was rescheduled to', () async {
+    test('the replacement carries no time it was rescheduled to, only its '
+        'own time and the one it came from', () async {
       await insertRoute('route-today', todayStr);
       final now = DateTime.now();
+      final original = DateTime(now.year, now.month, now.day, 9, 0);
       await insertStop(
         stopId: 'stop-1',
         routeId: 'route-today',
         customerId: 'mock-customer-1',
-        scheduledAt: DateTime(now.year, now.month, now.day, 9, 0),
+        scheduledAt: original,
       );
       final at = DateTime(now.year, now.month, now.day, 16, 30);
 
       await sut.rescheduleStop('stop-1', at);
 
-      final stops = await sut.watchDayStops().first;
-      expect(stops.singleWhere((s) => s.id == 'stop-1').rescheduledToAt, at);
-      expect(
-        stops.singleWhere((s) => s.id != 'stop-1').rescheduledToAt,
-        isNull,
-      );
+      final replacement = (await sut.watchDayStops().first).single;
+      expect(replacement.rescheduledToAt, isNull);
+      expect(replacement.scheduledAt, at);
+      expect(replacement.rescheduledFromAt, original);
     });
 
     test('a stop that was not rescheduled carries no link', () async {
@@ -1863,6 +1871,312 @@ void main() {
         ]);
       },
     );
+
+    group('same-day reschedule keeps the place (S2)', () {
+      DateTime todayAtHour(int hour, int minute) => todayAt(hour, minute);
+
+      test('the replacement takes the number and place of the original, '
+          'which is not listed', () async {
+        await seedRoute(5);
+
+        final newId = await sut.rescheduleStop('stop-3', todayAtHour(16, 30));
+
+        final stops = await sut.watchDayStops().first;
+        // The pending replacement lists with the visited ones (L13).
+        expect(stops.map((s) => (s.id, s.routeNumber)), [
+          ('stop-1', 1),
+          ('stop-2', 2),
+          ('stop-4', 4),
+          ('stop-5', 5),
+          (newId, 3),
+        ]);
+        final replacement = stops.singleWhere((s) => s.id == newId);
+        expect(replacement.status, StopStatus.pending);
+        expect(replacement.scheduledAt, todayAtHour(16, 30));
+        expect(replacement.rescheduledFromStopId, 'stop-3');
+        expect(replacement.rescheduledFromAt, todayAtHour(8, 0));
+      });
+
+      test('with visited stops the pending replacement keeps the number of '
+          'the original and lists with the visited ones in route order '
+          '(L10, L13)', () async {
+        await seedRoute(5);
+        await closeAt('stop-1', todayAtHour(9, 0));
+
+        final newId = await sut.rescheduleStop('stop-2', todayAtHour(16, 30));
+
+        expect(await listed(), [
+          ('stop-3', 3),
+          ('stop-4', 4),
+          ('stop-5', 5),
+          ('stop-1', 1),
+          (newId, 2),
+        ]);
+      });
+
+      test('once attended the replacement stays in the original place among '
+          'the closed stops', () async {
+        await seedRoute(3);
+
+        final newId = await sut.rescheduleStop('stop-2', todayAtHour(16, 30));
+        await closeAt(newId, todayAtHour(17, 0));
+        await closeAt('stop-1', todayAtHour(17, 10));
+
+        expect(await listed(), [('stop-3', 3), ('stop-1', 1), (newId, 2)]);
+      });
+
+      test('a chain of two reschedules shows only the last stop, in the '
+          'place of the first one', () async {
+        await seedRoute(4);
+
+        final firstId = await sut.rescheduleStop('stop-2', todayAtHour(12, 0));
+        final secondId = await sut.rescheduleStop(firstId, todayAtHour(16, 0));
+
+        final stops = await sut.watchDayStops().first;
+        expect(stops.map((s) => (s.id, s.routeNumber)), [
+          ('stop-1', 1),
+          ('stop-3', 3),
+          ('stop-4', 4),
+          (secondId, 2),
+        ]);
+        final last = stops.singleWhere((s) => s.id == secondId);
+        expect(last.rescheduledFromStopId, firstId);
+        expect(last.rescheduledFromAt, todayAtHour(12, 0));
+        expect(last.scheduledAt, todayAtHour(16, 0));
+      });
+
+      test('a stop rescheduled to another day keeps showing as today, '
+          'rescheduled, with its number', () async {
+        await seedRoute(3);
+
+        await sut.rescheduleStopToDay(
+          'stop-2',
+          DayReschedule(DateTime.now().add(const Duration(days: 2))),
+        );
+
+        final stops = await sut.watchDayStops().first;
+        expect(stops.map((s) => (s.id, s.routeNumber)), [
+          ('stop-1', 1),
+          ('stop-3', 3),
+          ('stop-2', 2),
+        ]);
+        expect(
+          stops.singleWhere((s) => s.id == 'stop-2').status,
+          StopStatus.rescheduled,
+        );
+      });
+
+      test(
+        'the reschedule writes no position and queues no route order',
+        () async {
+          await seedRoute(3);
+
+          await sut.rescheduleStop('stop-2', todayAtHour(16, 30));
+
+          final rows = await db.select(db.routeStopTable).get();
+          expect(
+            rows
+                .where((r) => r.rescheduledFromStopId == 'stop-2')
+                .single
+                .position,
+            isNull,
+          );
+          expect(await positions(), containsPair('stop-2', 2));
+          final queued = await db.select(db.pendingChangeTable).get();
+          expect(
+            queued.map((c) => c.entity),
+            isNot(contains('route_stop_order')),
+          );
+        },
+      );
+
+      test('after the pull brings the places the server gives (original k, '
+          'copy k+1, the following shifted +1) the copy keeps the place and '
+          'number of the original and the following keep theirs', () async {
+        await seedRoute(5);
+        await (db.update(db.routeTable)
+              ..where((t) => t.routeId.equals('route-today')))
+            .write(const RouteTableCompanion(serverId: drift.Value(7)));
+        for (var i = 0; i < customers.length; i++) {
+          await (db.update(db.customerTable)
+                ..where((t) => t.customerId.equals(customers[i])))
+              .write(CustomerTableCompanion(serverId: drift.Value(11 + i)));
+        }
+        for (var i = 1; i <= 5; i++) {
+          await (db.update(db.routeStopTable)
+                ..where((t) => t.routeStopId.equals('stop-$i')))
+              .write(RouteStopTableCompanion(serverId: drift.Value(70 + i)));
+        }
+        final newId = await sut.rescheduleStop('stop-3', todayAtHour(16, 30));
+        final shown = [
+          ('stop-1', 1),
+          ('stop-2', 2),
+          ('stop-4', 4),
+          ('stop-5', 5),
+          (newId, 3),
+        ];
+        expect(await listed(), shown);
+        // The reschedule reached the server, which answered with its id.
+        await db
+            .update(db.pendingChangeTable)
+            .write(
+              const PendingChangeTableCompanion(status: drift.Value('sent')),
+            );
+        await (db.update(db.routeStopTable)
+              ..where((t) => t.routeStopId.equals(newId)))
+            .write(const RouteStopTableCompanion(serverId: drift.Value(80)));
+
+        Map<String, dynamic> row(
+          int id,
+          int customer,
+          int position, {
+          String status = 'PENDING',
+          String? clientUuid,
+          int? rescheduledFrom,
+          String? time,
+        }) => {
+          'id': id,
+          'client_uuid': clientUuid,
+          'route_id': 7,
+          'customer_id': customer,
+          'address_id': null,
+          'scheduled_time': time,
+          'is_rescheduled_from': rescheduledFrom,
+          'status': status,
+          'position': position,
+        };
+        await StopApplier(db).applyChanges(
+          {
+            'route_stops': [
+              row(71, 11, 1),
+              row(72, 12, 2),
+              row(73, 13, 3, status: 'RESCHEDULED'),
+              row(
+                80,
+                13,
+                4,
+                clientUuid: newId,
+                rescheduledFrom: 73,
+                time: '16:30:00',
+              ),
+              row(74, 14, 5),
+              row(75, 11, 6),
+            ],
+          },
+          PullContext(unsent: await Unsent.load(db), ids: ServerIds.stored(db)),
+        );
+
+        expect(await positions(), {
+          'stop-1': 1,
+          'stop-2': 2,
+          'stop-3': 3,
+          newId: 4,
+          'stop-4': 5,
+          'stop-5': 6,
+        });
+        expect(await listed(), shown);
+        final copy = (await sut.watchDayStops().first).singleWhere(
+          (s) => s.id == newId,
+        );
+        expect(copy.rescheduledFromStopId, 'stop-3');
+        expect(copy.scheduledAt, todayAtHour(16, 30));
+      });
+
+      test('a reorder without moves after the reschedule sends the same '
+          'customer order as before it', () async {
+        await seedRoute(5);
+        Future<List<String>> customerOrderOf(List<dynamic> stopIds) async {
+          final rows = await db.select(db.routeStopTable).get();
+          final customerOf = {
+            for (final r in rows) r.routeStopId: r.customerId,
+          };
+          final customers = <String>[];
+          for (final id in stopIds) {
+            final customer = customerOf[id as String]!;
+            // The original and its replacement are the same customer in a
+            // row: it is one place in the order.
+            if (customers.isEmpty || customers.last != customer) {
+              customers.add(customer);
+            }
+          }
+          return customers;
+        }
+
+        // The unmoved input the reorder screen saves: the stops in route
+        // number order, the pending ones first, then the closed ones.
+        Future<List<String>> unmovedOrder() async {
+          final byNumber = [...await sut.watchDayStops().first]
+            ..sort((a, b) => a.routeNumber!.compareTo(b.routeNumber!));
+          return [
+            for (final s in byNumber)
+              if (s.status == StopStatus.pending) s.id,
+            for (final s in byNumber)
+              if (s.status != StopStatus.pending) s.id,
+          ];
+        }
+
+        await sut.reorderDayStops(await unmovedOrder(), applyToTemplate: true);
+        final before = await customerOrderOf(
+          (await queuedOrder())['stops'] as List<dynamic>,
+        );
+        await db.delete(db.pendingChangeTable).go();
+
+        final newId = await sut.rescheduleStop('stop-3', todayAtHour(16, 30));
+        await db.delete(db.pendingChangeTable).go();
+        await sut.reorderDayStops(await unmovedOrder(), applyToTemplate: true);
+
+        final payload = await queuedOrder();
+        expect(payload['stops'], [
+          'stop-1',
+          'stop-2',
+          'stop-3',
+          newId,
+          'stop-4',
+          'stop-5',
+        ]);
+        expect(await customerOrderOf(payload['stops'] as List), before);
+        expect(await listed(), [
+          ('stop-1', 1),
+          ('stop-2', 2),
+          ('stop-4', 4),
+          ('stop-5', 5),
+          (newId, 3),
+        ]);
+      });
+
+      test(
+        'a replacement the driver moves keeps the place it was moved to',
+        () async {
+          await seedRoute(5);
+          final newId = await sut.rescheduleStop('stop-3', todayAtHour(16, 30));
+          await db.delete(db.pendingChangeTable).go();
+
+          await sut.reorderDayStops([
+            'stop-1',
+            'stop-2',
+            'stop-4',
+            newId,
+            'stop-5',
+          ]);
+
+          expect(await listed(), [
+            ('stop-1', 1),
+            ('stop-2', 2),
+            ('stop-4', 3),
+            ('stop-5', 5),
+            (newId, 4),
+          ]);
+          expect((await queuedOrder())['stops'], [
+            'stop-1',
+            'stop-2',
+            'stop-3',
+            'stop-4',
+            newId,
+            'stop-5',
+          ]);
+        },
+      );
+    });
 
     test('a reorder without visited stops still numbers 1..N and queues the '
         'same snapshot shape', () async {

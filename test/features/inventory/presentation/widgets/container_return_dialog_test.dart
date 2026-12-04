@@ -41,9 +41,8 @@ void main() {
     matching: find.byType(IconButton),
   );
 
-  testWidgets('renders every container type by label with the visit copy', (
-    tester,
-  ) async {
+  testWidgets('renders the types under custody by label with the visit '
+      'copy, at 0', (tester) async {
     await pump(tester);
 
     expect(find.text('Registrar Retorno de Envases'), findsOneWidget);
@@ -54,10 +53,28 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Bidón 20L'), findsOneWidget);
-    expect(find.text('Sifón 1.5L'), findsOneWidget);
-    expect(find.text('0'), findsNWidgets(2));
+    // S4: a type the customer does not hold is hidden.
+    expect(find.text('Sifón 1.5L'), findsNothing);
+    expect(find.text('0'), findsOneWidget);
     expect(find.text('Cancelar'), findsOneWidget);
     expect(find.text('Guardar'), findsOneWidget);
+  });
+
+  testWidgets('without custody it says so and saves nothing', (tester) async {
+    await pump(tester, custody: const {'JUG': 0});
+
+    expect(find.text('Bidón 20L'), findsNothing);
+    expect(find.text('Sifón 1.5L'), findsNothing);
+    expect(
+      find.text('El cliente no tiene envases en custodia.'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Guardar'))
+          .onPressed,
+      isNull,
+    );
   });
 
   testWidgets('a type can be returned up to the customer custody', (
@@ -67,7 +84,6 @@ void main() {
 
     IconButton plusOf(String label) => tester.widget<IconButton>(plus(label));
 
-    expect(plusOf('Sifón 1.5L').onPressed, isNull);
     await tester.tap(plus('Bidón 20L'));
     await tester.pump();
     await tester.tap(plus('Bidón 20L'));
@@ -86,7 +102,7 @@ void main() {
     await tester.pump();
 
     expect(confirmed, [
-      {'JUG': 1, 'SIPHON': 0},
+      {'JUG': 1},
     ]);
   });
 
@@ -101,14 +117,14 @@ void main() {
 
     expect(find.text('10'), findsNothing);
     expect(find.text('5'), findsOneWidget);
-    expect(find.text('0'), findsOneWidget);
+    expect(find.text('Sifón 1.5L'), findsNothing);
     expect(tester.widget<IconButton>(plus('Bidón 20L')).onPressed, isNull);
 
     await tester.tap(find.text('Guardar'));
     await tester.pump();
 
     expect(confirmed, [
-      {'JUG': 5, 'SIPHON': 0},
+      {'JUG': 5},
     ]);
   });
 
@@ -147,7 +163,10 @@ void main() {
   });
 
   group('skeleton', () {
-    Future<void> pumpWithSkeleton(WidgetTester tester) async {
+    Future<void> pumpWithSkeleton(
+      WidgetTester tester, {
+      int skeletons = 0,
+    }) async {
       confirmed = [];
       await tester.pumpWidget(
         MaterialApp(
@@ -155,7 +174,7 @@ void main() {
           home: Scaffold(
             body: ContainerReturnDialog(
               containerTypes: const [_jug, _skeleton],
-              custody: const {'JUG': 1, 'ESQUELETO': 0},
+              custody: {'JUG': 1, 'ESQUELETO': skeletons},
               onConfirm: confirmed.add,
             ),
           ),
@@ -166,7 +185,7 @@ void main() {
     testWidgets('is a plain return row: nothing is delivered on a visit', (
       tester,
     ) async {
-      await pumpWithSkeleton(tester);
+      await pumpWithSkeleton(tester, skeletons: 1);
 
       expect(find.text('Esqueleto'), findsOneWidget);
       expect(find.text('Entregar al cliente'), findsNothing);
@@ -174,12 +193,10 @@ void main() {
       expect(find.byTooltip('Sumar'), findsNWidgets(2));
     });
 
-    testWidgets('without skeletons in custody none can be returned', (
-      tester,
-    ) async {
+    testWidgets('without skeletons in custody it is hidden', (tester) async {
       await pumpWithSkeleton(tester);
 
-      expect(tester.widget<IconButton>(plus('Esqueleto')).onPressed, isNull);
+      expect(find.text('Esqueleto'), findsNothing);
       await tester.tap(plus('Bidón 20L'));
       await tester.pump();
 
@@ -187,7 +204,7 @@ void main() {
       await tester.pump();
 
       expect(confirmed, [
-        {'JUG': 1, 'ESQUELETO': 0},
+        {'JUG': 1},
       ]);
     });
 

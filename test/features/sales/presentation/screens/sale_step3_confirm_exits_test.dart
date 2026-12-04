@@ -228,8 +228,7 @@ void main() {
     await tapConfirm(tester);
     await tester.tap(inDialog(find.text('Confirmar')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Restar'));
-    await tester.pump();
+    // S5: the return starts at 0.
     await tester.tap(inDialog(find.widgetWithText(FilledButton, 'Confirmar')));
     await tester.pumpAndSettle(const Duration(seconds: 4));
     expect(useCase.calls, hasLength(1));
@@ -286,6 +285,8 @@ void main() {
     );
     await tapConfirm(tester);
     expect(find.text('Retorno de Envases'), findsOneWidget);
+    await tester.tap(inDialog(find.byTooltip('Sumar')));
+    await tester.pump();
     await tester.tap(inDialog(find.widgetWithText(FilledButton, 'Confirmar')));
     await tester.pumpAndSettle(const Duration(seconds: 4));
     expect(useCase.calls, hasLength(1));

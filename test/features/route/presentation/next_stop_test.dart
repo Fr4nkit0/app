@@ -79,6 +79,37 @@ void main() {
       expect(next?.id, 'b');
     });
 
+    test('skips a pending rescheduled stop while a regular one is pending: '
+        'the driver attends reschedules after the rest (L5)', () async {
+      final next = await nextOf([
+        _stop('a', status: StopStatus.done),
+        RouteStop(
+          id: 'r',
+          customer: _stop('r').customer,
+          status: StopStatus.pending,
+          scheduledAt: DateTime(2026, 10, 28, 16),
+          rescheduledFromStopId: 'orig',
+        ),
+        _stop('b'),
+      ]);
+      expect(next?.id, 'b');
+    });
+
+    test('falls back to the rescheduled stop when only reschedules are '
+        'pending', () async {
+      final next = await nextOf([
+        _stop('a', status: StopStatus.done),
+        RouteStop(
+          id: 'r',
+          customer: _stop('r').customer,
+          status: StopStatus.pending,
+          scheduledAt: DateTime(2026, 10, 28, 16),
+          rescheduledFromStopId: 'orig',
+        ),
+      ]);
+      expect(next?.id, 'r');
+    });
+
     test('is null when no stop is pending', () async {
       expect(await nextOf([_stop('a', status: StopStatus.done)]), isNull);
       expect(await nextOf(const []), isNull);
@@ -250,6 +281,53 @@ void main() {
 
     expect(find.text('1 de 3 paradas · 2 pendientes'), findsOneWidget);
     expect(find.text('Progreso de la jornada'), findsNothing);
+  });
+
+  testWidgets('a pending rescheduled stop counts as visited in the progress, '
+      'once, and still leads the hero when it is the only one left (L10)', (
+    tester,
+  ) async {
+    RouteStop replacement(String id, StopStatus status) => RouteStop(
+      id: id,
+      customer: _stop(id, name: 'Panadería Los Andes').customer,
+      status: status,
+      scheduledAt: DateTime(2026, 10, 28, 16),
+      rescheduledFromStopId: 'orig-$id',
+    );
+
+    await pumpRoute(tester, [
+      _stop('s-1', status: StopStatus.done),
+      replacement('r-1', StopStatus.pending),
+      replacement('r-2', StopStatus.done),
+    ]);
+
+    expect(find.text('3 de 3 paradas · 0 pendientes'), findsOneWidget);
+    expect(find.text('Ruta terminada'), findsNothing);
+    expect(find.byType(NextStopCard), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(NextStopCard),
+        matching: find.text('Panadería Los Andes'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('one pending replacement among pending stops moves one to '
+      'visited (L10)', (tester) async {
+    await pumpRoute(tester, [
+      _stop('s-1', hour: 9),
+      RouteStop(
+        id: 'r',
+        customer: _stop('r', name: 'Panadería Los Andes').customer,
+        status: StopStatus.pending,
+        scheduledAt: DateTime(2026, 10, 28, 16),
+        rescheduledFromStopId: 'orig',
+      ),
+      _stop('s-3', hour: 11),
+    ]);
+
+    expect(find.text('1 de 3 paradas · 2 pendientes'), findsOneWidget);
   });
 
   testWidgets(

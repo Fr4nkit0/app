@@ -12,6 +12,8 @@ RouteStop _stop(
   List<String?> neighborhoods = const [],
   StopStatus status = StopStatus.pending,
   int? number,
+  String? rescheduledFromStopId,
+  int? routeNumber,
 }) => RouteStop(
   id: id,
   customer: Customer(
@@ -26,6 +28,8 @@ RouteStop _stop(
   ),
   status: status,
   scheduledAt: DateTime(2026, 11, 17, 9),
+  rescheduledFromStopId: rescheduledFromStopId,
+  routeNumber: routeNumber,
 );
 
 void main() {
@@ -142,6 +146,78 @@ void main() {
   test('a status keeps only the stops in it', () {
     expect(ids(const RouteStopFilter(status: StopStatus.pending)), ['1', '2']);
     expect(const RouteStopFilter(status: StopStatus.done).isActive, isTrue);
+  });
+
+  group('reschedules (S2)', () {
+    final day = [
+      _stop('1', 'Kiosco Norte'),
+      // A same-day replacement: its original is not listed.
+      _stop('2', 'Almacén Doña Rosa', rescheduledFromStopId: '0'),
+      _stop(
+        '3',
+        'Servicio Penitenciario',
+        status: StopStatus.done,
+        rescheduledFromStopId: '9',
+      ),
+      // Rescheduled to another day: it stays on today's route, closed.
+      _stop('4', 'Panadería Centro', status: StopStatus.rescheduled),
+    ];
+
+    List<String> idsOf(RouteStopFilter filter) => [
+      for (final s in filter.apply(day)) s.id,
+    ];
+
+    test('the rescheduled filter keeps each reschedule once: the '
+        'replacements and the stops rescheduled to another day', () {
+      expect(idsOf(const RouteStopFilter(status: StopStatus.rescheduled)), [
+        '2',
+        '3',
+        '4',
+      ]);
+    });
+
+    test('a pending replacement counts as visited, not pending, and an '
+        'attended one stays visited (L10)', () {
+      expect(idsOf(const RouteStopFilter(status: StopStatus.pending)), ['1']);
+      expect(idsOf(const RouteStopFilter(status: StopStatus.done)), ['2', '3']);
+    });
+
+    test('the counts match the filters and every stop counts once in all', () {
+      expect(RouteStopFilter.statusCounts(day), {
+        null: 4,
+        StopStatus.pending: 1,
+        StopStatus.done: 2,
+        StopStatus.rescheduled: 3,
+      });
+    });
+
+    test('«Visitadas» lists a pending replacement in route order with the '
+        'visited stops, though the list has it first (L10)', () {
+      // The repository lists pending stops first, so A3 leads the list.
+      final list = [
+        _stop('a3', 'A3', routeNumber: 3, rescheduledFromStopId: 'orig-a3'),
+        _stop('a1', 'A1', status: StopStatus.done, routeNumber: 1),
+        _stop('a2', 'A2', status: StopStatus.done, routeNumber: 2),
+      ];
+      expect(
+        [
+          for (final s in const RouteStopFilter(
+            status: StopStatus.done,
+          ).apply(list))
+            s.id,
+        ],
+        ['a1', 'a2', 'a3'],
+      );
+      // «Todas» keeps the list's order.
+      expect(
+        [for (final s in RouteStopFilter.none.apply(list)) s.id],
+        ['a3', 'a1', 'a2'],
+      );
+    });
+
+    test('a pending replacement shows in «Todas» in its place', () {
+      expect(idsOf(RouteStopFilter.none), ['1', '2', '3', '4']);
+    });
   });
 
   test('clearing one part keeps the others', () {

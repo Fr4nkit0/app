@@ -90,14 +90,6 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
     );
   }
 
-  static Map<StopStatus?, int> _statusCounts(List<RouteStop> stops) {
-    final counts = <StopStatus?, int>{null: stops.length};
-    for (final stop in stops) {
-      counts[stop.status] = (counts[stop.status] ?? 0) + 1;
-    }
-    return counts;
-  }
-
   void _onScroll() => _loadMoreIfAtEnd();
 
   /// Asks for the next page when the end of the list is on screen.
@@ -189,7 +181,9 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                             controller: _searchController,
                             neighborhood: filter.neighborhood,
                             status: filter.status,
-                            statusCounts: _statusCounts(allStops),
+                            statusCounts: RouteStopFilter.statusCounts(
+                              allStops,
+                            ),
                             shownCount: visible.length,
                             totalCount: totalCount,
                             onQueryChanged: ref
@@ -228,8 +222,9 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                         child: RouteProgressLine(
+                          // A pending replacement counts as visited (L10).
                           done: allStops
-                              .where((s) => s.status != StopStatus.pending)
+                              .where((s) => !s.countsAsPending)
                               .length,
                           total: allStops.length,
                         ),

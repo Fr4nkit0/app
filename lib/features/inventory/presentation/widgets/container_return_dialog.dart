@@ -8,9 +8,10 @@ import 'package:app/features/inventory/domain/return_locks.dart';
 IconData containerTypeIcon(int position) =>
     position.isEven ? Icons.water_drop_outlined : Icons.local_drink_outlined;
 
-/// Asks how many containers of each type the customer hands back; each type,
-/// the skeleton ([ContainerType.skeletonCode]) included, goes from 0 up to
-/// the customer's [custody] of it. Nothing is delivered here; only a sale
+/// Asks how many containers of each type the customer hands back; only the
+/// types the customer holds (custody above 0) are listed, the skeleton
+/// ([ContainerType.skeletonCode]) included, each from 0 up to the
+/// customer's [custody] of it (S4). Nothing is delivered here; only a sale
 /// lends skeletons.
 ///
 /// A type in [lockedTypes] (the dispenser of the customer's active rental)
@@ -42,7 +43,7 @@ class ContainerReturnDialog extends StatefulWidget {
   /// Container codes that cannot be returned here; always 0.
   final Set<String> lockedTypes;
 
-  /// Receives the returns of every shown type, by container code.
+  /// Receives the returns of every listed type, by container code.
   final ValueChanged<Map<String, int>> onConfirm;
 
   final String title;
@@ -54,22 +55,38 @@ class ContainerReturnDialog extends StatefulWidget {
 }
 
 class _ContainerReturnDialogState extends State<ContainerReturnDialog> {
+  static const _noCustodyMessage = 'El cliente no tiene envases en custodia.';
+
+  int _held(ContainerType type) => widget.custody[type.code] ?? 0;
+
   int _maxReturn(ContainerType type) {
     if (widget.lockedTypes.contains(type.code)) return 0;
-    final held = widget.custody[type.code] ?? 0;
+    final held = _held(type);
     return held > 0 ? held : 0;
   }
 
-  late final Map<String, int> _returns = {
+  /// Derived on every build: the catalog and the custody may arrive after
+  /// the dialog opens.
+  List<ContainerType> get _listed => [
     for (final type in widget.containerTypes)
-      type.code: (widget.initialReturns[type.code] ?? 0).clamp(
+      if (_held(type) > 0) type,
+  ];
+
+  /// The counts the driver changed, by container code.
+  final Map<String, int> _changed = {};
+
+  /// The count of [type], from the [ContainerReturnDialog.initialReturns]
+  /// until changed, always within 0 and the most it can return; a type
+  /// locked after it was counted goes as 0.
+  int _returned(ContainerType type) =>
+      (_changed[type.code] ?? widget.initialReturns[type.code] ?? 0).clamp(
         0,
         _maxReturn(type),
-      ),
-  };
+      );
 
   @override
   Widget build(BuildContext context) {
+    final listed = _listed;
     return AlertDialog(
       title: Text(
         widget.title,
@@ -85,16 +102,24 @@ class _ContainerReturnDialogState extends State<ContainerReturnDialog> {
               style: TextStyle(color: context.marilin.textMuted, fontSize: 14),
             ),
             const SizedBox(height: 16),
-            for (final type in widget.containerTypes)
+            if (listed.isEmpty)
+              Text(
+                _noCustodyMessage,
+                style: TextStyle(
+                  color: context.marilin.textMuted,
+                  fontSize: 14,
+                ),
+              ),
+            for (final type in listed)
               _ReturnRow(
                 label: type.label,
-                returned: _returns[type.code] ?? 0,
+                returned: _returned(type),
                 max: _maxReturn(type),
                 hint: widget.lockedTypes.contains(type.code)
                     ? lockedReturnHint
                     : null,
                 onChanged: (value) =>
-                    setState(() => _returns[type.code] = value),
+                    setState(() => _changed[type.code] = value),
               ),
           ],
         ),
@@ -105,13 +130,14 @@ class _ContainerReturnDialogState extends State<ContainerReturnDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          // A type locked after it was counted still goes as 0.
-          onPressed: () => widget.onConfirm(
-            Map.unmodifiable({
-              for (final MapEntry(:key, :value) in _returns.entries)
-                key: widget.lockedTypes.contains(key) ? 0 : value,
-            }),
-          ),
+          // With nothing listed there is nothing to save.
+          onPressed: listed.isEmpty
+              ? null
+              : () => widget.onConfirm(
+                  Map.unmodifiable({
+                    for (final type in _listed) type.code: _returned(type),
+                  }),
+                ),
           style: FilledButton.styleFrom(
             backgroundColor: MarilinColors.brandBlue,
           ),

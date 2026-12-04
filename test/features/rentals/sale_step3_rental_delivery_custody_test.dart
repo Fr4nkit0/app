@@ -158,7 +158,14 @@ void main() {
     await tester.tap(registerDeliveryButton, warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.text('Retorno de Envases'), findsOneWidget);
-    await tester.tap(find.byTooltip('Restar'));
+    expect(
+      find.textContaining('Se registran con esta entrega.'),
+      findsOneWidget,
+    );
+    // S5: the return starts at 0.
+    await tester.tap(find.byTooltip('Sumar'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Sumar'));
     await tester.pump();
     await tester.tap(
       find.descendant(

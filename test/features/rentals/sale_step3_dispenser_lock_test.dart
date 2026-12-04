@@ -143,6 +143,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Retorno de Envases'), findsOneWidget);
     expect(find.text(lockedReturnHint), findsOneWidget);
+    // S5: every count starts at 0; the driver takes one jug back.
+    await tester.tap(find.byTooltip('Sumar').first);
+    await tester.pump();
     await tester.tap(
       find.descendant(
         of: find.byType(AlertDialog),

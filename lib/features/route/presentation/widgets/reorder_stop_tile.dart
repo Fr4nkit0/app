@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 
-/// One pending stop in the reorder list: its route number, customer,
-/// address, informative scheduled time and the handle the driver drags it by.
+/// One stop in the reorder list: its route number, customer, address,
+/// informative scheduled time and the handle the driver drags it by.
+///
+/// A [fixed] stop (already closed) is dimmed and has no handle: it keeps
+/// its place and cannot be dragged (S1).
 ///
 /// [index] is the stop's index in the list; the handle starts the drag of
 /// that index, so the tile must be a direct child of a [ReorderableListView].
@@ -15,11 +18,13 @@ class ReorderStopTile extends StatelessWidget {
     required this.stop,
     required this.index,
     this.number,
+    this.fixed = false,
   });
 
   final RouteStop stop;
   final int index;
   final int? number;
+  final bool fixed;
 
   static Key handleKey(String stopId) => ValueKey('reorder-handle-$stopId');
 
@@ -35,7 +40,7 @@ class ReorderStopTile extends StatelessWidget {
       if (timeLabel != null) '$timeLabel hs',
     ].join(' · ');
 
-    return Padding(
+    final tile = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       child: Material(
         color: tokens.surface,
@@ -86,28 +91,43 @@ class ReorderStopTile extends StatelessWidget {
                   ],
                 ),
               ),
-              ReorderableDragStartListener(
-                key: handleKey(stop.id),
-                index: index,
-                child: Semantics(
-                  label: 'Mover ${stop.customer.name}',
+              if (fixed)
+                Semantics(
+                  label: 'Parada cerrada, queda en su lugar',
                   child: SizedBox(
                     width: 48,
                     height: 48,
                     child: Icon(
-                      Icons.drag_handle_rounded,
-                      size: 28,
-                      color: tokens.inkSecondary,
+                      Icons.lock_outline_rounded,
+                      size: 22,
+                      color: tokens.textMuted,
+                    ),
+                  ),
+                )
+              else
+                ReorderableDragStartListener(
+                  key: handleKey(stop.id),
+                  index: index,
+                  child: Semantics(
+                    label: 'Mover ${stop.customer.name}',
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Icon(
+                        Icons.drag_handle_rounded,
+                        size: 28,
+                        color: tokens.inkSecondary,
+                      ),
                     ),
                   ),
                 ),
-              ),
               const SizedBox(width: 4),
             ],
           ),
         ),
       ),
     );
+    return fixed ? Opacity(opacity: 0.55, child: tile) : tile;
   }
 
   String? _primaryStreet() {

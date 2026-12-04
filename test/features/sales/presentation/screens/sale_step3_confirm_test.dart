@@ -4,6 +4,7 @@ import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/domain/models/container_movement.dart';
+import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/domain/models/customer_container_balance.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/inventory/presentation/widgets/container_return_dialog.dart';
@@ -90,6 +91,7 @@ void main() {
     String? containerType,
     int? available,
     List<CustomerContainerBalance> custody = const [],
+    List<ContainerType> types = catalogContainerTypes,
   }) async {
     fake = _FakeRegisterSale();
     await tester.binding.setSurfaceSize(const Size(360, 800));
@@ -104,9 +106,7 @@ void main() {
           customerContainerBalancesProvider.overrideWith(
             (ref, id) => Stream.value(custody),
           ),
-          containerTypesProvider.overrideWith(
-            (ref) => Stream.value(catalogContainerTypes),
-          ),
+          containerTypesProvider.overrideWith((ref) => Stream.value(types)),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
@@ -248,11 +248,12 @@ void main() {
     expect(find.text('Retorno de Envases'), findsOneWidget);
     expect(find.text('Bidón 20L'), findsOneWidget);
     expect(find.text('Sifón 1.5L'), findsNothing);
+    // S5: the count starts at 0, not at the 2 delivered.
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('2')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('0')),
       findsOneWidget,
     );
-    await tester.tap(find.byTooltip('Restar'));
+    await tester.tap(find.byTooltip('Sumar'));
     await tester.pump();
     await tester.tap(
       find.descendant(
@@ -272,6 +273,106 @@ void main() {
 
     fake.completer.complete();
     await tester.pumpAndSettle(const Duration(seconds: 4));
+  });
+
+  group('returns at sale close (S3-S5)', () {
+    const skeleton = ContainerType(
+      id: 3,
+      code: ContainerType.skeletonCode,
+      label: 'Esqueleto',
+    );
+    const custody = [
+      CustomerContainerBalance(
+        customerId: 'c-1',
+        containerType: 'BIDON_20L',
+        quantity: 0,
+      ),
+      CustomerContainerBalance(
+        customerId: 'c-1',
+        containerType: 'SIFON_2L',
+        quantity: 4,
+      ),
+      CustomerContainerBalance(
+        customerId: 'c-1',
+        containerType: ContainerType.skeletonCode,
+        quantity: 2,
+      ),
+    ];
+    Finder inDialog(Finder finder) =>
+        find.descendant(of: find.byType(AlertDialog), matching: finder);
+
+    testWidgets('asks with custody even when the sale delivers no '
+        'containers, listing only the types held, all at 0', (tester) async {
+      await pumpScreen(
+        tester,
+        custody: custody,
+        types: [...catalogContainerTypes, skeleton],
+      );
+
+      await tester.tap(confirmButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Retorno de Envases'), findsOneWidget);
+      expect(
+        inDialog(find.textContaining('Se registran con esta venta.')),
+        findsOneWidget,
+      );
+      expect(inDialog(find.text('Sifón 1.5L')), findsOneWidget);
+      // Zero custody is hidden; the skeleton goes in its own section.
+      expect(inDialog(find.text('Bidón 20L')), findsNothing);
+      expect(inDialog(find.text('Esqueleto')), findsNothing);
+      expect(inDialog(find.text('0')), findsOneWidget);
+      expect(fake.calls, 0);
+    });
+
+    testWidgets('a return of a type not in the order goes with the sale', (
+      tester,
+    ) async {
+      await pumpScreen(tester, containerType: 'BIDON_20L', custody: custody);
+
+      await tester.tap(confirmButton);
+      await tester.pumpAndSettle();
+      expect(inDialog(find.text('Bidón 20L')), findsNothing);
+      await tester.tap(inDialog(find.byTooltip('Sumar')));
+      await tester.pump();
+      await tester.tap(inDialog(find.byTooltip('Sumar')));
+      await tester.pump();
+      await tester.tap(
+        inDialog(find.widgetWithText(FilledButton, 'Confirmar')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(fake.calls, 1);
+      expect(
+        {
+          for (final m in fake.movements!)
+            m.containerType: (m.deliveredQuantity, m.returnedQuantity),
+        },
+        {'BIDON_20L': (2, 0), 'SIFON_2L': (0, 2)},
+      );
+
+      fake.completer.complete();
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+    });
+
+    testWidgets('without custody the sale is recorded without asking', (
+      tester,
+    ) async {
+      await pumpScreen(tester, containerType: 'BIDON_20L');
+
+      await tester.tap(confirmButton);
+      await tester.pump();
+
+      expect(find.byType(ContainerReturnDialog), findsNothing);
+      expect(fake.calls, 1);
+      final movement = fake.movements!.single;
+      expect(movement.deliveredQuantity, 2);
+      expect(movement.returnedQuantity, 0);
+
+      fake.completer.complete();
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+    });
   });
 
   group('a fast double tap on Confirmar (S10)', () {
