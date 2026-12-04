@@ -6,7 +6,11 @@ enum BalanceTarget {
   debt('debt'),
 
   /// The customer's custody of one container type.
-  containers('containers');
+  containers('containers'),
+
+  /// The customer's units in favor of one product (the rental's bidones;
+  /// below zero: the customer owes them).
+  units('units');
 
   const BalanceTarget(this.wireName);
 
@@ -29,6 +33,7 @@ class BalanceCorrection {
     required this.reason,
     required this.correctedAt,
     this.containerType,
+    this.productId,
     this.visitId,
   });
 
@@ -39,6 +44,10 @@ class BalanceCorrection {
   /// Catalog code of the corrected container type; only for
   /// [BalanceTarget.containers].
   final String? containerType;
+
+  /// Local id of the product whose units are corrected; only for
+  /// [BalanceTarget.units].
+  final String? productId;
   final int counted;
   final int seenBalance;
   final String reason;

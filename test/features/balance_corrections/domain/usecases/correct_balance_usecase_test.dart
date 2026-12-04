@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,6 +14,7 @@ import 'package:app/features/history/data/repositories/history.repository.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/inventory/data/repositories/custody.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
+import 'package:app/features/rentals/data/repositories/product_credits.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 
 void main() {
@@ -205,6 +207,162 @@ void main() {
     });
   });
 
+  group('units', () {
+    late ProductCredits credits;
+    setUp(() => credits = ProductCredits(db));
+
+    Future<int> unitsOf(String productId) async =>
+        (await (db.select(db.customerProductCreditTable)..where(
+                  (t) =>
+                      t.customerId.equals('cust-1') &
+                      t.productId.equals(productId),
+                ))
+                .getSingle())
+            .balance;
+
+    test(
+      'records the counted units of one product and moves them there',
+      () async {
+        await credits.post('cust-1', 'water', 3);
+        await credits.post('cust-1', 'soda', 2);
+
+        await useCase().execute(
+          customerId: 'cust-1',
+          target: BalanceTarget.units,
+          productId: 'water',
+          counted: 5,
+          reason: 'Conté 5 bidones',
+        );
+
+        final row = await db.select(db.balanceCorrectionTable).getSingle();
+        expect(row.target, 'units');
+        expect(row.productId, 'water');
+        expect(row.containerType, isNull);
+        expect(row.counted, 5);
+        expect(row.seenBalance, 3);
+        expect(await unitsOf('water'), 5);
+        expect(await unitsOf('soda'), 2);
+        final queued = await db.select(db.pendingChangeTable).getSingle();
+        expect(queued.entity, PendingEntity.balanceCorrection.wireName);
+        expect(jsonDecode(queued.payload!)['productId'], 'water');
+      },
+    );
+
+    test('accepts a negative count (the customer owes units)', () async {
+      await credits.post('cust-1', 'water', 1);
+
+      await useCase().execute(
+        customerId: 'cust-1',
+        target: BalanceTarget.units,
+        productId: 'water',
+        counted: -2,
+        reason: 'Se llevó de más',
+      );
+
+      expect(await unitsOf('water'), -2);
+    });
+
+    test('a product without units yet is seen as 0', () async {
+      await useCase().execute(
+        customerId: 'cust-1',
+        target: BalanceTarget.units,
+        productId: 'water',
+        counted: 4,
+        reason: 'Conteo',
+      );
+
+      final row = await db.select(db.balanceCorrectionTable).getSingle();
+      expect(row.seenBalance, 0);
+      expect(await unitsOf('water'), 4);
+    });
+
+    test('the next download keeps the pending difference (ADR 0003)', () async {
+      await credits.post('cust-1', 'water', 3);
+      await useCase().execute(
+        customerId: 'cust-1',
+        target: BalanceTarget.units,
+        productId: 'water',
+        counted: 1,
+        reason: 'Conteo',
+      );
+
+      expect(await credits.pendingDelta('cust-1', 'water'), -2);
+      await credits.reconcile('cust-1', 'water', 4);
+
+      expect(await unitsOf('water'), 2);
+    });
+
+    test('requires the product', () async {
+      await expectLater(
+        useCase().execute(
+          customerId: 'cust-1',
+          target: BalanceTarget.units,
+          counted: 1,
+          reason: 'Conteo',
+        ),
+        throwsA(
+          isA<ValidationFailure>().having(
+            (f) => f.message,
+            'message',
+            'Elegí el producto.',
+          ),
+        ),
+      );
+      await expectNothingRecorded();
+    });
+
+    for (final counted in [1000, -1000]) {
+      test('rejects $counted units and records nothing', () async {
+        await expectLater(
+          useCase().execute(
+            customerId: 'cust-1',
+            target: BalanceTarget.units,
+            productId: 'water',
+            counted: counted,
+            reason: 'Conteo',
+          ),
+          throwsA(
+            isA<ValidationFailure>().having(
+              (f) => f.message,
+              'message',
+              'Los bidones a favor contados deben ser un número entero '
+                  'entre -999 y 999.',
+            ),
+          ),
+        );
+        await expectNothingRecorded();
+      });
+    }
+
+    for (final counted in [999, -999]) {
+      test('accepts $counted units', () async {
+        await useCase().execute(
+          customerId: 'cust-1',
+          target: BalanceTarget.units,
+          productId: 'water',
+          counted: counted,
+          reason: 'Conteo',
+        );
+
+        expect(await unitsOf('water'), counted);
+      });
+    }
+
+    test('a container or debt correction never keeps a product', () async {
+      await useCase().execute(
+        customerId: 'cust-1',
+        target: BalanceTarget.containers,
+        containerType: 'JUG',
+        productId: 'water',
+        counted: 1,
+        reason: 'Conteo',
+      );
+
+      final row = await db.select(db.balanceCorrectionTable).getSingle();
+      expect(row.productId, isNull);
+    });
+  });
+
   group('reason', () {
     test('a reason shorter than 3 characters is rejected', () async {
       await expectLater(
@@ -281,6 +439,31 @@ void main() {
         db,
       ).watchHistory().first).single;
       expect(entry.description, 'Envases JUG: 3 → 5 · Conté 5');
+    });
+
+    test('lists a units correction with the product and counts', () async {
+      await db
+          .into(db.productTable)
+          .insert(
+            ProductTableCompanion.insert(
+              productId: const Value('water'),
+              name: 'Bidón 20L',
+              price: 3000,
+            ),
+          );
+      await ProductCredits(db).post('cust-1', 'water', 3);
+      await useCase().execute(
+        customerId: 'cust-1',
+        target: BalanceTarget.units,
+        productId: 'water',
+        counted: -1,
+        reason: 'Conté',
+      );
+
+      final entry = (await DriftHistoryRepository(
+        db,
+      ).watchHistory().first).single;
+      expect(entry.description, 'Bidones a favor Bidón 20L: 3 → -1 · Conté');
     });
   });
 }

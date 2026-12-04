@@ -4,6 +4,7 @@ import 'package:app/core/services/database.helper.dart';
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/inventory/data/repositories/custody.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
+import 'package:app/features/rentals/data/repositories/product_credits.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 
@@ -12,11 +13,13 @@ import 'package:app/features/sync/domain/models/pending_change.dart';
 /// (ADR 0001).
 abstract interface class BalanceCorrectionRepository {
   /// The balance the device shows for [target] of [customerId]: the
-  /// account, or the custody of [containerType].
+  /// account, the custody of [containerType], or the units in favor of
+  /// [productId].
   Future<int> shownBalance(
     String customerId,
     BalanceTarget target, {
     String? containerType,
+    String? productId,
   });
 
   /// Records [correction], moves its balance by its difference and queues
@@ -33,11 +36,13 @@ class DriftBalanceCorrectionRepository implements BalanceCorrectionRepository {
     : _db = db,
       _account = CustomerAccount(db),
       _custody = Custody(db),
+      _credits = ProductCredits(db),
       _queue = DriftPendingChangeRepository(db);
 
   final AppDatabase _db;
   final CustomerAccount _account;
   final Custody _custody;
+  final ProductCredits _credits;
   final PendingChangeRepository _queue;
 
   @override
@@ -45,12 +50,14 @@ class DriftBalanceCorrectionRepository implements BalanceCorrectionRepository {
     String customerId,
     BalanceTarget target, {
     String? containerType,
+    String? productId,
   }) async => switch (target) {
     BalanceTarget.debt => await _account.balanceOf(customerId),
     BalanceTarget.containers => (await _custody.quantityOf(
       customerId,
       containerType!,
     )),
+    BalanceTarget.units => await _credits.unitsOf(customerId, productId!),
   };
 
   @override
@@ -64,6 +71,7 @@ class DriftBalanceCorrectionRepository implements BalanceCorrectionRepository {
             visitId: Value(correction.visitId),
             target: correction.target.wireName,
             containerType: Value(correction.containerType),
+            productId: Value(correction.productId),
             counted: correction.counted,
             seenBalance: correction.seenBalance,
             reason: correction.reason,
@@ -74,8 +82,9 @@ class DriftBalanceCorrectionRepository implements BalanceCorrectionRepository {
     await _post(
       correction.customerId,
       correction.target,
-      correction.containerType,
       correction.difference,
+      containerType: correction.containerType,
+      productId: correction.productId,
     );
     await _queue.enqueue(
       entity: PendingEntity.balanceCorrection,
@@ -86,6 +95,7 @@ class DriftBalanceCorrectionRepository implements BalanceCorrectionRepository {
         'customerId': correction.customerId,
         'target': correction.target.wireName,
         'containerType': correction.containerType,
+        'productId': correction.productId,
         'counted': correction.counted,
         'seenBalance': correction.seenBalance,
         'reason': correction.reason,
@@ -103,23 +113,27 @@ class DriftBalanceCorrectionRepository implements BalanceCorrectionRepository {
     await _post(
       row.customerId,
       BalanceTarget.fromWire(row.target),
-      row.containerType,
       row.seenBalance - row.counted,
+      containerType: row.containerType,
+      productId: row.productId,
     );
   }
 
   Future<void> _post(
     String customerId,
     BalanceTarget target,
+    int delta, {
     String? containerType,
-    int delta,
-  ) async {
+    String? productId,
+  }) async {
     if (delta == 0) return;
     switch (target) {
       case BalanceTarget.debt:
         await _account.post(customerId, delta);
       case BalanceTarget.containers:
         await _custody.post(customerId, containerType!, delta);
+      case BalanceTarget.units:
+        await _credits.post(customerId, productId!, delta);
     }
   }
 }

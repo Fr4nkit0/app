@@ -4,10 +4,12 @@ import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/balance_corrections/presentation/widgets/balance_correction_sheet.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
+import 'package:app/features/rentals/domain/models/units_in_favor.dart';
 
 typedef Emitted = ({
   BalanceTarget target,
   String? containerType,
+  String? productId,
   num counted,
   String reason,
 });
@@ -27,6 +29,8 @@ void main() {
     Map<String, int> custody = const {'B20': 3},
     BalanceTarget initialTarget = BalanceTarget.debt,
     String? initialContainerType,
+    List<UnitsInFavor> units = const [],
+    String? initialProductId,
   }) async {
     tester.view.physicalSize = const Size(1080, 2600);
     tester.view.devicePixelRatio = 2;
@@ -41,10 +45,14 @@ void main() {
             custody: custody,
             initialTarget: initialTarget,
             initialContainerType: initialContainerType,
-            onConfirm: (target, containerType, counted, reason) async {
-              emitted.add((
-                target: target,
-                containerType: containerType,
+            units: units,
+            initialProductId: initialProductId,
+            onConfirm:
+                (target, containerType, productId, counted, reason) async {
+                  emitted.add((
+                    target: target,
+                    containerType: containerType,
+                    productId: productId,
                 counted: counted,
                 reason: reason,
               ));
@@ -150,6 +158,7 @@ void main() {
       (
         target: BalanceTarget.debt,
         containerType: null,
+        productId: null,
         counted: -200,
         reason: 'Pagó por adelantado',
       ),
@@ -234,6 +243,7 @@ void main() {
       (
         target: BalanceTarget.containers,
         containerType: 'B20',
+        productId: null,
         counted: 5,
         reason: 'Conté 5 en el depósito',
       ),
@@ -256,5 +266,93 @@ void main() {
 
     expect(emitted.single.target, BalanceTarget.containers);
     expect(emitted.single.containerType, 'SIF');
+  });
+
+  group('units', () {
+    const units = [
+      UnitsInFavor(productId: 'water', productName: 'Bidón 20L', units: 4),
+      UnitsInFavor(productId: 'soda', productName: 'Sifón 2L', units: -1),
+    ];
+
+    testWidgets('lists the units of each product with their current value', (
+      tester,
+    ) async {
+      await pumpSheet(tester, units: units);
+
+      expect(find.text('Bidones a favor · Bidón 20L'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('Bidones a favor · Sifón 2L'), findsOneWidget);
+      expect(find.text('Debe 1'), findsOneWidget);
+    });
+
+    testWidgets('opens on the asked product and emits its real count; '
+        '"Debe" makes it negative', (tester) async {
+      await pumpSheet(
+        tester,
+        units: units,
+        initialTarget: BalanceTarget.units,
+        initialProductId: 'water',
+      );
+
+      await tester.enterText(count, '2');
+      await tester.tap(find.text('Debe'));
+      await tester.pump();
+      expect(find.text('Pasa de 4 a Debe 2'), findsOneWidget);
+
+      await tester.enterText(reason, 'Conteo en el domicilio');
+      await tester.pump();
+      await tapConfirm(tester);
+
+      expect(emitted, [
+        (
+          target: BalanceTarget.units,
+          containerType: null,
+          productId: 'water',
+          counted: -2,
+          reason: 'Conteo en el domicilio',
+        ),
+      ]);
+    });
+
+    testWidgets('a product the customer owes opens on "Debe"', (tester) async {
+      await pumpSheet(
+        tester,
+        units: units,
+        initialTarget: BalanceTarget.units,
+        initialProductId: 'soda',
+      );
+
+      await tester.enterText(count, '3');
+      await tester.pump();
+
+      expect(find.text('Pasa de Debe 1 a Debe 3'), findsOneWidget);
+    });
+
+    testWidgets('more than 999 units cannot be saved', (tester) async {
+      await pumpSheet(
+        tester,
+        units: units,
+        initialTarget: BalanceTarget.units,
+        initialProductId: 'water',
+      );
+
+      await tester.enterText(count, '1000');
+      await tester.enterText(reason, 'Conteo');
+      await tester.pump();
+
+      expect(confirmEnabled(tester), isFalse);
+      expect(find.text('Hasta 999 bidones.'), findsOneWidget);
+    });
+
+    testWidgets('without units it opens on the debt', (tester) async {
+      await pumpSheet(
+        tester,
+        initialTarget: BalanceTarget.units,
+        initialProductId: 'water',
+      );
+
+      expect(find.textContaining('Bidones a favor'), findsNothing);
+      expect(find.text('Monto'), findsOneWidget);
+    });
   });
 }

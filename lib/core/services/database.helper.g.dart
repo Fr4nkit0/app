@@ -14983,6 +14983,17 @@ class $BalanceCorrectionTableTable extends BalanceCorrectionTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _countedMeta = const VerificationMeta(
     'counted',
   );
@@ -15036,6 +15047,7 @@ class $BalanceCorrectionTableTable extends BalanceCorrectionTable
     visitId,
     target,
     containerType,
+    productId,
     counted,
     seenBalance,
     reason,
@@ -15118,6 +15130,12 @@ class $BalanceCorrectionTableTable extends BalanceCorrectionTable
           data['container_type']!,
           _containerTypeMeta,
         ),
+      );
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
       );
     }
     if (data.containsKey('counted')) {
@@ -15206,6 +15224,10 @@ class $BalanceCorrectionTableTable extends BalanceCorrectionTable
         DriftSqlType.string,
         data['${effectivePrefix}container_type'],
       ),
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      ),
       counted: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}counted'],
@@ -15241,14 +15263,18 @@ class BalanceCorrectionTableData extends DataClass
   final String customerId;
   final String? visitId;
 
-  /// `debt` or `containers` (BalanceTarget wire name).
+  /// `debt`, `containers` or `units` (BalanceTarget wire name).
   final String target;
 
   /// Catalog code (container_types.code); only for `containers`.
   final String? containerType;
 
+  /// Local id of the product; only for `units`.
+  final String? productId;
+
   /// The real balance the driver counted: whole pesos for `debt` (positive
-  /// means owed), a container count for `containers`.
+  /// means owed), a container count for `containers`, a unit count for
+  /// `units` (negative means owed).
   final int counted;
 
   /// The local balance shown when the driver corrected it.
@@ -15265,6 +15291,7 @@ class BalanceCorrectionTableData extends DataClass
     this.visitId,
     required this.target,
     this.containerType,
+    this.productId,
     required this.counted,
     required this.seenBalance,
     required this.reason,
@@ -15287,6 +15314,9 @@ class BalanceCorrectionTableData extends DataClass
     map['target'] = Variable<String>(target);
     if (!nullToAbsent || containerType != null) {
       map['container_type'] = Variable<String>(containerType);
+    }
+    if (!nullToAbsent || productId != null) {
+      map['product_id'] = Variable<String>(productId);
     }
     map['counted'] = Variable<int>(counted);
     map['seen_balance'] = Variable<int>(seenBalance);
@@ -15312,6 +15342,9 @@ class BalanceCorrectionTableData extends DataClass
       containerType: containerType == null && nullToAbsent
           ? const Value.absent()
           : Value(containerType),
+      productId: productId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(productId),
       counted: Value(counted),
       seenBalance: Value(seenBalance),
       reason: Value(reason),
@@ -15334,6 +15367,7 @@ class BalanceCorrectionTableData extends DataClass
       visitId: serializer.fromJson<String?>(json['visitId']),
       target: serializer.fromJson<String>(json['target']),
       containerType: serializer.fromJson<String?>(json['containerType']),
+      productId: serializer.fromJson<String?>(json['productId']),
       counted: serializer.fromJson<int>(json['counted']),
       seenBalance: serializer.fromJson<int>(json['seenBalance']),
       reason: serializer.fromJson<String>(json['reason']),
@@ -15353,6 +15387,7 @@ class BalanceCorrectionTableData extends DataClass
       'visitId': serializer.toJson<String?>(visitId),
       'target': serializer.toJson<String>(target),
       'containerType': serializer.toJson<String?>(containerType),
+      'productId': serializer.toJson<String?>(productId),
       'counted': serializer.toJson<int>(counted),
       'seenBalance': serializer.toJson<int>(seenBalance),
       'reason': serializer.toJson<String>(reason),
@@ -15370,6 +15405,7 @@ class BalanceCorrectionTableData extends DataClass
     Value<String?> visitId = const Value.absent(),
     String? target,
     Value<String?> containerType = const Value.absent(),
+    Value<String?> productId = const Value.absent(),
     int? counted,
     int? seenBalance,
     String? reason,
@@ -15386,6 +15422,7 @@ class BalanceCorrectionTableData extends DataClass
     containerType: containerType.present
         ? containerType.value
         : this.containerType,
+    productId: productId.present ? productId.value : this.productId,
     counted: counted ?? this.counted,
     seenBalance: seenBalance ?? this.seenBalance,
     reason: reason ?? this.reason,
@@ -15412,6 +15449,7 @@ class BalanceCorrectionTableData extends DataClass
       containerType: data.containerType.present
           ? data.containerType.value
           : this.containerType,
+      productId: data.productId.present ? data.productId.value : this.productId,
       counted: data.counted.present ? data.counted.value : this.counted,
       seenBalance: data.seenBalance.present
           ? data.seenBalance.value
@@ -15435,6 +15473,7 @@ class BalanceCorrectionTableData extends DataClass
           ..write('visitId: $visitId, ')
           ..write('target: $target, ')
           ..write('containerType: $containerType, ')
+          ..write('productId: $productId, ')
           ..write('counted: $counted, ')
           ..write('seenBalance: $seenBalance, ')
           ..write('reason: $reason, ')
@@ -15454,6 +15493,7 @@ class BalanceCorrectionTableData extends DataClass
     visitId,
     target,
     containerType,
+    productId,
     counted,
     seenBalance,
     reason,
@@ -15472,6 +15512,7 @@ class BalanceCorrectionTableData extends DataClass
           other.visitId == this.visitId &&
           other.target == this.target &&
           other.containerType == this.containerType &&
+          other.productId == this.productId &&
           other.counted == this.counted &&
           other.seenBalance == this.seenBalance &&
           other.reason == this.reason &&
@@ -15489,6 +15530,7 @@ class BalanceCorrectionTableCompanion
   final Value<String?> visitId;
   final Value<String> target;
   final Value<String?> containerType;
+  final Value<String?> productId;
   final Value<int> counted;
   final Value<int> seenBalance;
   final Value<String> reason;
@@ -15504,6 +15546,7 @@ class BalanceCorrectionTableCompanion
     this.visitId = const Value.absent(),
     this.target = const Value.absent(),
     this.containerType = const Value.absent(),
+    this.productId = const Value.absent(),
     this.counted = const Value.absent(),
     this.seenBalance = const Value.absent(),
     this.reason = const Value.absent(),
@@ -15520,6 +15563,7 @@ class BalanceCorrectionTableCompanion
     this.visitId = const Value.absent(),
     required String target,
     this.containerType = const Value.absent(),
+    this.productId = const Value.absent(),
     required int counted,
     required int seenBalance,
     required String reason,
@@ -15541,6 +15585,7 @@ class BalanceCorrectionTableCompanion
     Expression<String>? visitId,
     Expression<String>? target,
     Expression<String>? containerType,
+    Expression<String>? productId,
     Expression<int>? counted,
     Expression<int>? seenBalance,
     Expression<String>? reason,
@@ -15557,6 +15602,7 @@ class BalanceCorrectionTableCompanion
       if (visitId != null) 'visit_id': visitId,
       if (target != null) 'target': target,
       if (containerType != null) 'container_type': containerType,
+      if (productId != null) 'product_id': productId,
       if (counted != null) 'counted': counted,
       if (seenBalance != null) 'seen_balance': seenBalance,
       if (reason != null) 'reason': reason,
@@ -15575,6 +15621,7 @@ class BalanceCorrectionTableCompanion
     Value<String?>? visitId,
     Value<String>? target,
     Value<String?>? containerType,
+    Value<String?>? productId,
     Value<int>? counted,
     Value<int>? seenBalance,
     Value<String>? reason,
@@ -15591,6 +15638,7 @@ class BalanceCorrectionTableCompanion
       visitId: visitId ?? this.visitId,
       target: target ?? this.target,
       containerType: containerType ?? this.containerType,
+      productId: productId ?? this.productId,
       counted: counted ?? this.counted,
       seenBalance: seenBalance ?? this.seenBalance,
       reason: reason ?? this.reason,
@@ -15629,6 +15677,9 @@ class BalanceCorrectionTableCompanion
     if (containerType.present) {
       map['container_type'] = Variable<String>(containerType.value);
     }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
     if (counted.present) {
       map['counted'] = Variable<int>(counted.value);
     }
@@ -15659,6 +15710,7 @@ class BalanceCorrectionTableCompanion
           ..write('visitId: $visitId, ')
           ..write('target: $target, ')
           ..write('containerType: $containerType, ')
+          ..write('productId: $productId, ')
           ..write('counted: $counted, ')
           ..write('seenBalance: $seenBalance, ')
           ..write('reason: $reason, ')
@@ -34504,6 +34556,7 @@ typedef $$BalanceCorrectionTableTableCreateCompanionBuilder =
       Value<String?> visitId,
       required String target,
       Value<String?> containerType,
+      Value<String?> productId,
       required int counted,
       required int seenBalance,
       required String reason,
@@ -34521,6 +34574,7 @@ typedef $$BalanceCorrectionTableTableUpdateCompanionBuilder =
       Value<String?> visitId,
       Value<String> target,
       Value<String?> containerType,
+      Value<String?> productId,
       Value<int> counted,
       Value<int> seenBalance,
       Value<String> reason,
@@ -34610,6 +34664,11 @@ class $$BalanceCorrectionTableTableFilterComposer
 
   ColumnFilters<String> get containerType => $composableBuilder(
     column: $table.containerType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get productId => $composableBuilder(
+    column: $table.productId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -34706,6 +34765,11 @@ class $$BalanceCorrectionTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get counted => $composableBuilder(
     column: $table.counted,
     builder: (column) => ColumnOrderings(column),
@@ -34788,6 +34852,9 @@ class $$BalanceCorrectionTableTableAnnotationComposer
     column: $table.containerType,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get productId =>
+      $composableBuilder(column: $table.productId, builder: (column) => column);
 
   GeneratedColumn<int> get counted =>
       $composableBuilder(column: $table.counted, builder: (column) => column);
@@ -34877,6 +34944,7 @@ class $$BalanceCorrectionTableTableTableManager
                 Value<String?> visitId = const Value.absent(),
                 Value<String> target = const Value.absent(),
                 Value<String?> containerType = const Value.absent(),
+                Value<String?> productId = const Value.absent(),
                 Value<int> counted = const Value.absent(),
                 Value<int> seenBalance = const Value.absent(),
                 Value<String> reason = const Value.absent(),
@@ -34892,6 +34960,7 @@ class $$BalanceCorrectionTableTableTableManager
                 visitId: visitId,
                 target: target,
                 containerType: containerType,
+                productId: productId,
                 counted: counted,
                 seenBalance: seenBalance,
                 reason: reason,
@@ -34909,6 +34978,7 @@ class $$BalanceCorrectionTableTableTableManager
                 Value<String?> visitId = const Value.absent(),
                 required String target,
                 Value<String?> containerType = const Value.absent(),
+                Value<String?> productId = const Value.absent(),
                 required int counted,
                 required int seenBalance,
                 required String reason,
@@ -34924,6 +34994,7 @@ class $$BalanceCorrectionTableTableTableManager
                 visitId: visitId,
                 target: target,
                 containerType: containerType,
+                productId: productId,
                 counted: counted,
                 seenBalance: seenBalance,
                 reason: reason,

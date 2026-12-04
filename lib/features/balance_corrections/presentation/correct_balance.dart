@@ -8,8 +8,10 @@ import 'package:app/features/balance_corrections/presentation/widgets/balance_co
 import 'package:app/features/inventory/domain/custody.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 
-/// Opens [BalanceCorrectionSheet] for [customerId] on [initialTarget]. A
+/// Opens [BalanceCorrectionSheet] for [customerId] on [initialTarget] (of
+/// [initialContainerType] or [initialProductId] when given). A
 /// saved correction closes it with a success toast; a failed one keeps it
 /// open with the reason. The shown balances are watched streams, so they
 /// follow the correction by themselves.
@@ -18,6 +20,7 @@ Future<void> correctBalance(
   required String customerId,
   BalanceTarget initialTarget = BalanceTarget.debt,
   String? initialContainerType,
+  String? initialProductId,
   String? visitId,
 }) => showModalBottomSheet<void>(
   context: context,
@@ -31,6 +34,7 @@ Future<void> correctBalance(
       customerId: customerId,
       initialTarget: initialTarget,
       initialContainerType: initialContainerType,
+      initialProductId: initialProductId,
       visitId: visitId,
     ),
   ),
@@ -41,12 +45,14 @@ class _BalanceCorrectionHost extends ConsumerWidget {
     required this.customerId,
     required this.initialTarget,
     required this.initialContainerType,
+    required this.initialProductId,
     required this.visitId,
   });
 
   final String customerId;
   final BalanceTarget initialTarget;
   final String? initialContainerType;
+  final String? initialProductId;
   final String? visitId;
 
   @override
@@ -56,9 +62,10 @@ class _BalanceCorrectionHost extends ConsumerWidget {
         .watch(customerContainerBalancesProvider(customerId))
         .value;
     final types = ref.watch(containerTypesProvider).value;
+    final units = ref.watch(customerUnitsInFavorProvider(customerId)).value;
     // The sheet takes its initial target and debt side once: wait for
     // every value instead of opening on placeholders.
-    if (debt == null || balances == null || types == null) {
+    if (debt == null || balances == null || types == null || units == null) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
@@ -71,11 +78,14 @@ class _BalanceCorrectionHost extends ConsumerWidget {
       custody: custodyByContainerType(balances),
       initialTarget: initialTarget,
       initialContainerType: initialContainerType,
-      onConfirm: (target, containerType, counted, reason) => _save(
+      units: units,
+      initialProductId: initialProductId,
+      onConfirm: (target, containerType, productId, counted, reason) => _save(
         context,
         ref,
         target: target,
         containerType: containerType,
+        productId: productId,
         counted: counted,
         reason: reason,
       ),
@@ -87,6 +97,7 @@ class _BalanceCorrectionHost extends ConsumerWidget {
     WidgetRef ref, {
     required BalanceTarget target,
     required String? containerType,
+    required String? productId,
     required int counted,
     required String reason,
   }) async {
@@ -99,6 +110,7 @@ class _BalanceCorrectionHost extends ConsumerWidget {
             counted: counted,
             reason: reason,
             containerType: containerType,
+            productId: productId,
             visitId: visitId,
           );
     } catch (e) {

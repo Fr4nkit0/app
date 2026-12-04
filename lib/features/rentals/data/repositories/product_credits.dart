@@ -22,6 +22,15 @@ class ProductCredits {
     String productId,
   ) => t.customerId.equals(customerId) & t.productId.equals(productId);
 
+  /// The units of [productId] [customerId] holds on this device; 0 when
+  /// there is no row.
+  Future<int> unitsOf(String customerId, String productId) async =>
+      (await (_db.select(
+        _db.customerProductCreditTable,
+      )..where((t) => _of(t, customerId, productId))).getSingleOrNull())
+          ?.balance ??
+      0;
+
   /// Moves the units of [productId] held by [customerId] by [delta]
   /// (positive: holds more).
   Future<void> post(String customerId, String productId, int delta) async {
@@ -92,7 +101,8 @@ class ProductCredits {
   /// Minus the prepaid units of the pending sales of [customerId] and
   /// [productId], plus those of the sales whose cancellation is pending; and
   /// the same with the units of its pending rental deliveries and of those
-  /// whose cancellation is pending.
+  /// whose cancellation is pending; plus the difference of its pending
+  /// units corrections.
   Future<int> pendingDelta(String customerId, String productId) async {
     String pendingIds(int entity) =>
         '(SELECT entity_id FROM pending_changes '
@@ -108,10 +118,17 @@ class ProductCredits {
         'ON d.rental_delivery_id = l.rental_delivery_id '
         'WHERE d.customer_id = ?1 AND l.product_id = ?2 '
         'AND d.rental_delivery_id IN ${pendingIds(entity)})';
+    const corrected =
+        '(SELECT COALESCE(SUM(b.counted - b.seen_balance), 0) '
+        'FROM balance_corrections b '
+        "WHERE b.customer_id = ?1 AND b.target = 'units' "
+        'AND b.product_id = ?2 AND b.correction_id IN '
+        '(SELECT entity_id FROM pending_changes '
+        'WHERE entity = ?8 AND status = ?5))';
     final row = await _db
         .customSelect(
           'SELECT ${prepaid(4)} - ${prepaid(3)} '
-          '+ ${delivered(7)} - ${delivered(6)} AS delta',
+          '+ ${delivered(7)} - ${delivered(6)} + $corrected AS delta',
           variables: [
             Variable.withString(customerId),
             Variable.withString(productId),
@@ -122,12 +139,14 @@ class ProductCredits {
             Variable.withString(
               PendingEntity.rentalDeliveryCancellation.wireName,
             ),
+            Variable.withString(PendingEntity.balanceCorrection.wireName),
           ],
           readsFrom: {
             _db.saleTable,
             _db.saleItemTable,
             _db.rentalDeliveryTable,
             _db.rentalDeliveryLineTable,
+            _db.balanceCorrectionTable,
             _db.pendingChangeTable,
           },
         )

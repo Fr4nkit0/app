@@ -85,12 +85,13 @@ class AppDatabase extends _$AppDatabase {
   /// `container_movements.rental_start_id` and `rental_ending_id`; 30 adds
   /// `customer_rentals.quantity` (1 for the existing ones) and `unit_fee`,
   /// `customer_rental_quantity_changes` and
-  /// `container_movements.rental_quantity_change_id`.
+  /// `container_movements.rental_quantity_change_id`; 31 adds
+  /// `balance_corrections.product_id`.
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 30;
+  int get schemaVersion => 31;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -131,6 +132,13 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(
             containerMovementTable,
             containerMovementTable.rentalQuantityChangeId,
+          );
+        }
+        // 30 -> 31: a balance correction of a product's units in favor.
+        if (from < 31) {
+          await m.addColumn(
+            balanceCorrectionTable,
+            balanceCorrectionTable.productId,
           );
         }
         return;

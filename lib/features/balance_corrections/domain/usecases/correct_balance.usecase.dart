@@ -7,7 +7,8 @@ import 'package:app/features/balance_corrections/domain/models/balance_correctio
 
 String _uuidV4() => const Uuid().v4();
 
-/// The driver counted the real debt or container custody of a customer
+/// The driver counted the real debt, container custody or units in favor
+/// of a customer
 /// and corrects the balance the device shows to it. Applied at once; the
 /// server flags it for the admin's review.
 class CorrectBalanceUseCase {
@@ -30,6 +31,11 @@ class CorrectBalanceUseCase {
   static const invalidContainers =
       'Los envases contados deben ser un número entero mayor o igual a cero.';
   static const missingContainerType = 'Elegí el tipo de envase a corregir.';
+  static const missingProduct = 'Elegí el producto.';
+  static const maxUnits = 999;
+  static const invalidUnits =
+      'Los bidones a favor contados deben ser un número entero entre -999 y '
+      '999.';
 
   final BalanceCorrectionRepository _repo;
   final TransactionRunner _transaction;
@@ -37,16 +43,18 @@ class CorrectBalanceUseCase {
   final String Function() _newId;
 
   /// Records that [customerId]'s [target] really is [counted] (containers:
-  /// of [containerType]), moves the shown balance there and queues the
-  /// correction, in one unit of work. Throws [ValidationFailure] for a
-  /// reason outside 3..500 characters, a negative container count, or a
-  /// container correction without its type.
+  /// of [containerType]; units: of [productId]), moves the shown balance
+  /// there and queues the correction, in one unit of work. Throws
+  /// [ValidationFailure] for a reason outside 3..500 characters, a negative
+  /// container count, a unit count outside -999..999, or a container or
+  /// units correction without its type or product.
   Future<BalanceCorrection> execute({
     required String customerId,
     required BalanceTarget target,
     required int counted,
     required String reason,
     String? containerType,
+    String? productId,
     String? visitId,
   }) async {
     final trimmed = reason.trim();
@@ -62,12 +70,21 @@ class CorrectBalanceUseCase {
       }
       if (counted < 0) throw const ValidationFailure(invalidContainers);
     }
+    if (target == BalanceTarget.units) {
+      if (productId == null || productId.isEmpty) {
+        throw const ValidationFailure(missingProduct);
+      }
+      if (counted.abs() > maxUnits) {
+        throw const ValidationFailure(invalidUnits);
+      }
+    }
 
     return _transaction(() async {
       final seen = await _repo.shownBalance(
         customerId,
         target,
         containerType: containerType,
+        productId: productId,
       );
       final correction = BalanceCorrection(
         id: _newId(),
@@ -76,6 +93,7 @@ class CorrectBalanceUseCase {
         containerType: target == BalanceTarget.containers
             ? containerType
             : null,
+        productId: target == BalanceTarget.units ? productId : null,
         counted: counted,
         seenBalance: seen,
         reason: trimmed,

@@ -4,7 +4,8 @@ import 'package:app/core/services/database_mixins.dart';
 import 'package:app/features/customers/data/database/customer.table.dart';
 
 /// A balance the driver counted and corrected: the money debt of a
-/// customer, or their custody of one container type. The local balance
+/// customer, their custody of one container type, or their units in favor
+/// of one product. The local balance
 /// moves by `counted - seen_balance`, the same difference the server adds.
 class BalanceCorrectionTable extends Table with Timestamps {
   @override
@@ -18,14 +19,18 @@ class BalanceCorrectionTable extends Table with Timestamps {
   )();
   late final visitId = text().nullable()();
 
-  /// `debt` or `containers` (BalanceTarget wire name).
+  /// `debt`, `containers` or `units` (BalanceTarget wire name).
   late final target = text()();
 
   /// Catalog code (container_types.code); only for `containers`.
   late final containerType = text().nullable()();
 
+  /// Local id of the product; only for `units`.
+  late final productId = text().nullable()();
+
   /// The real balance the driver counted: whole pesos for `debt` (positive
-  /// means owed), a container count for `containers`.
+  /// means owed), a container count for `containers`, a unit count for
+  /// `units` (negative means owed).
   late final counted = integer()();
 
   /// The local balance shown when the driver corrected it.

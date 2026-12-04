@@ -37,6 +37,7 @@ class FakeBalanceCorrectionRepository implements BalanceCorrectionRepository {
     String customerId,
     BalanceTarget target, {
     String? containerType,
+    String? productId,
   }) async => 0;
 
   @override

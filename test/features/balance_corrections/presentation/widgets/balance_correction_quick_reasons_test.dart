@@ -34,7 +34,7 @@ void main() {
             debt: 1500,
             containerTypes: types,
             custody: const {'B20': 3},
-            onConfirm: (target, containerType, counted, reason) async {
+            onConfirm: (target, containerType, productId, counted, reason) async {
               saved.add(reason);
             },
           ),
