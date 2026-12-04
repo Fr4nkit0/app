@@ -19,6 +19,7 @@ import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/customers/presentation/screens/edit_customer_screen.dart';
 import 'package:app/features/balance_corrections/presentation/widgets/balance_correction_sheet.dart';
+import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 
 import '../../../support/container_types.dart';
 
@@ -94,6 +95,9 @@ void main() {
           containerTypesProvider.overrideWith(
             (_) => Stream.value(catalogContainerTypes),
           ),
+          customerUnitsInFavorProvider(
+            'c-1',
+          ).overrideWith((_) => Stream.value(const [])),
           visitOutcomesProvider.overrideWith(
             (_) => Stream.value(const [_absent, _refused, _reschedule]),
           ),

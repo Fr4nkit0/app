@@ -226,9 +226,10 @@ class _FailingCorrectBalance implements CorrectBalanceUseCase {
   Future<BalanceCorrection> execute({
     required String customerId,
     required BalanceTarget target,
-    required num counted,
+    required int counted,
     required String reason,
     String? containerType,
+    String? productId,
     String? visitId,
   }) => Future.error(error);
 }

@@ -8,8 +8,8 @@ import 'container_movement_pusher.dart';
 import 'entity_pusher.dart';
 import 'references.dart';
 
-/// Balance corrections: the debt or the custody of one container type the
-/// driver counted, with the balance the device showed. The server adds the
+/// Balance corrections: the debt, the custody of one container type or the
+/// units in favor of one product (by its server id) the driver counted, with the balance the device showed. The server adds the
 /// same difference (`counted - seen_balance`) the device already applied;
 /// a rejection takes it back out.
 class BalanceCorrectionPusher implements EntityPusher, RejectionAware {
@@ -19,6 +19,9 @@ class BalanceCorrectionPusher implements EntityPusher, RejectionAware {
 
   static const missing =
       'La corrección de saldo ya no existe en el dispositivo.';
+
+  static String unknownProduct(String name) =>
+      'Producto desconocido: $name. Sincronizá el catálogo primero.';
 
   final AppDatabase _db;
   final BalanceCorrectionRepository _corrections;
@@ -67,6 +70,24 @@ class BalanceCorrectionPusher implements EntityPusher, RejectionAware {
         }
         typeId = type.id;
       }
+      int? productServerId;
+      if (target == BalanceTarget.units) {
+        final product =
+            await (_db.select(
+                  _db.productTable,
+                )..where((t) => t.productId.equals(correction.productId ?? '')))
+                .getSingleOrNull();
+        productServerId = product?.serverId;
+        if (productServerId == null) {
+          rejections.add(
+            LocalRejection(
+              ids,
+              unknownProduct(product?.name ?? correction.productId ?? ''),
+            ),
+          );
+          continue;
+        }
+      }
 
       final visit = await resolveVisit(_db, correction.visitId);
       records.add(
@@ -84,6 +105,7 @@ class BalanceCorrectionPusher implements EntityPusher, RejectionAware {
               ),
             'target': target.wireName,
             'container_type_id': ?typeId,
+            'product_id': ?productServerId,
             'counted': correction.counted,
             'seen_balance': correction.seenBalance,
             'reason': correction.reason,

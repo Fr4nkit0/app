@@ -658,15 +658,29 @@ class DriftHistoryRepository implements HistoryRepository {
     final rows = await (_db.select(
       _db.balanceCorrectionTable,
     )..where((t) => t.correctionId.isIn(ids))).get();
+    final productIds = {for (final r in rows) ?r.productId};
+    final productNames = {
+      for (final p in await (_db.select(
+        _db.productTable,
+      )..where((t) => t.productId.isIn(productIds))).get())
+        p.productId: p.name,
+    };
+    String describe(BalanceCorrectionTableData r) => switch (r) {
+      BalanceCorrectionTableData(productId: final productId?) =>
+        'Bidones a favor ${productNames[productId] ?? productId}: '
+            '${r.seenBalance} → ${r.counted} · ${r.reason}',
+      BalanceCorrectionTableData(containerType: final type?) =>
+        'Envases $type: ${r.seenBalance.round()} → '
+            '${r.counted.round()} · ${r.reason}',
+      _ =>
+        '${formatAccountBalance(r.seenBalance)} → '
+            '${formatAccountBalance(r.counted)} · ${r.reason}',
+    };
     return {
       for (final r in rows)
         r.correctionId: _Detail(
           customerId: r.customerId,
-          description: r.containerType == null
-              ? '${formatAccountBalance(r.seenBalance)} → '
-                    '${formatAccountBalance(r.counted)} · ${r.reason}'
-              : 'Envases ${r.containerType}: ${r.seenBalance.round()} → '
-                    '${r.counted.round()} · ${r.reason}',
+          description: describe(r),
         ),
     };
   }

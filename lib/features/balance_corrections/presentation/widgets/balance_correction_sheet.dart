@@ -8,20 +8,24 @@ import 'package:app/core/widgets/suggestion_chips.dart';
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/payments/presentation/widgets/amount_field.dart';
+import 'package:app/features/rentals/domain/models/units_in_favor.dart';
 
 /// Called with what the driver corrects ([containerType] only for
-/// containers), the real balance they counted (debt: negative is credit)
-/// and the trimmed reason.
+/// containers, [productId] only for units), the real balance they counted
+/// (debt: negative is credit; units: negative is owed) and the trimmed
+/// reason.
 typedef BalanceCorrectionConfirm =
     FutureOr<void> Function(
       BalanceTarget target,
       String? containerType,
+      String? productId,
       int counted,
       String reason,
     );
 
 /// Bottom sheet where the driver loads the REAL balance they counted for
-/// the debt or one container type of a customer, with a required reason.
+/// the debt, one container type or the units in favor of one product of a
+/// customer, with a required reason.
 ///
 /// Presentational: the caller supplies the balances and saves on
 /// [onConfirm]; the sheet stays open until the caller closes it.
@@ -34,6 +38,8 @@ class BalanceCorrectionSheet extends StatefulWidget {
     required this.onConfirm,
     this.initialTarget = BalanceTarget.debt,
     this.initialContainerType,
+    this.units = const [],
+    this.initialProductId,
   });
 
   static const countFieldKey = Key('balance-correction-count');
@@ -56,6 +62,16 @@ class BalanceCorrectionSheet extends StatefulWidget {
     'Entrega no registrada',
   ];
 
+  /// Quick reasons offered for the units in favor of a product (S4).
+  static const unitsReasons = [
+    'Conteo en el domicilio',
+    'Entrega no registrada',
+    'Error en la carga anterior',
+  ];
+
+  /// The most units in favor (or owed) a correction takes.
+  static const maxUnits = 999;
+
   /// The customer account the device shows (positive: the customer owes).
   final int debt;
 
@@ -71,6 +87,13 @@ class BalanceCorrectionSheet extends StatefulWidget {
   /// containers; the first offered type when null or unknown.
   final String? initialContainerType;
 
+  /// The customer's units in favor, one per product; each can be corrected.
+  final List<UnitsInFavor> units;
+
+  /// The product selected on open when [initialTarget] is units; the first
+  /// offered product when null or unknown.
+  final String? initialProductId;
+
   @override
   State<BalanceCorrectionSheet> createState() => _BalanceCorrectionSheetState();
 }
@@ -85,7 +108,15 @@ class _TargetOption {
   const _TargetOption.containers(this.code, this.label, this.current)
     : target = BalanceTarget.containers;
 
+  _TargetOption.units(UnitsInFavor u)
+    : target = BalanceTarget.units,
+      code = u.productId,
+      label = 'Bidones a favor · ${u.productName}',
+      current = u.units;
+
   final BalanceTarget target;
+
+  /// The container type code, or the product id for units.
   final String? code;
   final String label;
   final int current;
@@ -97,23 +128,35 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
   final _countController = TextEditingController();
   final _reasonController = TextEditingController();
   late BalanceTarget _target;
-  String? _containerType;
+
+  /// The selected container type code, or product id for units.
+  String? _code;
+
+  /// Debt: the counted amount is in the customer's favor.
   late bool _credit;
+
+  /// Units: the counted units are owed by the customer.
+  bool _owes = false;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _credit = widget.debt < 0;
-    final codes = _options.map((o) => o.code).whereType<String>().toList();
-    if (widget.initialTarget == BalanceTarget.containers && codes.isNotEmpty) {
-      _target = BalanceTarget.containers;
-      _containerType = codes.contains(widget.initialContainerType)
-          ? widget.initialContainerType
-          : codes.first;
+    final codes = [
+      for (final o in _options)
+        if (o.target == widget.initialTarget && o.code != null) o.code!,
+    ];
+    final asked = widget.initialTarget == BalanceTarget.units
+        ? widget.initialProductId
+        : widget.initialContainerType;
+    if (widget.initialTarget != BalanceTarget.debt && codes.isNotEmpty) {
+      _target = widget.initialTarget;
+      _code = codes.contains(asked) ? asked : codes.first;
     } else {
       _target = BalanceTarget.debt;
     }
+    _credit = widget.debt < 0;
+    if (_target == BalanceTarget.units) _owes = _current < 0;
   }
 
   @override
@@ -134,14 +177,18 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
         type.label,
         widget.custody[type.code] ?? 0,
       ),
+    for (final u in widget.units) _TargetOption.units(u),
   ];
 
   bool _isSelected(_TargetOption option) =>
-      option.target == _target && option.code == _containerType;
+      option.target == _target && option.code == _code;
 
-  int get _current => _target == BalanceTarget.debt
-      ? widget.debt
-      : widget.custody[_containerType] ?? 0;
+  int get _current => switch (_target) {
+    BalanceTarget.debt => widget.debt,
+    BalanceTarget.containers => widget.custody[_code] ?? 0,
+    BalanceTarget.units =>
+      widget.units.where((u) => u.productId == _code).firstOrNull?.units ?? 0,
+  };
 
   /// The counted balance typed so far; null while it does not parse.
   int? get _counted {
@@ -149,6 +196,11 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
     switch (_target) {
       case BalanceTarget.containers:
         return _wholeNumber.hasMatch(text) ? int.parse(text) : null;
+      case BalanceTarget.units:
+        if (!_wholeNumber.hasMatch(text)) return null;
+        final units = int.parse(text);
+        if (units > BalanceCorrectionSheet.maxUnits) return null;
+        return _owes ? -units : units;
       case BalanceTarget.debt:
         final amount = AmountField.parseAmount(text);
         if (amount == null) return null;
@@ -167,6 +219,7 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
   List<String> get _reasonSuggestions => switch (_target) {
     BalanceTarget.debt => BalanceCorrectionSheet.debtReasons,
     BalanceTarget.containers => BalanceCorrectionSheet.containerReasons,
+    BalanceTarget.units => BalanceCorrectionSheet.unitsReasons,
   };
 
   void _applyReason(String reason) {
@@ -174,14 +227,20 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
     setState(() {});
   }
 
-  String _format(int value) =>
-      _target == BalanceTarget.debt ? formatAccountBalance(value) : '$value';
+  String _format(int value) => _formatFor(_target, value);
+
+  static String _formatFor(BalanceTarget target, int value) => switch (target) {
+    BalanceTarget.debt => formatAccountBalance(value),
+    BalanceTarget.containers => '$value',
+    BalanceTarget.units => value < 0 ? 'Debe ${-value}' : '$value',
+  };
 
   void _select(_TargetOption option) {
     if (_isSelected(option)) return;
     setState(() {
       _target = option.target;
-      _containerType = option.code;
+      _code = option.code;
+      if (_target == BalanceTarget.units) _owes = _current < 0;
       _countController.clear();
     });
   }
@@ -193,7 +252,8 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
     try {
       await widget.onConfirm(
         _target,
-        _target == BalanceTarget.containers ? _containerType : null,
+        _target == BalanceTarget.containers ? _code : null,
+        _target == BalanceTarget.units ? _code : null,
         counted,
         _reason,
       );
@@ -242,9 +302,7 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
             for (final option in _options) ...[
               _TargetTile(
                 label: option.label,
-                value: option.target == BalanceTarget.debt
-                    ? formatAccountBalance(option.current)
-                    : '${option.current}',
+                value: _formatFor(option.target, option.current),
                 selected: _isSelected(option),
                 onTap: _saving ? null : () => _select(option),
               ),
@@ -271,6 +329,25 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
                 label: 'Monto',
                 controller: _countController,
                 onChanged: (_) => setState(() {}),
+              ),
+            ] else if (_target == BalanceTarget.units) ...[
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('A favor')),
+                  ButtonSegment(value: true, label: Text('Debe')),
+                ],
+                selected: {_owes},
+                showSelectedIcon: false,
+                onSelectionChanged: _saving
+                    ? null
+                    : (selection) => setState(() => _owes = selection.single),
+              ),
+              const SizedBox(height: 12),
+              _ContainerCountField(
+                controller: _countController,
+                onChanged: (_) => setState(() {}),
+                label: 'Bidones',
+                max: BalanceCorrectionSheet.maxUnits,
               ),
             ] else
               _ContainerCountField(
@@ -389,23 +466,29 @@ InputDecoration _inputDecoration(
   ),
 );
 
-/// Whole container count; flags anything with decimals instead of
-/// silently dropping the separator.
+/// Whole count; flags anything with decimals instead of silently dropping
+/// the separator, and anything above [max] when there is one.
 class _ContainerCountField extends StatelessWidget {
   const _ContainerCountField({
     required this.controller,
     required this.onChanged,
+    this.label = 'Envases',
+    this.max,
   });
 
   static final _wholeNumber = RegExp(r'^\d+$');
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final String label;
+  final int? max;
 
   @override
   Widget build(BuildContext context) {
     final text = controller.text.trim();
     final invalid = text.isNotEmpty && !_wholeNumber.hasMatch(text);
+    final tooMany =
+        !invalid && max != null && text.isNotEmpty && int.parse(text) > max!;
     return TextField(
       key: BalanceCorrectionSheet.countFieldKey,
       controller: controller,
@@ -414,8 +497,12 @@ class _ContainerCountField extends StatelessWidget {
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
       decoration: _inputDecoration(
         context,
-        labelText: 'Envases',
-        errorText: invalid ? 'Ingresá un número entero, sin decimales.' : null,
+        labelText: label,
+        errorText: invalid
+            ? 'Ingresá un número entero, sin decimales.'
+            : tooMany
+            ? 'Hasta $max bidones.'
+            : null,
       ),
     );
   }

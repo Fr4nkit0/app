@@ -108,11 +108,11 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('the schema version is 30', () {
+  test('the schema version is 31', () {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 30);
+    expect(db.schemaVersion, 31);
   });
 
   test('a fresh install creates every table with the current columns and '
@@ -120,7 +120,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 30);
+    expect(await _userVersion(db), 31);
     await _expectCurrentSchema(db);
     expect(
       await _columns(db, 'route_stops'),
@@ -175,7 +175,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 30);
+    expect(await _userVersion(db), 31);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(await db.select(db.productTable).get(), isEmpty);
     expect(await db.select(db.paymentTable).get(), isEmpty);
@@ -197,7 +197,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 30);
+    expect(await _userVersion(db), 31);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(await _columns(db, 'sales'), contains('credit_applied'));
     await _expectCurrentSchema(db);
@@ -219,7 +219,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 30);
+    expect(await _userVersion(db), 31);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(
       await _columns(db, 'route_stops'),
@@ -254,7 +254,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 30);
+    expect(await _userVersion(db), 31);
     expect(await db.select(db.customerTable).get(), isEmpty);
     expect(await _columns(db, 'products'), contains('is_rental'));
     expect(await _columns(db, 'sale_items'), contains('prepaid_quantity'));
@@ -299,13 +299,16 @@ void main() {
       'INSERT INTO pending_changes (entity, entity_id, action) '
       "VALUES ('container_movement', 'mov-1', 'insert')",
     );
+    await v27.customStatement(
+      'ALTER TABLE balance_corrections DROP COLUMN product_id',
+    );
     await v27.customStatement('PRAGMA user_version = 27');
     await v27.close();
 
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 30);
+    expect(await _userVersion(db), 31);
     await _expectCurrentSchema(db);
     final customer = await db.select(db.customerTable).getSingle();
     expect(customer.name, 'Ana');
@@ -353,13 +356,16 @@ void main() {
       'INSERT INTO pending_changes (entity, entity_id, action) '
       "VALUES ('container_movement', 'mov-1', 'insert')",
     );
+    await v28.customStatement(
+      'ALTER TABLE balance_corrections DROP COLUMN product_id',
+    );
     await v28.customStatement('PRAGMA user_version = 28');
     await v28.close();
 
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 30);
+    expect(await _userVersion(db), 31);
     await _expectCurrentSchema(db);
     final movement = await db.select(db.containerMovementTable).getSingle();
     expect(movement.containerMovementId, 'mov-1');
@@ -406,13 +412,16 @@ void main() {
       'INSERT INTO pending_changes (entity, entity_id, action) '
       "VALUES ('customer_rental_start', 'rent-1', 'insert')",
     );
+    await v29.customStatement(
+      'ALTER TABLE balance_corrections DROP COLUMN product_id',
+    );
     await v29.customStatement('PRAGMA user_version = 29');
     await v29.close();
 
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 30);
+    expect(await _userVersion(db), 31);
     await _expectCurrentSchema(db);
     final rental = await db.select(db.customerRentalTable).getSingle();
     expect(rental.rentalId, 'rent-1');
@@ -430,6 +439,34 @@ void main() {
     );
   });
 
+  test('a version 30 database keeps its balance corrections and gains '
+      'balance_corrections.product_id', () async {
+    final v30 = AppDatabase(NativeDatabase(file));
+    await v30.customStatement(
+      'ALTER TABLE balance_corrections DROP COLUMN product_id',
+    );
+    await v30.customStatement(
+      "INSERT INTO customers (customer_id, name) VALUES ('c-1', 'Ana')",
+    );
+    await v30.customStatement(
+      'INSERT INTO balance_corrections (correction_id, customer_id, target, '
+      'container_type, counted, seen_balance, reason, corrected_at) '
+      "VALUES ('corr-1', 'c-1', 'containers', 'JUG', 3, 5, 'Conteo', 0)",
+    );
+    await v30.customStatement('PRAGMA user_version = 30');
+    await v30.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await _userVersion(db), 31);
+    await _expectCurrentSchema(db);
+    final row = await db.select(db.balanceCorrectionTable).getSingle();
+    expect(row.correctionId, 'corr-1');
+    expect(row.containerType, 'JUG');
+    expect(row.productId, null);
+  });
+
   test('an older development database is rebuilt empty with the current '
       'schema', () async {
     await _writeV16Database(file);
@@ -441,7 +478,7 @@ void main() {
     expect(await db.select(db.routeTable).get(), isEmpty);
     expect(await db.select(db.routeStopTable).get(), isEmpty);
     await _expectCurrentSchema(db);
-    expect(await _userVersion(db), 30);
+    expect(await _userVersion(db), 31);
   });
 
   test('reopening a rebuilt database keeps the data written after the '
@@ -459,6 +496,6 @@ void main() {
 
     final customers = await second.select(second.customerTable).get();
     expect(customers.map((c) => c.customerId), ['c-2']);
-    expect(await _userVersion(second), 30);
+    expect(await _userVersion(second), 31);
   });
 }

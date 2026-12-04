@@ -6,6 +6,8 @@ import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/widgets/empty_state.dart';
 import 'package:app/core/widgets/top_toast.dart';
+import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
+import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
@@ -18,10 +20,12 @@ import 'package:app/features/visits/presentation/providers/visit_repository_prov
 
 /// The customer's rental and units in favor on their card, with the actions
 /// to end it, load its charge day, change how many dispensers it covers
-/// (only with rental deliveries on, S14), or start one when there is none;
+/// (only with rental deliveries on, S14), correct the units in favor (S4),
+/// or start one when there is none;
 /// an empty state when there is nothing of it. The content of the profile's "Alquiler" tab.
 ///
-/// The start, the ending and the quantity change made here are linked to
+/// The start, the ending, the quantity change and the units correction
+/// made here are linked to
 /// the customer's visit of today when the device has one (S16); otherwise
 /// they go without a visit.
 class CustomerRentalSection extends ConsumerWidget {
@@ -134,6 +138,17 @@ class CustomerRentalSection extends ConsumerWidget {
                       ),
                     )
                   : null,
+              onCorrectUnits: (u) => _inTodayVisit(
+                context,
+                ref,
+                (visitId) => correctBalance(
+                  context,
+                  customerId: customerId,
+                  initialTarget: BalanceTarget.units,
+                  initialProductId: u.productId,
+                  visitId: visitId,
+                ),
+              ),
             ),
           if (canStart) ...[
             if (hasCard) const SizedBox(height: 8),
