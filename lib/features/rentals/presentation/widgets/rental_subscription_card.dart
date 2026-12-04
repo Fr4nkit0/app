@@ -16,6 +16,7 @@ class RentalSubscriptionCard extends StatelessWidget {
     required this.onEnd,
     this.onSchedule,
     this.onChangeQuantity,
+    this.onCorrectUnits,
   });
 
   final List<CustomerRental> rentals;
@@ -31,6 +32,11 @@ class RentalSubscriptionCard extends StatelessWidget {
   /// The driver asks to change how many dispensers [rental] covers
   /// ("Cambiar cantidad", S14); null hides the action.
   final ValueChanged<CustomerRental>? onChangeQuantity;
+
+  /// The driver asks to correct the units in favor ("Corregir bidones a
+  /// favor", S4), opened on the first product with units; null hides the
+  /// action, and so does having no units rows.
+  final ValueChanged<UnitsInFavor>? onCorrectUnits;
 
   static const title = 'Alquiler del dispenser';
 
@@ -224,6 +230,18 @@ class RentalSubscriptionCard extends StatelessWidget {
                     ),
                   ),
                 ),
+            if (onCorrectUnits case final correct? when units.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => correct(shown.firstOrNull ?? units.first),
+                    icon: const Icon(Icons.edit_note_rounded),
+                    label: const Text('Corregir bidones a favor'),
+                  ),
+                ),
+              ),
             for (final rental in rentals)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

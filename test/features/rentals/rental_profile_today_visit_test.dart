@@ -8,6 +8,7 @@ import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
+import 'package:app/features/balance_corrections/presentation/widgets/balance_correction_sheet.dart';
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
 import 'package:app/features/inventory/data/repositories/custody.dart';
 import 'package:app/features/rentals/presentation/widgets/change_rental_quantity_sheet.dart';
@@ -355,6 +356,66 @@ void main() {
     }
 
     group('with a visit of the customer today', () {
+      testWidgets('"Corregir bidones a favor" opens the correction on the '
+          'units of the product and records it, linked to the visit (S4)', (
+        tester,
+      ) async {
+        try {
+          await todayVisitOfTheCustomer();
+          await activeRental();
+          await db
+              .into(db.customerProductCreditTable)
+              .insert(
+                CustomerProductCreditTableCompanion.insert(
+                  customerId: 'cust-1',
+                  productId: 'water',
+                  balance: const drift.Value(4),
+                ),
+              );
+          await pumpProfile(tester);
+          await tapText(tester, 'Corregir bidones a favor');
+
+          expect(find.byType(BalanceCorrectionSheet), findsOneWidget);
+          expect(find.text('Bidones a favor · Bidón 20L'), findsOneWidget);
+          // The units target is the selected one: its own count field.
+          expect(find.text('A favor'), findsOneWidget);
+          await tester.enterText(
+            find.byKey(BalanceCorrectionSheet.countFieldKey),
+            '6',
+          );
+          await tester.enterText(
+            find.byKey(BalanceCorrectionSheet.reasonFieldKey),
+            'Conteo en el domicilio',
+          );
+          await tester.pump();
+          expect(find.text('Pasa de 4 a 6'), findsOneWidget);
+          final confirm = find.widgetWithText(
+            FilledButton,
+            'Guardar corrección',
+          );
+          await tester.ensureVisible(confirm);
+          await tester.tap(confirm);
+          await settle(tester);
+
+          final correction = await db
+              .select(db.balanceCorrectionTable)
+              .getSingle();
+          expect(correction.target, 'units');
+          expect(correction.productId, 'water');
+          expect(correction.containerType, isNull);
+          expect((correction.counted, correction.seenBalance), (6, 4));
+          expect(correction.visitId, 'stop-today');
+          expect(
+            (await db.select(db.customerProductCreditTable).getSingle())
+                .balance,
+            6,
+          );
+          expect(find.byType(BalanceCorrectionSheet), findsNothing);
+        } finally {
+          await unmount(tester);
+        }
+      });
+
       testWidgets('the start, its dispenser and its body carry it', (
         tester,
       ) async {
