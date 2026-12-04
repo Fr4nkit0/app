@@ -11,6 +11,10 @@ import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
+import 'package:app/features/sync/pull/pull_applier.dart';
+import 'package:app/features/sync/pull/server_ids.dart';
+import 'package:app/features/sync/pull/stop_applier.dart';
+import 'package:app/features/sync/pull/unsent.dart';
 import 'package:app/features/visits/domain/reschedule_time.dart';
 
 void main() {
@@ -1983,6 +1987,98 @@ void main() {
           );
         },
       );
+
+      test('after the pull brings the places the server gives (original k, '
+          'copy k+1, the following shifted +1) the copy keeps the place and '
+          'number of the original and the following keep theirs', () async {
+        await seedRoute(5);
+        await (db.update(db.routeTable)
+              ..where((t) => t.routeId.equals('route-today')))
+            .write(const RouteTableCompanion(serverId: drift.Value(7)));
+        for (var i = 0; i < customers.length; i++) {
+          await (db.update(db.customerTable)
+                ..where((t) => t.customerId.equals(customers[i])))
+              .write(CustomerTableCompanion(serverId: drift.Value(11 + i)));
+        }
+        for (var i = 1; i <= 5; i++) {
+          await (db.update(db.routeStopTable)
+                ..where((t) => t.routeStopId.equals('stop-$i')))
+              .write(RouteStopTableCompanion(serverId: drift.Value(70 + i)));
+        }
+        final newId = await sut.rescheduleStop('stop-3', todayAtHour(16, 30));
+        final shown = [
+          ('stop-1', 1),
+          ('stop-2', 2),
+          (newId, 3),
+          ('stop-4', 4),
+          ('stop-5', 5),
+        ];
+        expect(await listed(), shown);
+        // The reschedule reached the server, which answered with its id.
+        await db
+            .update(db.pendingChangeTable)
+            .write(
+              const PendingChangeTableCompanion(status: drift.Value('sent')),
+            );
+        await (db.update(db.routeStopTable)
+              ..where((t) => t.routeStopId.equals(newId)))
+            .write(const RouteStopTableCompanion(serverId: drift.Value(80)));
+
+        Map<String, dynamic> row(
+          int id,
+          int customer,
+          int position, {
+          String status = 'PENDING',
+          String? clientUuid,
+          int? rescheduledFrom,
+          String? time,
+        }) => {
+          'id': id,
+          'client_uuid': clientUuid,
+          'route_id': 7,
+          'customer_id': customer,
+          'address_id': null,
+          'scheduled_time': time,
+          'is_rescheduled_from': rescheduledFrom,
+          'status': status,
+          'position': position,
+        };
+        await StopApplier(db).applyChanges(
+          {
+            'route_stops': [
+              row(71, 11, 1),
+              row(72, 12, 2),
+              row(73, 13, 3, status: 'RESCHEDULED'),
+              row(
+                80,
+                13,
+                4,
+                clientUuid: newId,
+                rescheduledFrom: 73,
+                time: '16:30:00',
+              ),
+              row(74, 14, 5),
+              row(75, 11, 6),
+            ],
+          },
+          PullContext(unsent: await Unsent.load(db), ids: ServerIds.stored(db)),
+        );
+
+        expect(await positions(), {
+          'stop-1': 1,
+          'stop-2': 2,
+          'stop-3': 3,
+          newId: 4,
+          'stop-4': 5,
+          'stop-5': 6,
+        });
+        expect(await listed(), shown);
+        final copy = (await sut.watchDayStops().first).singleWhere(
+          (s) => s.id == newId,
+        );
+        expect(copy.rescheduledFromStopId, 'stop-3');
+        expect(copy.scheduledAt, todayAtHour(16, 30));
+      });
 
       test('a reorder without moves after the reschedule sends the same '
           'customer order as before it', () async {
