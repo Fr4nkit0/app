@@ -222,8 +222,9 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                         child: RouteProgressLine(
+                          // A pending replacement counts as visited (L10).
                           done: allStops
-                              .where((s) => s.status != StopStatus.pending)
+                              .where((s) => !s.countsAsPending)
                               .length,
                           total: allStops.length,
                         ),

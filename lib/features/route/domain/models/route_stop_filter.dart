@@ -65,10 +65,16 @@ class RouteStopFilter {
   /// Whether [stop] counts in [status]. A stop is in its own status; the
   /// stop a same-day reschedule added is in the rescheduled one too, since
   /// it stands for the reschedule in place of its original, which is not
-  /// listed (S2). So each reschedule counts once there.
-  static bool hasStatus(RouteStop stop, StopStatus status) =>
-      stop.status == status ||
-      (status == StopStatus.rescheduled && stop.isReplacement);
+  /// listed (S2). So each reschedule counts once there. A pending
+  /// replacement counts as visited, not pending (L10).
+  static bool hasStatus(RouteStop stop, StopStatus status) => switch (status) {
+    StopStatus.pending => stop.countsAsPending,
+    StopStatus.done =>
+      stop.status == StopStatus.done || stop.isPendingReplacement,
+    StopStatus.rescheduled =>
+      stop.status == StopStatus.rescheduled || stop.isReplacement,
+    StopStatus.absent => stop.status == StopStatus.absent,
+  };
 
   /// How many of [stops] each status chip holds, with null for every stop.
   static Map<StopStatus?, int> statusCounts(List<RouteStop> stops) => {
@@ -82,11 +88,33 @@ class RouteStopFilter {
   /// The stops of [stops] that pass, in their order.
   /// A name with the query's letters in order inside one of its words
   /// ("mao" in "Mayo") only shows when no stop matches better.
+  /// «Visitadas» lists its stops by route number: the list has pending
+  /// stops first, and a pending replacement counts as visited, so the
+  /// driver reviewing the day sees them in the order he walked (L10).
   List<RouteStop> apply(List<RouteStop> stops) {
     if (!isActive) return stops;
     final strong = stops.where(matches).toList();
-    if (strong.isNotEmpty || query.trim().isEmpty) return strong;
-    return stops.where((s) => _matches(s, looseName: true)).toList();
+    final result = strong.isNotEmpty || query.trim().isEmpty
+        ? strong
+        : stops.where((s) => _matches(s, looseName: true)).toList();
+    return status == StopStatus.done ? _inRouteOrder(result) : result;
+  }
+
+  /// [stops] by route number, stops without one last; ties keep their
+  /// order (List.sort is not stable).
+  static List<RouteStop> _inRouteOrder(List<RouteStop> stops) {
+    final indexed = stops.indexed.toList()
+      ..sort((a, b) {
+        final an = a.$2.routeNumber;
+        final bn = b.$2.routeNumber;
+        if (an != bn) {
+          if (an == null) return 1;
+          if (bn == null) return -1;
+          return an.compareTo(bn);
+        }
+        return a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, stop) in indexed) stop];
   }
 
   /// The comparable form of a neighborhood name; empty for none.

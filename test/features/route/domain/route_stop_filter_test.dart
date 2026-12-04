@@ -13,6 +13,7 @@ RouteStop _stop(
   StopStatus status = StopStatus.pending,
   int? number,
   String? rescheduledFromStopId,
+  int? routeNumber,
 }) => RouteStop(
   id: id,
   customer: Customer(
@@ -28,6 +29,7 @@ RouteStop _stop(
   status: status,
   scheduledAt: DateTime(2026, 11, 17, 9),
   rescheduledFromStopId: rescheduledFromStopId,
+  routeNumber: routeNumber,
 );
 
 void main() {
@@ -174,22 +176,47 @@ void main() {
       ]);
     });
 
-    test('a pending replacement is still pending and an attended one '
-        'visited', () {
-      expect(idsOf(const RouteStopFilter(status: StopStatus.pending)), [
-        '1',
-        '2',
-      ]);
-      expect(idsOf(const RouteStopFilter(status: StopStatus.done)), ['3']);
+    test('a pending replacement counts as visited, not pending, and an '
+        'attended one stays visited (L10)', () {
+      expect(idsOf(const RouteStopFilter(status: StopStatus.pending)), ['1']);
+      expect(idsOf(const RouteStopFilter(status: StopStatus.done)), ['2', '3']);
     });
 
     test('the counts match the filters and every stop counts once in all', () {
       expect(RouteStopFilter.statusCounts(day), {
         null: 4,
-        StopStatus.pending: 2,
-        StopStatus.done: 1,
+        StopStatus.pending: 1,
+        StopStatus.done: 2,
         StopStatus.rescheduled: 3,
       });
+    });
+
+    test('«Visitadas» lists a pending replacement in route order with the '
+        'visited stops, though the list has it first (L10)', () {
+      // The repository lists pending stops first, so A3 leads the list.
+      final list = [
+        _stop('a3', 'A3', routeNumber: 3, rescheduledFromStopId: 'orig-a3'),
+        _stop('a1', 'A1', status: StopStatus.done, routeNumber: 1),
+        _stop('a2', 'A2', status: StopStatus.done, routeNumber: 2),
+      ];
+      expect(
+        [
+          for (final s in const RouteStopFilter(
+            status: StopStatus.done,
+          ).apply(list))
+            s.id,
+        ],
+        ['a1', 'a2', 'a3'],
+      );
+      // «Todas» keeps the list's order.
+      expect(
+        [for (final s in RouteStopFilter.none.apply(list)) s.id],
+        ['a3', 'a1', 'a2'],
+      );
+    });
+
+    test('a pending replacement shows in «Todas» in its place', () {
+      expect(idsOf(RouteStopFilter.none), ['1', '2', '3', '4']);
     });
   });
 
