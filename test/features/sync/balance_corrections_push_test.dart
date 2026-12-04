@@ -11,6 +11,7 @@ import 'package:app/features/balance_corrections/domain/usecases/correct_balance
 import 'package:app/features/inventory/data/repositories/custody.dart';
 import 'package:app/features/payments/data/repositories/payment.repository.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
+import 'package:app/features/rentals/data/repositories/product_credits.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/sync/pull/pull_applier.dart' show dateOnly;
@@ -161,6 +162,7 @@ void main() {
     BalanceTarget target,
     int counted, {
     String? containerType,
+    String? productId,
     String? visitId,
     String id = 'corr-1',
     String reason = 'Conté en el lugar',
@@ -176,6 +178,7 @@ void main() {
         counted: counted,
         reason: reason,
         containerType: containerType,
+        productId: productId,
         visitId: visitId,
       );
 
@@ -252,6 +255,114 @@ void main() {
     expect(body['seen_balance'], isA<int>());
     expect((await queued('corr-1')).status, 'sent');
     expect(await custody(), 3);
+  });
+
+  group('units', () {
+    setUp(() async {
+      for (final (id, name, serverId) in [
+        ('water', 'Bidón 20L', 40),
+        ('local', 'Bidón nuevo', null),
+      ]) {
+        await db
+            .into(db.productTable)
+            .insert(
+              ProductTableCompanion.insert(
+                productId: drift.Value(id),
+                name: name,
+                price: 3000,
+                serverId: drift.Value(serverId),
+              ),
+            );
+      }
+      await ProductCredits(db).post('c-1', 'water', 4);
+    });
+
+    Future<int> units([String productId = 'water']) =>
+        ProductCredits(db).unitsOf('c-1', productId);
+
+    test('a units correction carries the product server id and whole counts, '
+        'never a container type; accepted, it keeps the units', () async {
+      await correct(BalanceTarget.units, -1, productId: 'water');
+      expect(await units(), -1);
+
+      await engine.push();
+
+      expect(sent('balance_corrections').single, {
+        'uuid': 'corr-1',
+        'customer_id': 10,
+        'target': 'units',
+        'product_id': 40,
+        'counted': -1,
+        'seen_balance': 4,
+        'reason': 'Conté en el lugar',
+        'corrected_at': now.toUtc().toIso8601String(),
+      });
+      expect((await queued('corr-1')).status, 'sent');
+      expect((await row('corr-1')).serverId, 901);
+      expect(await units(), -1);
+      expect(await ProductCredits(db).pendingDelta('c-1', 'water'), 0);
+    });
+
+    test('a pull before the push keeps the pending difference', () async {
+      await correct(BalanceTarget.units, 1, productId: 'water');
+
+      await ProductCredits(db).reconcile('c-1', 'water', 6);
+
+      expect(await units(), 3);
+    });
+
+    test('a rejected units correction keeps the server error and takes its '
+        'difference back', () async {
+      const error = 'Ese producto no tiene bidones a favor para este cliente.';
+      await correct(BalanceTarget.units, 9, productId: 'water');
+      server.answer = (entity, r) => {
+        'uuid': r['uuid'],
+        'status': 'rejected',
+        'server_id': null,
+        'error': error,
+      };
+
+      await engine.push();
+
+      final entry = await queued('corr-1');
+      expect(entry.status, 'rejected');
+      expect(entry.rejectionReason, error);
+      expect(await units(), 4);
+      expect((await row('corr-1')).serverId, isNull);
+    });
+
+    test('a product without a server id is rejected on the device and its '
+        'difference taken back', () async {
+      await correct(BalanceTarget.units, 2, productId: 'local');
+      expect(await units('local'), 2);
+
+      await engine.push();
+
+      expect(server.pushBodies, isEmpty);
+      final entry = await queued('corr-1');
+      expect(entry.status, 'rejected');
+      expect(
+        entry.rejectionReason,
+        BalanceCorrectionPusher.unknownProduct('Bidón nuevo'),
+      );
+      expect(await units('local'), 0);
+    });
+
+    test('a debt or container correction never carries a product', () async {
+      await correct(BalanceTarget.debt, 0);
+      await correct(
+        BalanceTarget.containers,
+        3,
+        containerType: 'BIDON_20L',
+        id: 'corr-2',
+      );
+
+      await engine.push();
+
+      for (final body in sent('balance_corrections')) {
+        expect(body.containsKey('product_id'), isFalse);
+      }
+    });
   });
 
   test('a debt correction never carries a container type', () async {
