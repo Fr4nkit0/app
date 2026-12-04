@@ -381,6 +381,27 @@ void main() {
       ]);
     });
 
+    testWidgets('a pending stop arriving after the closed ones (a pending '
+        'reschedule, L13) leaves nothing to save until a drag', (tester) async {
+      await pumpScreen(
+        tester,
+        stops: [
+          _stop('B', routeNumber: 2),
+          _stop('D', routeNumber: 4),
+          _stop('A', status: StopStatus.done, routeNumber: 1),
+          _stop('C', routeNumber: 3),
+        ],
+      );
+
+      expect(listedOrder(tester), ['A', 'B', 'C', 'D']);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Guardar'))
+            .onPressed,
+        isNull,
+      );
+    });
+
     testWidgets('a closed stop cannot be dragged', (tester) async {
       final repository = await pumpScreen(tester, stops: interleaved());
 

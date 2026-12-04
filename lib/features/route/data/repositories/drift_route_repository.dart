@@ -227,8 +227,10 @@ class DriftRouteRepository
       // stops sharing a time would otherwise reshuffle on every emission,
       // and the paginated list would repeat some stops and skip others.
       stops.sort((a, b) {
-        final aPending = a.status == StopStatus.pending;
-        final bPending = b.status == StopStatus.pending;
+        // A rescheduled stop not yet attended lists with the visited ones,
+        // in route order: the driver attends it after the rest (L10, L13).
+        final aPending = a.countsAsPending;
+        final bPending = b.countsAsPending;
         if (aPending != bPending) return aPending ? -1 : 1;
         return order(rowById[a.id]!, rowById[b.id]!);
       });

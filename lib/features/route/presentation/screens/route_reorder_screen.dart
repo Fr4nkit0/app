@@ -63,14 +63,10 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
   static bool _isPending(RouteStop stop) => stop.status == StopStatus.pending;
 
   void _takeSnapshot(List<RouteStop> stops) {
-    final pending = stops.where(_isPending).toList();
-    final numbers = [for (final s in pending) ?s.routeNumber];
-    final closedNumbered = stops.every(
-      (s) => _isPending(s) || s.routeNumber != null,
-    );
-    // The route list comes pending-first; the screen shows the route order,
-    // so closed stops sit in their place (S1). Stops sharing a number (several
-    // routes) keep their incoming relative order.
+    // The route list comes pending-first (a pending reschedule lists with the
+    // visited ones); the screen shows the route order, so closed stops sit in
+    // their place (S1). Stops sharing a number (several routes) keep their
+    // incoming relative order.
     final ordered = [...stops];
     if (stops.every((s) => s.routeNumber != null)) {
       final index = {for (var i = 0; i < stops.length; i++) stops[i].id: i};
@@ -79,6 +75,13 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
         return byNumber != 0 ? byNumber : index[a.id]!.compareTo(index[b.id]!);
       });
     }
+    // The initial pending order is the shown one, so nothing is to save
+    // until the driver moves a stop.
+    final pending = ordered.where(_isPending).toList();
+    final numbers = [for (final s in pending) ?s.routeNumber];
+    final closedNumbered = stops.every(
+      (s) => _isPending(s) || s.routeNumber != null,
+    );
     _update(() {
       _stops = ordered;
       _initialPendingIds = pending.map((s) => s.id).toList();

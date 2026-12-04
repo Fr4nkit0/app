@@ -1882,12 +1882,13 @@ void main() {
         final newId = await sut.rescheduleStop('stop-3', todayAtHour(16, 30));
 
         final stops = await sut.watchDayStops().first;
+        // The pending replacement lists with the visited ones (L13).
         expect(stops.map((s) => (s.id, s.routeNumber)), [
           ('stop-1', 1),
           ('stop-2', 2),
-          (newId, 3),
           ('stop-4', 4),
           ('stop-5', 5),
+          (newId, 3),
         ]);
         final replacement = stops.singleWhere((s) => s.id == newId);
         expect(replacement.status, StopStatus.pending);
@@ -1897,18 +1898,19 @@ void main() {
       });
 
       test('with visited stops the pending replacement keeps the number of '
-          'the original among the pending ones', () async {
+          'the original and lists with the visited ones in route order '
+          '(L10, L13)', () async {
         await seedRoute(5);
         await closeAt('stop-1', todayAtHour(9, 0));
 
         final newId = await sut.rescheduleStop('stop-2', todayAtHour(16, 30));
 
         expect(await listed(), [
-          (newId, 2),
           ('stop-3', 3),
           ('stop-4', 4),
           ('stop-5', 5),
           ('stop-1', 1),
+          (newId, 2),
         ]);
       });
 
@@ -1933,9 +1935,9 @@ void main() {
         final stops = await sut.watchDayStops().first;
         expect(stops.map((s) => (s.id, s.routeNumber)), [
           ('stop-1', 1),
-          (secondId, 2),
           ('stop-3', 3),
           ('stop-4', 4),
+          (secondId, 2),
         ]);
         final last = stops.singleWhere((s) => s.id == secondId);
         expect(last.rescheduledFromStopId, firstId);
@@ -2009,9 +2011,9 @@ void main() {
         final shown = [
           ('stop-1', 1),
           ('stop-2', 2),
-          (newId, 3),
           ('stop-4', 4),
           ('stop-5', 5),
+          (newId, 3),
         ];
         expect(await listed(), shown);
         // The reschedule reached the server, which answered with its id.
@@ -2100,12 +2102,20 @@ void main() {
           return customers;
         }
 
-        Future<List<String>> pendingInList() async => [
-          for (final s in await sut.watchDayStops().first)
-            if (s.status == StopStatus.pending) s.id,
-        ];
+        // The unmoved input the reorder screen saves: the stops in route
+        // number order, the pending ones first, then the closed ones.
+        Future<List<String>> unmovedOrder() async {
+          final byNumber = [...await sut.watchDayStops().first]
+            ..sort((a, b) => a.routeNumber!.compareTo(b.routeNumber!));
+          return [
+            for (final s in byNumber)
+              if (s.status == StopStatus.pending) s.id,
+            for (final s in byNumber)
+              if (s.status != StopStatus.pending) s.id,
+          ];
+        }
 
-        await sut.reorderDayStops(await pendingInList(), applyToTemplate: true);
+        await sut.reorderDayStops(await unmovedOrder(), applyToTemplate: true);
         final before = await customerOrderOf(
           (await queuedOrder())['stops'] as List<dynamic>,
         );
@@ -2113,7 +2123,7 @@ void main() {
 
         final newId = await sut.rescheduleStop('stop-3', todayAtHour(16, 30));
         await db.delete(db.pendingChangeTable).go();
-        await sut.reorderDayStops(await pendingInList(), applyToTemplate: true);
+        await sut.reorderDayStops(await unmovedOrder(), applyToTemplate: true);
 
         final payload = await queuedOrder();
         expect(payload['stops'], [
@@ -2128,9 +2138,9 @@ void main() {
         expect(await listed(), [
           ('stop-1', 1),
           ('stop-2', 2),
-          (newId, 3),
           ('stop-4', 4),
           ('stop-5', 5),
+          (newId, 3),
         ]);
       });
 
@@ -2153,8 +2163,8 @@ void main() {
             ('stop-1', 1),
             ('stop-2', 2),
             ('stop-4', 3),
-            (newId, 4),
             ('stop-5', 5),
+            (newId, 4),
           ]);
           expect((await queuedOrder())['stops'], [
             'stop-1',
