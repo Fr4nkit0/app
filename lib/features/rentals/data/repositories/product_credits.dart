@@ -26,8 +26,8 @@ class ProductCredits {
   /// there is no row.
   Future<int> unitsOf(String customerId, String productId) async =>
       (await (_db.select(
-        _db.customerProductCreditTable,
-      )..where((t) => _of(t, customerId, productId))).getSingleOrNull())
+            _db.customerProductCreditTable,
+          )..where((t) => _of(t, customerId, productId))).getSingleOrNull())
           ?.balance ??
       0;
 

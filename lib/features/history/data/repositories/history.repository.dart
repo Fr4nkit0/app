@@ -678,7 +678,10 @@ class DriftHistoryRepository implements HistoryRepository {
     };
     return {
       for (final r in rows)
-        r.correctionId: _Detail(customerId: r.customerId, description: describe(r)),
+        r.correctionId: _Detail(
+          customerId: r.customerId,
+          description: describe(r),
+        ),
     };
   }
 

@@ -63,9 +63,16 @@ class FakeCustomerRepository implements CustomerRepository {
   @override
   Future<Customer?> getCustomerById(String id) => throw UnimplementedError();
   @override
-  Future<List<Customer>> getCustomersPage({required int page, required int pageSize}) => throw UnimplementedError();
+  Future<List<Customer>> getCustomersPage({
+    required int page,
+    required int pageSize,
+  }) => throw UnimplementedError();
   @override
-  Future<List<Customer>> searchCustomers({required String query, required int page, required int pageSize}) => throw UnimplementedError();
+  Future<List<Customer>> searchCustomers({
+    required String query,
+    required int page,
+    required int pageSize,
+  }) => throw UnimplementedError();
   @override
   Stream<int> watchCustomerCount() => throw UnimplementedError();
   @override
@@ -88,13 +95,19 @@ void main() {
       const state1 = CustomerFormState(street: '', neighborhood: '');
       expect(state1.isAddressValid, isFalse);
 
-      const state2 = CustomerFormState(street: 'Belgrano 1200', neighborhood: '');
+      const state2 = CustomerFormState(
+        street: 'Belgrano 1200',
+        neighborhood: '',
+      );
       expect(state2.isAddressValid, isTrue);
 
       const state3 = CustomerFormState(street: '', neighborhood: 'Centro');
       expect(state3.isAddressValid, isFalse);
 
-      const state4 = CustomerFormState(street: 'Belgrano 1200', neighborhood: 'Centro');
+      const state4 = CustomerFormState(
+        street: 'Belgrano 1200',
+        neighborhood: 'Centro',
+      );
       expect(state4.isAddressValid, isTrue);
     });
 
@@ -103,7 +116,7 @@ void main() {
       addTearDown(container.dispose);
 
       final notifier = container.read(customerFormProvider.notifier);
-      
+
       // Seed an error
       notifier.nextStep(); // will trigger error because fields are empty
       expect(container.read(customerFormProvider).errorMessage, isNotNull);
@@ -144,8 +157,14 @@ void main() {
       expect(stateAfter.isSuccess, isTrue);
       expect(fakeRepo.lastSavedCustomer, isNotNull);
       expect(fakeRepo.lastSavedCustomer!.name, 'Gaston');
-      expect(fakeRepo.lastSavedCustomer!.addresses.first.street, 'San Martin 100');
-      expect(fakeRepo.lastSavedCustomer!.addresses.first.neighborhood, 'Centro');
+      expect(
+        fakeRepo.lastSavedCustomer!.addresses.first.street,
+        'San Martin 100',
+      );
+      expect(
+        fakeRepo.lastSavedCustomer!.addresses.first.neighborhood,
+        'Centro',
+      );
       // The saved customer is handed back so the sale can select it right away.
       expect(stateAfter.createdCustomer?.id, fakeRepo.lastSavedCustomer!.id);
       expect(stateAfter.createdCustomer?.name, 'Gaston');
@@ -227,10 +246,9 @@ void main() {
           (id, BalanceTarget.containers, 'B20', 2.0, 0.0),
         ],
       );
-      expect(
-        corrections.recorded.map((c) => c.reason).toSet(),
-        {'Saldo inicial al dar de alta'},
-      );
+      expect(corrections.recorded.map((c) => c.reason).toSet(), {
+        'Saldo inicial al dar de alta',
+      });
     });
 
     test('left empty, the customer is saved without corrections', () async {
@@ -260,10 +278,7 @@ void main() {
     for (final (name, type) in <(String, void Function(CustomerForm))>[
       ('a negative debt', (f) => f.updateOpeningDebt('-500')),
       ('a debt that is not an amount', (f) => f.updateOpeningDebt('12a')),
-      (
-        'negative containers',
-        (f) => f.updateOpeningContainers('B20', '-1'),
-      ),
+      ('negative containers', (f) => f.updateOpeningContainers('B20', '-1')),
       (
         'a fraction of a container',
         (f) => f.updateOpeningContainers('B20', '2,5'),
@@ -294,10 +309,7 @@ void main() {
         ..updateOpeningContainers('B20', '2,5');
 
       final state = container.read(customerFormProvider);
-      expect(
-        state.openingDebtError,
-        'Ingresá un monto mayor o igual a cero.',
-      );
+      expect(state.openingDebtError, 'Ingresá un monto mayor o igual a cero.');
       expect(state.openingContainerErrors, {
         'B20': 'Ingresá un número entero mayor o igual a cero.',
       });

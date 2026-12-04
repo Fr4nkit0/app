@@ -229,12 +229,11 @@ class _BalanceCorrectionSheetState extends State<BalanceCorrectionSheet> {
 
   String _format(int value) => _formatFor(_target, value);
 
-  static String _formatFor(BalanceTarget target, int value) =>
-      switch (target) {
-        BalanceTarget.debt => formatAccountBalance(value),
-        BalanceTarget.containers => '$value',
-        BalanceTarget.units => value < 0 ? 'Debe ${-value}' : '$value',
-      };
+  static String _formatFor(BalanceTarget target, int value) => switch (target) {
+    BalanceTarget.debt => formatAccountBalance(value),
+    BalanceTarget.containers => '$value',
+    BalanceTarget.units => value < 0 ? 'Debe ${-value}' : '$value',
+  };
 
   void _select(_TargetOption option) {
     if (_isSelected(option)) return;

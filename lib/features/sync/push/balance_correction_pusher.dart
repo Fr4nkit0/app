@@ -72,9 +72,11 @@ class BalanceCorrectionPusher implements EntityPusher, RejectionAware {
       }
       int? productServerId;
       if (target == BalanceTarget.units) {
-        final product = await (_db.select(_db.productTable)
-              ..where((t) => t.productId.equals(correction.productId ?? '')))
-            .getSingleOrNull();
+        final product =
+            await (_db.select(
+                  _db.productTable,
+                )..where((t) => t.productId.equals(correction.productId ?? '')))
+                .getSingleOrNull();
         productServerId = product?.serverId;
         if (productServerId == null) {
           rejections.add(
