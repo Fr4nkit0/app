@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
@@ -98,6 +99,74 @@ void main() {
     });
   });
 
+  group('pending replacement (S2)', () {
+    test('a pending new stop of today names its own time', () {
+      final stop = _stop(
+        rescheduledFromStopId: 's-0',
+        rescheduledFromAt: DateTime(2026, 11, 30, 10, 15),
+      );
+
+      expect(StopRescheduleLabel.textFor(stop), 'Reprogramada para las 09:00');
+    });
+
+    test('a pending new stop without a scheduled time says only '
+        'rescheduled', () {
+      final stop = RouteStop(
+        id: 's-1',
+        customer: Customer(
+          id: 'c-1',
+          name: 'Kiosco Norte',
+          addresses: const [],
+          preferences: const [],
+        ),
+        status: StopStatus.pending,
+        scheduledAt: DateTime(2026, 11, 30),
+        hasScheduledTime: false,
+        rescheduledFromStopId: 's-0',
+      );
+
+      expect(StopRescheduleLabel.textFor(stop), 'Reprogramada');
+    });
+
+    testWidgets('the label of a pending new stop is red', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StopRescheduleLabel(
+              stop: _stop(rescheduledFromStopId: 's-0'),
+            ),
+          ),
+        ),
+      );
+
+      final text = tester.widget<Text>(
+        find.text('Reprogramada para las 09:00'),
+      );
+      expect(text.style?.color, MarilinColors.destructive);
+    });
+
+    testWidgets('the label of an attended new stop stays blue', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StopRescheduleLabel(
+              stop: _stop(
+                status: StopStatus.done,
+                rescheduledFromStopId: 's-0',
+                rescheduledFromAt: DateTime(2026, 11, 30, 8),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final text = tester.widget<Text>(
+        find.text('Reprogramada desde las 08:00'),
+      );
+      expect(text.style?.color, MarilinColors.brandBlue);
+    });
+  });
+
   group('same day (unchanged)', () {
     test('an origin rescheduled later today names the time', () {
       final stop = _stop(
@@ -115,8 +184,9 @@ void main() {
       );
     });
 
-    test('a new stop of today names the time it came from', () {
+    test('an attended new stop of today names the time it came from', () {
       final stop = _stop(
+        status: StopStatus.done,
         rescheduledFromStopId: 's-0',
         rescheduledFromAt: DateTime(2026, 11, 30, 10, 15),
       );
@@ -124,9 +194,12 @@ void main() {
       expect(StopRescheduleLabel.textFor(stop), 'Reprogramada desde las 10:15');
     });
 
-    test('a new stop without its origin time says only rescheduled', () {
+    test('an attended new stop without its origin time says only '
+        'rescheduled', () {
       expect(
-        StopRescheduleLabel.textFor(_stop(rescheduledFromStopId: 's-0')),
+        StopRescheduleLabel.textFor(
+          _stop(status: StopStatus.done, rescheduledFromStopId: 's-0'),
+        ),
         'Reprogramada',
       );
     });

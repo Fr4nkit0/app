@@ -49,6 +49,9 @@ class RouteStopCard extends StatelessWidget {
     final isRescheduled = stop.status == StopStatus.rescheduled;
     // A rescheduled stop is closed without a delivery, like an absent one.
     final isAbsent = stop.status == StopStatus.absent || isRescheduled;
+    // A reschedule still to attend shows red in its place, but stays open
+    // work: its name and badge are those of a pending stop (S2).
+    final isRed = isAbsent || stop.isPendingReplacement;
     final visit = stop.visit;
     final visitLine = visit == null || stop.status == StopStatus.pending
         ? null
@@ -65,7 +68,7 @@ class RouteStopCard extends StatelessWidget {
     // Timeline color coding
     final Color timelineColor = isDone
         ? context.marilin.vivid(MarilinColors.success) // Green
-        : isAbsent
+        : isRed
         ? context.marilin.vivid(MarilinColors.destructive) // Red
         : context.marilin.lineStrong; // Gray
 
@@ -106,7 +109,7 @@ class RouteStopCard extends StatelessWidget {
                     border: Border.all(
                       color: isDone
                           ? context.marilin.vivid(MarilinColors.success)
-                          : isAbsent
+                          : isRed
                           ? context.marilin.vivid(MarilinColors.destructive)
                           : MarilinColors.brandBlue,
                       width: 2.5,
@@ -116,8 +119,8 @@ class RouteStopCard extends StatelessWidget {
                   child: _buildIndicatorContent(
                     context,
                     isDone: isDone,
-                    isRescheduled: isRescheduled,
-                    isAbsent: isAbsent,
+                    isRescheduled: isRescheduled || stop.isPendingReplacement,
+                    isAbsent: isRed,
                   ),
                 ),
               ),
@@ -141,7 +144,7 @@ class RouteStopCard extends StatelessWidget {
                           ? context.marilin.soft(
                               MarilinColors.success.withValues(alpha: 0.12),
                             )
-                          : isAbsent
+                          : isRed
                           ? context.marilin.soft(
                               MarilinColors.destructive.withValues(alpha: 0.12),
                             )
@@ -216,7 +219,7 @@ class RouteStopCard extends StatelessWidget {
                                         context,
                                         timeLabel,
                                         isDone: isDone,
-                                        isAbsent: isAbsent,
+                                        isAbsent: isRed,
                                       ),
                                     if (isNext) _buildPill('Próxima'),
                                     if (holdsRecords)

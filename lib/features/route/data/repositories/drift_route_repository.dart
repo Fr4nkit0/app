@@ -86,16 +86,33 @@ class DriftRouteRepository
         for (final stop in stopRows) stop.routeStopId: stop.scheduledAt,
       };
       final rowById = {for (final stop in stopRows) stop.routeStopId: stop};
+      final rescheduledToDay = await _dayReschedules([
+        for (final stop in stopRows) stop.routeStopId,
+      ]);
+      // A stop rescheduled later today is replaced by the stop the
+      // reschedule added, which takes its place and number (S2): the
+      // original is not listed. Only the list hides it; it stays stored,
+      // closed and in the route order sent to the server.
+      final replacedIds = {
+        for (final stop in stopRows)
+          if (stop.rescheduledFromStopId case final fromId?)
+            if (rowById[fromId] case final from?)
+              if (_statusFromDb(from.status) == StopStatus.rescheduled &&
+                  !rescheduledToDay.containsKey(fromId))
+                fromId,
+      };
+      final order = _placedOrder(stopRows);
       // The route number of a stop is its rank in its route's order among
       // the listed stops. It ignores the status, so a visited stop keeps
       // the number it had while pending (S3, S5).
       final routeNumberById = <String, int>{};
       final byRoute = <String, List<RouteStopTableData>>{};
       for (final stop in stopRows) {
+        if (replacedIds.contains(stop.routeStopId)) continue;
         byRoute.putIfAbsent(stop.routeId, () => []).add(stop);
       }
       for (final routeStops in byRoute.values) {
-        routeStops.sort(_routeOrder);
+        routeStops.sort(order);
         for (var i = 0; i < routeStops.length; i++) {
           routeNumberById[routeStops[i].routeStopId] = i + 1;
         }
@@ -108,15 +125,13 @@ class DriftRouteRepository
       final visits = await _visitSummaries([
         for (final stop in stopRows) stop.routeStopId,
       ]);
-      final rescheduledToDay = await _dayReschedules([
-        for (final stop in stopRows) stop.routeStopId,
-      ]);
       final timeWindows = await _timeWindows({
         for (final stop in stopRows) stop.customerId,
       }, weekdayOf: todayStr);
 
       for (final row in rows) {
         final stopRow = row.readTable(_db.routeStopTable);
+        if (replacedIds.contains(stopRow.routeStopId)) continue;
         final custRow = row.readTable(_db.customerTable);
 
         final addrRow = await _stopAddress(
@@ -215,7 +230,7 @@ class DriftRouteRepository
         final aPending = a.status == StopStatus.pending;
         final bPending = b.status == StopStatus.pending;
         if (aPending != bPending) return aPending ? -1 : 1;
-        return _routeOrder(rowById[a.id]!, rowById[b.id]!);
+        return order(rowById[a.id]!, rowById[b.id]!);
       });
 
       return stops;
@@ -536,7 +551,8 @@ class DriftRouteRepository
                 (t) => t.routeId.equals(routeId) & t.enabled.equals(true),
               ))
               .get();
-      stops.sort(_routeOrder);
+      final order = _placedOrder(stops);
+      stops.sort(order);
       // Closed stops keep their rank (S4, L4): the driver's order only
       // redistributes the ranks of the open stops, the listed ones first in
       // the driver's order, the unlisted ones after them in their current
@@ -551,7 +567,7 @@ class DriftRouteRepository
                 if (bRank == null) return -1;
                 return aRank.compareTo(bRank);
               }
-              return _routeOrder(a, b);
+              return order(a, b);
             });
       final openInOrder = open.iterator;
       for (var i = 0; i < stops.length; i++) {
@@ -611,8 +627,8 @@ class DriftRouteRepository
             .get();
     final anchor = await _openVisitStop(stops) ?? await _closedLast(stops);
     final routeId = anchor?.routeId ?? routes.first.routeId;
-    final routeStops = stops.where((s) => s.routeId == routeId).toList()
-      ..sort(_routeOrder);
+    final routeStops = stops.where((s) => s.routeId == routeId).toList();
+    routeStops.sort(_placedOrder(routeStops));
 
     final maxSequence = _db.routeStopTable.sequence.max();
     final last =
@@ -743,6 +759,52 @@ class DriftRouteRepository
       }
     }
     return latest;
+  }
+
+  /// The route order of [rows] that keeps a reschedule in its place (S2):
+  /// a stop rescheduled later today without a position of its own goes
+  /// right after the stop it was rescheduled from (following the chain up
+  /// to the first stop with a position, or its root), instead of last.
+  /// The others follow [_routeOrder]. Once a reorder gives the new stop a
+  /// position, that position decides, so a stop the driver moved stays
+  /// where he put it.
+  static Comparator<RouteStopTableData> _placedOrder(
+    Iterable<RouteStopTableData> rows,
+  ) {
+    final byId = {for (final r in rows) r.routeStopId: r};
+    final anchors = <String, (RouteStopTableData, int)>{};
+    (RouteStopTableData, int) anchorOf(RouteStopTableData row) {
+      var current = row;
+      var depth = 0;
+      final seen = {row.routeStopId};
+      while (current.position == null) {
+        final from = byId[current.rescheduledFromStopId];
+        if (from == null ||
+            from.routeId != current.routeId ||
+            !seen.add(from.routeStopId)) {
+          break;
+        }
+        current = from;
+        depth++;
+      }
+      return (current, depth);
+    }
+
+    return (a, b) {
+      final (aAnchor, aDepth) = anchors.putIfAbsent(
+        a.routeStopId,
+        () => anchorOf(a),
+      );
+      final (bAnchor, bDepth) = anchors.putIfAbsent(
+        b.routeStopId,
+        () => anchorOf(b),
+      );
+      if (aAnchor.routeStopId != bAnchor.routeStopId) {
+        return _routeOrder(aAnchor, bAnchor);
+      }
+      if (aDepth != bDepth) return aDepth.compareTo(bDepth);
+      return _routeOrder(a, b);
+    };
   }
 
   /// The route order without the pending-first rule: position (stops

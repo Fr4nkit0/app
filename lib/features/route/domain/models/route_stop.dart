@@ -55,6 +55,15 @@ class RouteStop {
   /// stop was not read from a route.
   final int? routeNumber;
 
+  /// True for the stop a same-day reschedule added in place of another one:
+  /// it stands for the reschedule in the route (S2).
+  bool get isReplacement => rescheduledFromStopId != null;
+
+  /// True while the reschedule is still to attend: the replacement shows
+  /// red, like a stop closed without a delivery, until it is visited (S2).
+  bool get isPendingReplacement =>
+      isReplacement && status == StopStatus.pending;
+
   /// The time shown on the stop: the customer's window, else the scheduled
   /// time as "HH:mm"; null when there is neither.
   String? get timeLabel {

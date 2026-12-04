@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/widgets/product_chip.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
@@ -294,6 +295,106 @@ void main() {
       await pump(tester, closed(null));
 
       expect(find.textContaining('Venta'), findsNothing);
+    });
+  });
+
+  group('pending replacement of a same-day reschedule (S2)', () {
+    RouteStop stopOf({
+      StopStatus status = StopStatus.pending,
+      String? rescheduledFromStopId,
+    }) => RouteStop(
+      id: 's-1',
+      customer: Customer(
+        id: 'c-1',
+        name: 'Kiosco Norte',
+        addresses: const [],
+        preferences: const [],
+      ),
+      status: status,
+      scheduledAt: DateTime(2026, 12, 4, 10, 53),
+      rescheduledFromStopId: rescheduledFromStopId,
+      rescheduledFromAt: rescheduledFromStopId == null
+          ? null
+          : DateTime(2026, 12, 4, 8, 0),
+      routeNumber: 20,
+    );
+
+    Future<void> pump(
+      WidgetTester tester,
+      RouteStop stop, {
+      VoidCallback? onTap,
+    }) => tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          recordSyncStatusProvider((
+            entity: PendingEntity.routeStop,
+            id: 's-1',
+          )).overrideWith((ref) => Stream.value(null)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: RouteStopCard(stop: stop, onTap: onTap ?? () {}),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Color? numberColor(WidgetTester tester) =>
+        tester.widget<Text>(find.text('20')).style?.color;
+
+    /// The border color of the round indicator holding the route number.
+    Color? indicatorBorder(WidgetTester tester) {
+      final box = tester.widget<Container>(
+        find
+            .ancestor(of: find.text('20'), matching: find.byType(Container))
+            .first,
+      );
+      final border = (box.decoration as BoxDecoration).border as Border;
+      return border.top.color;
+    }
+
+    testWidgets('shows red, with its number and the time it was moved to', (
+      tester,
+    ) async {
+      await pump(tester, stopOf(rescheduledFromStopId: 's-0'));
+
+      expect(numberColor(tester), MarilinColors.destructive);
+      expect(indicatorBorder(tester), MarilinColors.destructive);
+      expect(find.text('Reprogramada para las 10:53'), findsOneWidget);
+      // Still open work: no sync badge of a closed stop.
+      expect(find.text('Sin enviar'), findsNothing);
+    });
+
+    testWidgets('a plain pending stop stays blue', (tester) async {
+      await pump(tester, stopOf());
+
+      expect(numberColor(tester), MarilinColors.brandBlue);
+      expect(indicatorBorder(tester), MarilinColors.brandBlue);
+    });
+
+    testWidgets('is tappable', (tester) async {
+      var taps = 0;
+      await pump(
+        tester,
+        stopOf(rescheduledFromStopId: 's-0'),
+        onTap: () => taps++,
+      );
+
+      await tester.tap(find.text('Kiosco Norte'));
+
+      expect(taps, 1);
+    });
+
+    testWidgets('once attended it looks like a visited stop', (tester) async {
+      await pump(
+        tester,
+        stopOf(status: StopStatus.done, rescheduledFromStopId: 's-0'),
+      );
+
+      expect(numberColor(tester), MarilinColors.success);
+      expect(find.text('Reprogramada desde las 08:00'), findsOneWidget);
     });
   });
 }

@@ -43,11 +43,14 @@ class RouteStopFilter {
   bool matches(RouteStop stop) => _matches(stop, looseName: false);
 
   bool _matches(RouteStop stop, {required bool looseName}) {
-    if (status != null && stop.status != status) return false;
-    final wanted = neighborhood;
-    if (wanted != null &&
+    final wanted = status;
+    if (wanted != null && !hasStatus(stop, wanted)) return false;
+    final wantedNeighborhood = neighborhood;
+    if (wantedNeighborhood != null &&
         !stop.customer.addresses.any(
-          (a) => neighborhoodKey(a.neighborhood) == neighborhoodKey(wanted),
+          (a) =>
+              neighborhoodKey(a.neighborhood) ==
+              neighborhoodKey(wantedNeighborhood),
         )) {
       return false;
     }
@@ -58,6 +61,23 @@ class RouteStopFilter {
     return name == CustomerMatch.name ||
         (looseName && name == CustomerMatch.loose);
   }
+
+  /// Whether [stop] counts in [status]. A stop is in its own status; the
+  /// stop a same-day reschedule added is in the rescheduled one too, since
+  /// it stands for the reschedule in place of its original, which is not
+  /// listed (S2). So each reschedule counts once there.
+  static bool hasStatus(RouteStop stop, StopStatus status) =>
+      stop.status == status ||
+      (status == StopStatus.rescheduled && stop.isReplacement);
+
+  /// How many of [stops] each status chip holds, with null for every stop.
+  static Map<StopStatus?, int> statusCounts(List<RouteStop> stops) => {
+    null: stops.length,
+    for (final status in StopStatus.values)
+      if (stops.where((s) => hasStatus(s, status)).length case final n
+          when n > 0)
+        status: n,
+  };
 
   /// The stops of [stops] that pass, in their order.
   /// A name with the query's letters in order inside one of its words

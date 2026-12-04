@@ -7,6 +7,7 @@ import 'package:app/core/utils/address_formatter.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/presentation/widgets/stop_cover_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_requested_label.dart';
+import 'package:app/features/route/presentation/widgets/stop_reschedule_label.dart';
 import 'package:app/features/rentals/presentation/widgets/rental_summary_label.dart';
 import 'package:app/core/widgets/top_toast.dart';
 
@@ -109,6 +110,8 @@ class NextStopCard extends StatelessWidget {
                 ),
                 StopCoverLabel(stop: stop, fontSize: 14),
                 StopRequestedLabel(stop: stop, fontSize: 14),
+                // A reschedule still to attend can be the next stop (S2).
+                StopRescheduleLabel(stop: stop),
                 if (rentalSummary case final summary?)
                   RentalSummaryLabel(text: summary, fontSize: 14),
                 if (timeLabel != null) ...[

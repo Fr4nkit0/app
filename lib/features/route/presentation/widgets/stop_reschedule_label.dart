@@ -8,7 +8,8 @@ import 'package:app/features/visits/presentation/visit_outcome_display.dart';
 
 /// Shows a stop's reschedule link: the original names the time, or the other
 /// day, it was rescheduled to and the new stop the time, or the other day, it
-/// was rescheduled from.
+/// was rescheduled from. A same-day new stop still pending stands in place of
+/// its original, so it names its own time, in red (S2).
 class StopRescheduleLabel extends StatelessWidget {
   const StopRescheduleLabel({super.key, required this.stop});
 
@@ -28,6 +29,13 @@ class StopRescheduleLabel extends StatelessWidget {
           ? 'Reprogramada'
           : 'Reprogramada para las ${formatClockTime(to)}';
     }
+    // The replacement of a same-day reschedule stands in the original's
+    // place while pending, so it names the time it was moved to (S2).
+    if (stop.isPendingReplacement) {
+      return stop.hasScheduledTime
+          ? 'Reprogramada para las ${formatClockTime(stop.scheduledAt)}'
+          : 'Reprogramada';
+    }
     if (stop.rescheduledFromStopId == null) {
       // A stop from another day's route has no local origin, only its day.
       final fromDate = stop.rescheduledFromDate;
@@ -44,24 +52,24 @@ class StopRescheduleLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = textFor(stop);
     if (text == null) return const SizedBox.shrink();
+    // Red while the reschedule is still to attend, like the card (S2).
+    final color = stop.isPendingReplacement
+        ? context.marilin.vivid(MarilinColors.destructive)
+        : MarilinColors.brandBlue;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.event_repeat_rounded,
-            size: 14,
-            color: MarilinColors.brandBlue,
-          ),
+          Icon(Icons.event_repeat_rounded, size: 14, color: color),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: MarilinColors.brandBlue,
+                color: color,
               ),
               overflow: TextOverflow.ellipsis,
             ),
