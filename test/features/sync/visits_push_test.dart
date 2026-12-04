@@ -362,11 +362,15 @@ void main() {
 
       await SyncService(dio, fresh).bootstrap();
 
+      // The replaced original keeps its rescheduled status in the database
+      // but is not listed: its replacement shows in its place (S2).
+      final rows = await fresh.select(fresh.routeStopTable).get();
+      final original = rows.singleWhere((r) => r.serverId == 70);
+      expect(original.status, 'rescheduled');
       final stops = await DriftRouteRepository(fresh).watchDayStops().first;
-      final original = stops.singleWhere((s) => s.status != StopStatus.pending);
-      final created = stops.singleWhere((s) => s.status == StopStatus.pending);
-      expect(original.status, StopStatus.rescheduled);
-      expect(created.rescheduledFromStopId, original.id);
+      final created = stops.single;
+      expect(created.status, StopStatus.pending);
+      expect(created.rescheduledFromStopId, original.routeStopId);
     },
   );
 
