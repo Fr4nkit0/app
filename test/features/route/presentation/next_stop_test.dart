@@ -79,6 +79,37 @@ void main() {
       expect(next?.id, 'b');
     });
 
+    test('skips a pending rescheduled stop while a regular one is pending: '
+        'the driver attends reschedules after the rest (L5)', () async {
+      final next = await nextOf([
+        _stop('a', status: StopStatus.done),
+        RouteStop(
+          id: 'r',
+          customer: _stop('r').customer,
+          status: StopStatus.pending,
+          scheduledAt: DateTime(2026, 10, 28, 16),
+          rescheduledFromStopId: 'orig',
+        ),
+        _stop('b'),
+      ]);
+      expect(next?.id, 'b');
+    });
+
+    test('falls back to the rescheduled stop when only reschedules are '
+        'pending', () async {
+      final next = await nextOf([
+        _stop('a', status: StopStatus.done),
+        RouteStop(
+          id: 'r',
+          customer: _stop('r').customer,
+          status: StopStatus.pending,
+          scheduledAt: DateTime(2026, 10, 28, 16),
+          rescheduledFromStopId: 'orig',
+        ),
+      ]);
+      expect(next?.id, 'r');
+    });
+
     test('is null when no stop is pending', () async {
       expect(await nextOf([_stop('a', status: StopStatus.done)]), isNull);
       expect(await nextOf(const []), isNull);

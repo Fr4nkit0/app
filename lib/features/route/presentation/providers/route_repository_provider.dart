@@ -88,10 +88,14 @@ final routeStopByIdProvider = Provider.family<RouteStop?, String>((ref, id) {
 });
 
 /// First pending stop of the day, in the order of [routeAllStopsProvider].
+/// A rescheduled stop keeps its place in the list but the driver attends it
+/// after the rest, so it is next only when no regular stop is pending.
 /// Null when nothing is pending or the list has not loaded yet.
 final nextStopProvider = Provider<RouteStop?>((ref) {
   final stops = ref.watch(routeAllStopsProvider).value;
-  return stops?.where((s) => s.status == StopStatus.pending).firstOrNull;
+  final pending = stops?.where((s) => s.status == StopStatus.pending);
+  return pending?.where((s) => !s.isReplacement).firstOrNull ??
+      pending?.firstOrNull;
 });
 
 /// The customer search, neighborhood and status the driver narrows the
