@@ -22,6 +22,10 @@ class SaleDraftState {
   /// on a transfer sale; null on a transfer sale means its whole
   /// [amountDue].
   final int? transferAmount;
+
+  /// The day the transfer part was made or notified, chosen by the driver
+  /// (S1, #15); null means the sale's day.
+  final DateTime? transferDate;
   final Map<String, int> returnedContainers;
 
   /// Skeletons ([ContainerType.skeletonCode]) lent with this sale. No sale
@@ -51,6 +55,7 @@ class SaleDraftState {
     this.paymentMethod,
     this.cashAmount,
     this.transferAmount,
+    this.transferDate,
     this.returnedContainers = const {},
     this.skeletonDelivered = 0,
     this.skeletonReturned = 0,
@@ -74,6 +79,7 @@ class SaleDraftState {
     PaymentMethod? paymentMethod,
     int? cashAmount,
     int? transferAmount,
+    DateTime? transferDate,
     Map<String, int>? returnedContainers,
     int? skeletonDelivered,
     int? skeletonReturned,
@@ -97,6 +103,7 @@ class SaleDraftState {
       transferAmount: clearTransferAmount
           ? null
           : (transferAmount ?? this.transferAmount),
+      transferDate: transferDate ?? this.transferDate,
       returnedContainers: returnedContainers ?? this.returnedContainers,
       skeletonDelivered: skeletonDelivered ?? this.skeletonDelivered,
       skeletonReturned: skeletonReturned ?? this.skeletonReturned,

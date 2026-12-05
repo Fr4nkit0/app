@@ -36,6 +36,10 @@ class PaymentTable extends Table with Timestamps {
   late final cancelledAt = dateTime().nullable()();
   late final cancellationReason = text().nullable()();
 
+  /// The day a transfer was made or notified, at local midnight; only a
+  /// transfer carries it, null on any other payment or when unknown (S1).
+  late final transferDate = dateTime().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {paymentId};
 }

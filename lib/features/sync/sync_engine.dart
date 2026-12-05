@@ -49,6 +49,7 @@ class SyncEngine {
     List<EntityPusher>? pushers,
     DateTime Function()? now,
     bool rentalDeliveries = rentalDeliveriesEnabled,
+    bool transferDate = false,
   }) : _dio = dio,
        _db = db,
        _sync = sync,
@@ -61,6 +62,7 @@ class SyncEngine {
              db,
              today: now ?? DateTime.now,
              rentalDeliveries: rentalDeliveries,
+             transferDate: transferDate,
            ),
        _now = now ?? DateTime.now;
 
@@ -90,11 +92,13 @@ class SyncEngine {
   };
 
   /// Entity pushers in the server's dependency order; [rentalDeliveries]
-  /// sends the rental deliveries and their cancellations (S5).
+  /// sends the rental deliveries and their cancellations (S5) and
+  /// [transferDate] the day of each transfer payment (S1, #15).
   static List<EntityPusher> defaultPushers(
     AppDatabase db, {
     DateTime Function()? today,
     bool rentalDeliveries = rentalDeliveriesEnabled,
+    bool transferDate = false,
   }) => [
     CustomerPusher(db, rentalDeliveries: rentalDeliveries),
     CustomerAddressPusher(db),
@@ -128,7 +132,7 @@ class SyncEngine {
       today: today,
       rentalDeliveries: rentalDeliveries,
     ),
-    PaymentPusher(db, today: today),
+    PaymentPusher(db, today: today, transferDate: transferDate),
     SaleCancellationPusher(db, today: today),
     PaymentCancellationPusher(db, today: today),
     // After the container movements (S5).

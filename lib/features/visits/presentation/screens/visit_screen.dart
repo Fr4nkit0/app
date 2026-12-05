@@ -28,6 +28,7 @@ import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
+import 'package:app/features/payments/presentation/payment_detail.dart';
 import 'package:app/features/payments/presentation/register_debt_payment.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
@@ -970,11 +971,8 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
           : null,
       icon: Icons.payments_outlined,
       title: payment.saleId == null ? 'Cobro registrado' : 'Cobro de la venta',
-      detail: switch (payment.type) {
-        PaymentType.cash => 'Efectivo',
-        PaymentType.transfer => 'Transferencia',
-        PaymentType.credit => 'Crédito',
-      },
+      // With the day of a transfer made on another day (S1, #15).
+      detail: paymentDetail(payment),
       amount: formatMoney(payment.amount),
     );
   }

@@ -9,6 +9,7 @@ import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/history/domain/models/history_filter.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
+import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/sales/data/database/record_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sync/data/repositories/admin_cancellations.dart';
@@ -315,6 +316,7 @@ class DriftHistoryRepository implements HistoryRepository {
           visitId: payment.visitId,
           saleId: payment.saleId,
           paymentType: PaymentType.fromDb(payment.paymentMethod),
+          transferDate: payment.transferDate,
           observations: _nonBlank(payment.notes),
         ),
     ];
@@ -711,7 +713,14 @@ class DriftHistoryRepository implements HistoryRepository {
         r.paymentId: _Detail(
           customerId: r.customerId,
           amount: r.amount,
-          description: _nonBlank(r.notes),
+          // A transfer made on another day says so (S1, #15).
+          description: _joinNonBlank([
+            r.notes,
+            TransferDate.transferredOnLabel(
+              r.transferDate,
+              registeredAt: r.createdAt,
+            ),
+          ]),
         ),
     };
   }

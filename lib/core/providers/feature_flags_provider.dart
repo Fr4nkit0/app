@@ -38,3 +38,14 @@ final rentalDeliveriesEnabledProvider = Provider<bool>(
 /// process environment (and never runs `flutter test` this way).
 bool _runningUnderFlutterTest() =>
     !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+/// `--dart-define=TRANSFER_DATE=true` turns on [transferDateEnabledProvider].
+const bool transferDateEnabled = bool.fromEnvironment('TRANSFER_DATE');
+
+/// Whether the driver records the day of a transfer and the push sends it
+/// as `payments.transfer_date` (S1, #15). Off by default in every build
+/// until the server that accepts the field is in production; only
+/// `--dart-define=TRANSFER_DATE=true` turns it on. Tests override it.
+final transferDateEnabledProvider = Provider<bool>(
+  (ref) => transferDateEnabled,
+);

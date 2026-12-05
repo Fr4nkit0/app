@@ -83,6 +83,12 @@ class DriftPaymentRepository implements PaymentRepository {
                 visitId: Value(payment.visitId),
                 saleId: Value(payment.saleId),
                 notes: Value(payment.notes),
+                // Only a transfer has a day of its own (S1).
+                transferDate: Value(
+                  payment.type == PaymentType.transfer
+                      ? payment.transferDate
+                      : null,
+                ),
               ),
             );
 
@@ -275,6 +281,7 @@ class DriftPaymentRepository implements PaymentRepository {
     saleId: row.saleId,
     notes: row.notes,
     isCancelled: row.status == RecordStatus.cancelled,
+    transferDate: row.transferDate,
   );
 
   CustomerAccountEntry _rowToEntry(CustomerAccountEntryTableData row) =>

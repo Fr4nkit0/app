@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/providers/clock_provider.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/presentation/failure_message.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
@@ -12,7 +14,8 @@ import 'package:app/features/payments/presentation/widgets/debt_payment_sheet.da
 /// Opens [DebtPaymentSheet], asks to confirm the chosen split
 /// ([confirmDebtPayment], S1), registers it and reports the outcome with a
 /// toast. Does nothing when the sheet is dismissed or the payment is not
-/// confirmed.
+/// confirmed. With [transferDateEnabledProvider] on, a transfer also
+/// records its day (S1, #15).
 Future<void> registerDebtPayment(
   BuildContext context,
   WidgetRef ref, {
@@ -20,6 +23,8 @@ Future<void> registerDebtPayment(
   required int debt,
   String? visitId,
 }) async {
+  final transferDateEnabled = ref.read(transferDateEnabledProvider);
+  final today = ref.read(clockProvider)();
   final split = await showModalBottomSheet<PaymentSplit>(
     context: context,
     isScrollControlled: true,
@@ -28,7 +33,11 @@ Future<void> registerDebtPayment(
       padding: EdgeInsets.only(
         bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
       ),
-      child: DebtPaymentSheet(totalDebt: debt),
+      child: DebtPaymentSheet(
+        totalDebt: debt,
+        transferDateEnabled: transferDateEnabled,
+        today: today,
+      ),
     ),
   );
   if (split == null || !context.mounted) return;

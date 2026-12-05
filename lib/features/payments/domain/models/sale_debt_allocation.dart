@@ -39,11 +39,17 @@ class SaleDebtAllocation {
     }
     final saleCash = received.cash < saleTotal ? received.cash : saleTotal;
     final saleTransfer = saleTotal - saleCash;
+    // Both transfer parts are the same transfer: they share its day (S1).
     return SaleDebtAllocation._(
-      sale: PaymentSplit(cash: saleCash, transfer: saleTransfer),
+      sale: PaymentSplit(
+        cash: saleCash,
+        transfer: saleTransfer,
+        transferDate: received.transferDate,
+      ),
       debt: PaymentSplit(
         cash: received.cash - saleCash,
         transfer: received.transfer - saleTransfer,
+        transferDate: received.transferDate,
       ),
     );
   }

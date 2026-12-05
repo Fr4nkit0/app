@@ -86,12 +86,12 @@ class AppDatabase extends _$AppDatabase {
   /// `customer_rentals.quantity` (1 for the existing ones) and `unit_fee`,
   /// `customer_rental_quantity_changes` and
   /// `container_movements.rental_quantity_change_id`; 31 adds
-  /// `balance_corrections.product_id`.
+  /// `balance_corrections.product_id`; 32 adds `payments.transfer_date`.
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 31;
+  int get schemaVersion => 32;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -140,6 +140,11 @@ class AppDatabase extends _$AppDatabase {
             balanceCorrectionTable,
             balanceCorrectionTable.productId,
           );
+        }
+        // 31 -> 32: the day of a transfer payment (S1, #15); existing
+        // payments keep it null.
+        if (from < 32) {
+          await m.addColumn(paymentTable, paymentTable.transferDate);
         }
         return;
       }

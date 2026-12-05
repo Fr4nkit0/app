@@ -44,6 +44,7 @@ class CustomerRecord {
     this.saleMethod,
     this.saleItems = const [],
     this.paymentType,
+    this.transferDate,
     this.containerType,
     this.deliveredQuantity = 0,
     this.returnedQuantity = 0,
@@ -88,6 +89,10 @@ class CustomerRecord {
   final List<CustomerRecordItem> saleItems;
 
   final PaymentType? paymentType;
+
+  /// The day a transfer payment was made or notified (S1, #15); null for
+  /// any other record or when not recorded.
+  final DateTime? transferDate;
 
   /// Catalog code of the moved container.
   final String? containerType;

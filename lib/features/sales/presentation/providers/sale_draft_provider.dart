@@ -7,6 +7,7 @@ import 'package:app/features/rentals/presentation/providers/rental_delivery_prov
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:uuid/uuid.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/products/domain/models/product.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
@@ -264,6 +265,11 @@ class SaleDraft extends Notifier<SaleDraftState> {
     state = state.copyWith(cashAmount: cash, transferAmount: transfer);
   }
 
+  /// The day the transfer part was made or notified (S1, #15).
+  void setTransferDate(DateTime day) {
+    state = state.copyWith(transferDate: TransferDate.dayOf(day));
+  }
+
   /// Saves the draft: a sale, or a rental delivery when
   /// [saleIsRentalDeliveryProvider] says so (S1), which needs no payment
   /// method.
@@ -281,6 +287,10 @@ class SaleDraft extends Notifier<SaleDraftState> {
     // full, with or without money beyond it, it is saved as before and the
     // use case books the extra on the customer's account.
     final partial = draft.isPartialPayment;
+    // Only with the flag on and a transfer part: the day chosen, or today.
+    final datesTransfer =
+        ref.read(transferDateEnabledProvider) &&
+        (method == PaymentMethod.transfer || isMixed);
 
     final sale = Sale(
       id: const Uuid().v4(),
@@ -298,6 +308,9 @@ class SaleDraft extends Notifier<SaleDraftState> {
           : null,
       visitId: draft.visitId,
       creditApplied: draft.creditApplied,
+      transferDate: datesTransfer
+          ? draft.transferDate ?? TransferDate.dayOf(ref.read(clockProvider)())
+          : null,
     );
 
     final movements = draft.toContainerMovements(

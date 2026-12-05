@@ -22,6 +22,11 @@ class Sale {
   /// A cancelled sale stays listed but no longer counts.
   final bool isCancelled;
 
+  /// The day the transfer part was made or notified (S1, #15). It goes to
+  /// the sale's transfer payments, not stored with the sale; null when not
+  /// recorded.
+  final DateTime? transferDate;
+
   const Sale({
     required this.id,
     required this.customer,
@@ -34,6 +39,7 @@ class Sale {
     this.visitId,
     this.creditApplied = 0,
     this.isCancelled = false,
+    this.transferDate,
   });
 
   /// What is left of [total] once the [creditApplied] is consumed.
@@ -50,10 +56,12 @@ class Sale {
     PaymentMethod.cash => PaymentSplit(cash: cashAmount ?? amountDue),
     PaymentMethod.transfer => PaymentSplit(
       transfer: transferAmount ?? amountDue,
+      transferDate: transferDate,
     ),
     PaymentMethod.mixed => PaymentSplit(
       cash: cashAmount ?? 0,
       transfer: transferAmount ?? 0,
+      transferDate: transferDate,
     ),
     PaymentMethod.credit || PaymentMethod.route => PaymentSplit.none,
   };

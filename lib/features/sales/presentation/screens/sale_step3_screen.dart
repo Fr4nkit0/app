@@ -20,8 +20,12 @@ import 'package:app/features/inventory/presentation/widgets/container_return_dia
 import 'package:app/features/inventory/presentation/widgets/skeleton_exchange.dart';
 
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/providers/clock_provider.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
+import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/payments/presentation/widgets/amount_field.dart';
+import 'package:app/features/payments/presentation/widgets/transfer_date_field.dart';
 import 'package:app/features/sales/presentation/widgets/partial_payment.dart';
 import 'package:app/features/sales/presentation/widgets/received_breakdown_note.dart';
 
@@ -121,6 +125,7 @@ class SaleStep3Screen extends ConsumerWidget {
                                       draft: draft,
                                       balance: balance,
                                     ),
+                                  _TransferDateSection(draft: draft),
                                   const SizedBox(height: 28),
                                 ],
                                 const _SectionLabel('Pedido'),
@@ -442,6 +447,35 @@ class _CollectedAmountSection extends ConsumerWidget {
         owedDebt: owed,
         payoffAmount: draft.amountDue + owed,
         onChanged: ref.read(saleDraftProvider.notifier).setCollectedAmount,
+      ),
+    );
+  }
+}
+
+// ─── "Fecha de la transferencia" (S1, #15) ────────────────────────────────────
+
+/// The day the transfer part was made or notified, set to today; only with
+/// [transferDateEnabledProvider] on and a transfer or mixed payment.
+class _TransferDateSection extends ConsumerWidget {
+  const _TransferDateSection({required this.draft});
+
+  final SaleDraftState draft;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final method = draft.paymentMethod;
+    final hasTransfer =
+        method == PaymentMethod.transfer || method == PaymentMethod.mixed;
+    if (!ref.watch(transferDateEnabledProvider) || !hasTransfer) {
+      return const SizedBox.shrink();
+    }
+    final today = ref.watch(clockProvider)();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: TransferDateField(
+        value: draft.transferDate ?? TransferDate.dayOf(today),
+        today: today,
+        onChanged: ref.read(saleDraftProvider.notifier).setTransferDate,
       ),
     );
   }

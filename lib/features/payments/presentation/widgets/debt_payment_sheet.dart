@@ -2,17 +2,32 @@ import 'package:app/core/utils/money_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/payments/domain/models/payment_split.dart';
+import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/payments/presentation/widgets/amount_field.dart';
+import 'package:app/features/payments/presentation/widgets/transfer_date_field.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/presentation/widgets/payment_method_icon.dart';
 
 /// Bottom sheet to pay an existing debt; pops the chosen [PaymentSplit].
 ///
 /// Opened by `registerDebtPayment` with [showModalBottomSheet].
+///
+/// With [transferDateEnabled] (S1, #15) a transfer or mixed payment also
+/// shows "Fecha de la transferencia", set to [today]; the split carries it
+/// only when it has a transfer part.
 class DebtPaymentSheet extends StatefulWidget {
   final int totalDebt;
+  final bool transferDateEnabled;
 
-  const DebtPaymentSheet({super.key, required this.totalDebt});
+  /// The day the payment is registered; now when not given.
+  final DateTime? today;
+
+  const DebtPaymentSheet({
+    super.key,
+    required this.totalDebt,
+    this.transferDateEnabled = false,
+    this.today,
+  });
 
   @override
   State<DebtPaymentSheet> createState() => _DebtPaymentSheetState();
@@ -22,6 +37,24 @@ class _DebtPaymentSheetState extends State<DebtPaymentSheet> {
   PaymentMethod? _selectedMethod;
   final _cashController = TextEditingController();
   final _transferController = TextEditingController();
+  late final DateTime _today = widget.today ?? DateTime.now();
+  late DateTime _transferDate = TransferDate.dayOf(_today);
+
+  bool get _asksTransferDate =>
+      widget.transferDateEnabled &&
+      (_selectedMethod == PaymentMethod.transfer ||
+          _selectedMethod == PaymentMethod.mixed);
+
+  /// [split] with the day of its transfer part, when the sheet asks for it
+  /// and there is a transfer part.
+  PaymentSplit _dated(PaymentSplit split) =>
+      _asksTransferDate && split.transfer > 0
+      ? PaymentSplit(
+          cash: split.cash,
+          transfer: split.transfer,
+          transferDate: _transferDate,
+        )
+      : split;
 
   bool get _canConfirm {
     if (_selectedMethod == null) return false;
@@ -229,6 +262,14 @@ class _DebtPaymentSheetState extends State<DebtPaymentSheet> {
               ],
               const SizedBox(height: 4),
               _buildRemainingIndicator(),
+              if (_asksTransferDate) ...[
+                const SizedBox(height: 4),
+                TransferDateField(
+                  value: _transferDate,
+                  today: _today,
+                  onChanged: (day) => setState(() => _transferDate = day),
+                ),
+              ],
             ],
             const SizedBox(height: 20),
             SizedBox(
@@ -339,17 +380,19 @@ class _DebtPaymentSheetState extends State<DebtPaymentSheet> {
       _ => null,
     };
     if (split == null) return _confirm();
-    Navigator.of(context).pop(split);
+    Navigator.of(context).pop(_dated(split));
   }
 
   void _confirm() {
     final cash = AmountField.parseAmount(_cashController.text) ?? 0;
     final transfer = AmountField.parseAmount(_transferController.text) ?? 0;
 
-    Navigator.of(context).pop(switch (_selectedMethod) {
-      PaymentMethod.cash => PaymentSplit(cash: cash),
-      PaymentMethod.transfer => PaymentSplit(transfer: transfer),
-      _ => PaymentSplit(cash: cash, transfer: transfer),
-    });
+    Navigator.of(context).pop(
+      _dated(switch (_selectedMethod) {
+        PaymentMethod.cash => PaymentSplit(cash: cash),
+        PaymentMethod.transfer => PaymentSplit(transfer: transfer),
+        _ => PaymentSplit(cash: cash, transfer: transfer),
+      }),
+    );
   }
 }
