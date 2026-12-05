@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/utils/address_formatter.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
+import 'package:app/features/route/presentation/widgets/address_reference_text.dart';
 import 'package:app/features/route/presentation/widgets/stop_cover_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_requested_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_reschedule_label.dart';
@@ -98,7 +99,6 @@ class NextStopCard extends StatelessWidget {
                           neighborhood: address.neighborhood,
                           floor: address.floor,
                           apartment: address.apartment,
-                          visualReference: address.visualReference,
                         ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -107,6 +107,10 @@ class NextStopCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     color: context.marilin.inkSecondary,
                   ),
+                ),
+                AddressReferenceText(
+                  reference: address?.visualReference,
+                  fontSize: 15,
                 ),
                 StopCoverLabel(stop: stop, fontSize: 14),
                 StopRequestedLabel(stop: stop, fontSize: 14),
