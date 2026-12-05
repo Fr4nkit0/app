@@ -37,6 +37,7 @@ class CustomerRecord {
     this.isRejected = false,
     this.cancelledByAdmin = false,
     this.visitId,
+    this.stopId,
     this.saleId,
     this.outcomeName,
     this.observations,
@@ -70,6 +71,9 @@ class CustomerRecord {
   /// The visit (its stop's id) a sale or payment was made in; null for an
   /// off-route one, made from the customer profile.
   final String? visitId;
+
+  /// The route stop a visit was recorded at; null for other records.
+  final String? stopId;
 
   /// The sale a payment settled.
   final String? saleId;

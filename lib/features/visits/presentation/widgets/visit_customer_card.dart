@@ -13,6 +13,7 @@ class VisitCustomerCard extends StatelessWidget {
     this.onEdit,
     this.customerNumber,
     this.onOpenProfile,
+    this.lastVisit,
   });
 
   final String customerName;
@@ -32,6 +33,9 @@ class VisitCustomerCard extends StatelessWidget {
   /// Opens the customer profile when the name or number is tapped; the
   /// name is plain text when null.
   final VoidCallback? onOpenProfile;
+
+  /// The customer's previous visit, shown last (S5); nothing when null.
+  final Widget? lastVisit;
 
   static const _editButtonSize = 48.0;
 
@@ -198,6 +202,10 @@ class VisitCustomerCard extends StatelessWidget {
                 ),
               ),
             ),
+          ],
+          if (lastVisit case final lastVisit?) ...[
+            const SizedBox(height: 12),
+            lastVisit,
           ],
         ],
       ),

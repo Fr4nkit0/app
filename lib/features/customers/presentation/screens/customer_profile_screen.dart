@@ -18,6 +18,9 @@ import 'package:app/features/customers/presentation/widgets/customer_addresses_s
 import 'package:app/features/customers/presentation/widgets/customer_agreements_tab.dart';
 import 'package:app/features/customers/presentation/widgets/customer_preferences_section.dart';
 import 'package:app/features/customers/presentation/widgets/customer_history_list.dart';
+import 'package:app/features/customers/presentation/widgets/last_visit_line.dart';
+import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
+import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/history/presentation/providers/customer_history_provider.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/sales/presentation/providers/cancel_sale_usecase_provider.dart';
@@ -247,6 +250,36 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     );
   }
 
+  /// The customer's previous visit (S5), leaving out today's open stop of
+  /// the customer, the visit under way; nothing without a previous visit.
+  Widget _buildLastVisit(String customerId) {
+    // Until today's stops load the open stop is unknown, so nothing shows.
+    final stops = ref.watch(routeAllStopsProvider).value;
+    if (stops == null) return const SizedBox.shrink();
+    final currentStopId = stops
+        .where(
+          (s) => s.customer.id == customerId && s.status == StopStatus.pending,
+        )
+        .firstOrNull
+        ?.id;
+    final lastVisit = ref
+        .watch(
+          lastVisitProvider((
+            customerId: customerId,
+            currentStopId: currentStopId,
+          )),
+        )
+        .value;
+    if (lastVisit == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      child: LastVisitLine(
+        lastVisit: lastVisit,
+        now: ref.watch(clockProvider)(),
+      ),
+    );
+  }
+
   Widget _buildProfileHeader(dynamic customer) {
     return Container(
       color: context.marilin.surface,
@@ -344,6 +377,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                 ],
               ),
             ),
+          _buildLastVisit(customer.id),
           const SizedBox(height: 24),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

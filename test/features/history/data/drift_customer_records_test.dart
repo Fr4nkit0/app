@@ -215,6 +215,12 @@ void main() {
     expect(visit.isCancelled, isFalse);
   });
 
+  test('a visit carries the stop it was recorded at', () async {
+    final visit = (await sut.watchCustomerRecords('cus-1').first).last;
+
+    expect(visit.stopId, 'stop-1');
+  });
+
   test('a credit sale carries its total, method and items', () async {
     final sale = (await sut.watchCustomerRecords('cus-1').first).singleWhere(
       (r) => r.id == 'sale-18',
