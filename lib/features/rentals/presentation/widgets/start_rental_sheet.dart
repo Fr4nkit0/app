@@ -72,11 +72,13 @@ Future<StartRentalChoice?> showStartRentalSheet(
 /// hold them all ("Ya tiene el dispenser en comodato", "Ya tiene los 3
 /// dispensers en comodato"). Dispensers that go show "En el camión: N"
 /// when today's route is known, in the destructive color when the truck
-/// runs short of them (S13). A rental is available only for a dispenser on
-/// the truck (field test 5, S12): delivering more than the truck carries
-/// blocks "Dar de alta" with [noTruckDispensersMessage]. Without a count
-/// (no route today, or it cannot be read) nothing was loaded, so it blocks
-/// too (L8). Delivering none needs nothing.
+/// runs short of them (S13). A rental expects a dispenser on the truck
+/// (field test 5, S12): delivering more than the truck carries, or any
+/// delivery without a count (no route today, or it cannot be read, L8),
+/// warns with [noTruckDispensersMessage]. The driver can still register it
+/// after confirming "Dar de alta igual" (S18): the office may not have
+/// registered the load and corrects it from the web. Delivering none needs
+/// nothing.
 ///
 /// "Primera cuota" (S6 b, S9) shows the first fee of the chosen product ×
 /// the dispensers and requires paying it now (efectivo, transferencia or
@@ -116,16 +118,20 @@ class StartRentalSheet extends StatefulWidget {
   final bool quantityEnabled;
 
   /// The containers on today's truck, by container code; a code is absent
-  /// without a route today, which blocks delivering dispensers (L8).
+  /// without a route today, which warns when delivering dispensers (L8).
   final Map<String, TruckContainers> truck;
 
   static const confirmKey = Key('start-rental-confirm');
   static const noTruckDispensersKey = Key('start-rental-no-truck-dispensers');
 
-  /// Why a rental that delivers dispensers cannot start or go up: the
-  /// truck does not carry them (field test 5, S12).
+  /// The warning of a rental start or raise that delivers dispensers the
+  /// truck does not carry (field test 5, S12, S18).
   static const noTruckDispensersMessage =
       'Sin dispensers cargados en el camión';
+
+  /// Why it can still be registered: the office fixes the load (S18).
+  static const noTruckDispensersHint =
+      'La oficina corrige la carga desde la web';
 
   /// Whether delivering [delivered] dispensers needs more than [truck]
   /// carries. Without a count (null: no route today, or it cannot be read)
@@ -259,8 +265,33 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
   );
 
   bool get _canConfirm =>
-      !_lacksTruckDispensers &&
-      (_fee == null || _payNow == false || _feePayment != null);
+      _fee == null || _payNow == false || _feePayment != null;
+
+  /// Pops the choice; without the dispensers on the truck, only after the
+  /// driver confirms it anyway (S18).
+  Future<void> _confirm() async {
+    // A second tap before the sheet closes pops nothing else.
+    if (_confirmed) return;
+    if (_lacksTruckDispensers) {
+      final proceed = await confirmWithoutTruckDispensers(
+        context,
+        proceedLabel: 'Dar de alta igual',
+      );
+      if (!proceed || !mounted || _confirmed) return;
+    }
+    _confirmed = true;
+    Navigator.of(context).pop((
+      productId: _offer.productId,
+      quantity: _quantity,
+      dispensersDelivered: _dispensersDelivered,
+      bidones: _bidones,
+      returns: {
+        for (final entry in _returns.entries)
+          if (entry.value > 0) entry.key: entry.value,
+      },
+      feePayment: _feePayment,
+    ));
+  }
 
   void _choosePayNow(bool payNow) => setState(() {
     _payNow = payNow;
@@ -428,25 +459,7 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
               width: double.infinity,
               child: FilledButton(
                 key: StartRentalSheet.confirmKey,
-                onPressed: !_canConfirm || _confirmed
-                    ? null
-                    : () {
-                        // A second tap before the sheet closes pops nothing
-                        // else.
-                        if (_confirmed) return;
-                        _confirmed = true;
-                        Navigator.of(context).pop((
-                          productId: _offer.productId,
-                          quantity: _quantity,
-                          dispensersDelivered: _dispensersDelivered,
-                          bidones: _bidones,
-                          returns: {
-                            for (final entry in _returns.entries)
-                              if (entry.value > 0) entry.key: entry.value,
-                          },
-                          feePayment: _feePayment,
-                        ));
-                      },
+                onPressed: !_canConfirm || _confirmed ? null : _confirm,
                 child: const Text('Dar de alta'),
               ),
             ),
@@ -457,30 +470,77 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
   }
 }
 
-/// "Sin dispensers cargados en el camión" in the destructive color: why
-/// the confirm of a rental start or raise is blocked (S12).
+/// "Sin dispensers cargados en el camión" in the warning tone, with the
+/// hint that the office corrects the load: a rental start or raise
+/// delivers dispensers the truck does not carry, which the driver can
+/// still confirm (S12, S18).
 class NoTruckDispensersNote extends StatelessWidget {
   const NoTruckDispensersNote({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final color = context.marilin.destructive;
+    final color = context.marilin.warning;
+    final textTheme = Theme.of(context).textTheme;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(Icons.local_shipping_outlined, color: color, size: 20),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            StartRentalSheet.noTruckDispensersMessage,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: color),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                StartRentalSheet.noTruckDispensersMessage,
+                style: textTheme.bodyMedium?.copyWith(color: color),
+              ),
+              Text(
+                StartRentalSheet.noTruckDispensersHint,
+                style: textTheme.bodySmall?.copyWith(
+                  color: context.marilin.textMuted,
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 }
+
+/// Asks the driver to confirm a rental start or raise that delivers
+/// dispensers the truck does not carry (S18): true only for
+/// [proceedLabel] ("Dar de alta igual", "Confirmar igual"); "Cancelar" or
+/// closing it is false.
+Future<bool> confirmWithoutTruckDispensers(
+  BuildContext context, {
+  required String proceedLabel,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(
+          Icons.local_shipping_outlined,
+          color: context.marilin.warning,
+        ),
+        title: const Text('Sin dispensers en el camión'),
+        content: const Text(
+          'El camión no tiene dispensers cargados para esta entrega. Podés '
+          'registrarlo igual: la oficina corrige la carga desde la web.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(proceedLabel),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 /// "Primera cuota": the fee and the required choice to pay it now (the
 /// [amount], whole or in part, and its method; mixto asks both parts adding

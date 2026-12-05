@@ -34,10 +34,10 @@ Future<ChangeRentalQuantityChoice?> showChangeRentalQuantitySheet(
 /// (one dispenser's fee × the new quantity; nothing is charged now), and
 /// how many dispensers move now: delivered going up, taken back going down
 /// (0 up to the difference, all by default; going down, no more than the
-/// [held] ones). Delivering more than today's [truck] carries blocks the
-/// confirm with "Sin dispensers cargados en el camión" (field test 5, S12),
-/// as does any delivery without a count (L8); delivering none or going
-/// down is never blocked.
+/// [held] ones). Delivering more than today's [truck] carries warns with
+/// "Sin dispensers cargados en el camión" (field test 5, S12), as does any
+/// delivery without a count (L8); the driver can still confirm it after
+/// "Confirmar igual" (S18). Delivering none or going down never warns.
 class ChangeRentalQuantitySheet extends StatefulWidget {
   const ChangeRentalQuantitySheet({
     super.key,
@@ -56,7 +56,7 @@ class ChangeRentalQuantitySheet extends StatefulWidget {
   final int held;
 
   /// The dispensers of the rental's type on today's truck; null without a
-  /// route today or when the count cannot be read, which blocks any
+  /// route today or when the count cannot be read, which warns on any
   /// delivery (L8).
   final TruckContainers? truck;
 
@@ -95,6 +95,19 @@ class _ChangeRentalQuantitySheetState extends State<ChangeRentalQuantitySheet> {
   /// Going up, the truck does not carry the dispensers delivered now.
   bool get _lacksTruckDispensers =>
       _up && StartRentalSheet.lacksTruckDispensers(widget.truck, _moved);
+
+  /// Pops the choice; without the dispensers on the truck, only after the
+  /// driver confirms it anyway (S18).
+  Future<void> _confirm() async {
+    if (_lacksTruckDispensers) {
+      final proceed = await confirmWithoutTruckDispensers(
+        context,
+        proceedLabel: 'Confirmar igual',
+      );
+      if (!proceed || !mounted) return;
+    }
+    Navigator.of(context).pop((quantity: _quantity, dispensersMoved: _moved));
+  }
 
   void _setQuantity(int quantity) => setState(() {
     _quantity = quantity;
@@ -172,11 +185,7 @@ class _ChangeRentalQuantitySheetState extends State<ChangeRentalQuantitySheet> {
               width: double.infinity,
               child: FilledButton(
                 key: ChangeRentalQuantitySheet.confirmKey,
-                onPressed: _changed && !_lacksTruckDispensers
-                    ? () => Navigator.of(
-                        context,
-                      ).pop((quantity: _quantity, dispensersMoved: _moved))
-                    : null,
+                onPressed: _changed ? _confirm : null,
                 child: const Text('Cambiar cantidad'),
               ),
             ),

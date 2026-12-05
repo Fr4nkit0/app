@@ -243,8 +243,8 @@ void main() {
       );
     });
 
-    testWidgets('an empty truck warns in the destructive color and blocks '
-        'the start (S12)', (tester) async {
+    testWidgets('an empty truck warns, in the warning tone, and still lets '
+        'the driver confirm the start (S12, S18)', (tester) async {
       await openSheet(
         tester,
         truck: const {
@@ -265,10 +265,18 @@ void main() {
         findsOneWidget,
       );
       expect(
+        colorOf(tester, StartRentalSheet.noTruckDispensersMessage),
+        MarilinTokens.light.warning,
+      );
+      expect(
+        find.text('La oficina corrige la carga desde la web'),
+        findsOneWidget,
+      );
+      expect(
         tester
             .widget<FilledButton>(find.byKey(StartRentalSheet.confirmKey))
             .onPressed,
-        isNull,
+        isNotNull,
       );
     });
 

@@ -9,12 +9,14 @@ import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dar
 
 /// Rentals available for a rental product are the dispensers on today's
 /// truck for its container type (field test 5, S12): starting or raising a
-/// rental that delivers N dispensers needs N on the truck, else the confirm
-/// is blocked with "Sin dispensers cargados en el camión". Without a count
-/// (no route today, or it cannot be read) nothing was loaded, so it blocks
-/// too (L8). Delivering none needs nothing.
+/// rental that delivers N dispensers expects N on the truck, else it warns
+/// "Sin dispensers cargados en el camión" (also without a count, L8). The
+/// driver can still register it after confirming (S18): the office corrects
+/// the load from the web. Delivering none needs nothing.
 void main() {
   const message = 'Sin dispensers cargados en el camión';
+  const hint = 'La oficina corrige la carga desde la web';
+  const dialogTitle = 'Sin dispensers en el camión';
   const offer = RentalOffer(
     productId: 'rental',
     productName: 'Alquiler',
@@ -60,6 +62,19 @@ void main() {
   VoidCallback? onPressedOf(WidgetTester tester, Key key) =>
       tester.widget<FilledButton>(find.byKey(key)).onPressed;
 
+  /// The warning and its hint show, and the confirm stays enabled (S18).
+  void expectWarnedButEnabled(WidgetTester tester, Key confirmKey) {
+    expect(find.text(message), findsOneWidget);
+    expect(find.text(hint), findsOneWidget);
+    expect(onPressedOf(tester, confirmKey), isNotNull);
+  }
+
+  Future<void> answer(WidgetTester tester, String action) async {
+    expect(find.text(dialogTitle), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, action));
+    await tester.pumpAndSettle();
+  }
+
   group('the start sheet', () {
     Future<StartRentalChoice? Function()> open(
       WidgetTester tester, {
@@ -83,29 +98,44 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('no dispenser on the truck while one is delivered: blocked '
-        'with the message', (tester) async {
+    testWidgets('no dispenser on the truck while one is delivered: warns, '
+        'asks to confirm; "Cancelar" registers nothing (S18)', (tester) async {
       final result = await open(tester, truck: {'FRIO_Y_CALOR': truckWith(0)});
 
-      expect(find.text(message), findsOneWidget);
-      expect(onPressedOf(tester, StartRentalSheet.confirmKey), isNull);
+      expectWarnedButEnabled(tester, StartRentalSheet.confirmKey);
       await confirm(tester);
+      await answer(tester, 'Cancelar');
+      expect(find.text(dialogTitle), findsNothing);
+      // The sheet stays open with nothing registered.
+      expect(find.byKey(StartRentalSheet.confirmKey), findsOneWidget);
       expect(result(), isNull);
     });
 
-    testWidgets('a truck that went below zero blocks too', (tester) async {
+    testWidgets('no dispenser on the truck: "Dar de alta igual" registers '
+        'it as a normal confirm (S18)', (tester) async {
+      final result = await open(tester, truck: {'FRIO_Y_CALOR': truckWith(0)});
+
+      await confirm(tester);
+      await answer(tester, 'Dar de alta igual');
+      expect(find.byKey(StartRentalSheet.confirmKey), findsNothing);
+      expect(result()!.productId, 'rental');
+      expect(result()!.quantity, 1);
+      expect(result()!.dispensersDelivered, 1);
+    });
+
+    testWidgets('a truck that went below zero warns too', (tester) async {
       await open(tester, truck: {'FRIO_Y_CALOR': truckWith(-1)});
 
-      expect(find.text(message), findsOneWidget);
-      expect(onPressedOf(tester, StartRentalSheet.confirmKey), isNull);
+      expectWarnedButEnabled(tester, StartRentalSheet.confirmKey);
     });
 
     testWidgets('one dispenser on the truck for the one delivered: '
-        'allowed', (tester) async {
+        'allowed without asking', (tester) async {
       final result = await open(tester, truck: {'FRIO_Y_CALOR': truckWith(1)});
 
       expect(find.text(message), findsNothing);
       await confirm(tester);
+      expect(find.text(dialogTitle), findsNothing);
       expect(result()!.dispensersDelivered, 1);
     });
 
@@ -122,14 +152,17 @@ void main() {
       expect(result()!.dispensersDelivered, 0);
     });
 
-    testWidgets('without a count (no route today) delivering one is '
-        'blocked (L8)', (tester) async {
+    testWidgets('without a count (no route today) delivering one warns '
+        'and asks to confirm (L8, S18)', (tester) async {
       final result = await open(tester);
 
-      expect(find.text(message), findsOneWidget);
-      expect(onPressedOf(tester, StartRentalSheet.confirmKey), isNull);
+      expectWarnedButEnabled(tester, StartRentalSheet.confirmKey);
       await confirm(tester);
+      await answer(tester, 'Cancelar');
       expect(result(), isNull);
+      await confirm(tester);
+      await answer(tester, 'Dar de alta igual');
+      expect(result()!.dispensersDelivered, 1);
     });
 
     testWidgets('without a count delivering none is allowed', (tester) async {
@@ -137,6 +170,7 @@ void main() {
 
       expect(find.text(message), findsNothing);
       await confirm(tester);
+      expect(find.text(dialogTitle), findsNothing);
       expect(result()!.dispensersDelivered, 0);
     });
 
@@ -145,12 +179,11 @@ void main() {
     ) async {
       await open(tester, truck: {'BIDON_20L': truckWith(5)});
 
-      expect(find.text(message), findsOneWidget);
-      expect(onPressedOf(tester, StartRentalSheet.confirmKey), isNull);
+      expectWarnedButEnabled(tester, StartRentalSheet.confirmKey);
     });
 
-    testWidgets('more dispensers than the truck carries block; fewer '
-        'unblock', (tester) async {
+    testWidgets('more dispensers than the truck carries warn; fewer clear '
+        'the warning', (tester) async {
       await openSheet(
         tester,
         (context) => showStartRentalSheet(
@@ -166,8 +199,7 @@ void main() {
 
       await tester.tap(find.byKey(StartRentalSheet.quantityMoreKey));
       await tester.pumpAndSettle();
-      expect(find.text(message), findsOneWidget);
-      expect(onPressedOf(tester, StartRentalSheet.confirmKey), isNull);
+      expectWarnedButEnabled(tester, StartRentalSheet.confirmKey);
 
       await tester.tap(find.byKey(StartRentalSheet.quantityFewerKey));
       await tester.pumpAndSettle();
@@ -201,14 +233,26 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('raising with no dispenser on the truck: blocked with the '
-        'message', (tester) async {
+    testWidgets('raising with no dispenser on the truck: warns, asks to '
+        'confirm; "Cancelar" registers nothing (S18)', (tester) async {
       final result = await open(tester, truck: truckWith(0));
 
-      expect(find.text(message), findsOneWidget);
-      expect(onPressedOf(tester, ChangeRentalQuantitySheet.confirmKey), isNull);
+      expectWarnedButEnabled(tester, ChangeRentalQuantitySheet.confirmKey);
       await confirm(tester);
+      await answer(tester, 'Cancelar');
+      expect(find.text(dialogTitle), findsNothing);
+      expect(find.byKey(ChangeRentalQuantitySheet.confirmKey), findsOneWidget);
       expect(result(), isNull);
+    });
+
+    testWidgets('raising with no dispenser on the truck: "Confirmar igual" '
+        'registers it as a normal confirm (S18)', (tester) async {
+      final result = await open(tester, truck: truckWith(0));
+
+      await confirm(tester);
+      await answer(tester, 'Confirmar igual');
+      expect(find.byKey(ChangeRentalQuantitySheet.confirmKey), findsNothing);
+      expect(result(), (quantity: 2, dispensersMoved: 1));
     });
 
     testWidgets('raising with one on the truck delivering one: allowed', (
@@ -218,6 +262,7 @@ void main() {
 
       expect(find.text(message), findsNothing);
       await confirm(tester);
+      expect(find.text(dialogTitle), findsNothing);
       expect(result(), (quantity: 2, dispensersMoved: 1));
     });
 
@@ -233,13 +278,16 @@ void main() {
     });
 
     testWidgets('without a count (no route today) raising delivering one '
-        'is blocked (L8)', (tester) async {
+        'warns and asks to confirm (L8, S18)', (tester) async {
       final result = await open(tester);
 
-      expect(find.text(message), findsOneWidget);
-      expect(onPressedOf(tester, ChangeRentalQuantitySheet.confirmKey), isNull);
+      expectWarnedButEnabled(tester, ChangeRentalQuantitySheet.confirmKey);
       await confirm(tester);
+      await answer(tester, 'Cancelar');
       expect(result(), isNull);
+      await confirm(tester);
+      await answer(tester, 'Confirmar igual');
+      expect(result(), (quantity: 2, dispensersMoved: 1));
     });
 
     testWidgets('without a count raising delivering none is allowed', (
