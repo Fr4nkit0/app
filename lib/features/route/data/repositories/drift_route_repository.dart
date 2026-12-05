@@ -678,7 +678,18 @@ class DriftRouteRepository
     // Right after the stop being attended, else the stop closed last; the
     // pending stops before it in the route stay before the new one. The route order then shifts the rest
     // and is queued with the new stop in place (L10).
-    final anchorIndex = anchor == null ? -1 : routeStops.indexOf(anchor);
+    var anchorIndex = anchor == null ? -1 : routeStops.indexOf(anchor);
+    // A same-day reschedule stands in its original's place (S2): the stops
+    // that replace the anchor, which the order puts right after it, stay
+    // before the new stop.
+    if (anchor != null) {
+      final chain = {anchor.routeStopId};
+      while (anchorIndex + 1 < routeStops.length &&
+          chain.contains(routeStops[anchorIndex + 1].rescheduledFromStopId)) {
+        anchorIndex++;
+        chain.add(routeStops[anchorIndex].routeStopId);
+      }
+    }
     final pending = [
       for (var i = 0; i < routeStops.length; i++)
         if (routeStops[i].status == StopStatus.pending.name)
