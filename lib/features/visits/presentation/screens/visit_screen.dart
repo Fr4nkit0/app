@@ -48,6 +48,9 @@ import 'package:app/features/visits/presentation/widgets/visit_reschedule_time_f
 import 'package:app/features/visits/presentation/providers/visit_session.dart';
 import 'package:app/features/visits/presentation/providers/edit_visit_usecase_provider.dart';
 import 'package:app/features/visits/presentation/widgets/visit_edit_sheet.dart';
+import 'package:app/features/visits/presentation/widgets/visit_reopen_panel.dart';
+import 'package:app/features/visits/domain/usecases/reopen_visit_outcome.usecase.dart';
+import 'package:app/features/inventory/presentation/widgets/register_container_return_dialog.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
@@ -75,6 +78,12 @@ class VisitScreen extends ConsumerStatefulWidget {
 
 class _VisitScreenState extends ConsumerState<VisitScreen> {
   final TextEditingController _noteController = TextEditingController();
+
+  /// The outcome a closed visit had when the driver reopened it (S3, #11);
+  /// null until then. It outlives the outcome, which the first operation
+  /// clears, so the operations stay available and the note keeps saying
+  /// how the visit was.
+  String? _reopenedFrom;
 
   VisitSession get _session =>
       ref.read(visitSessionProvider(widget.stopId).notifier);
@@ -136,6 +145,14 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     final canEditVisit =
         stop.status != StopStatus.rescheduled &&
         (stop.visit?.isEditableOn(now) ?? false);
+    // A stop closed today as Ausente or Sin pedido can turn into an
+    // operation (S3, #11); a reschedule cannot.
+    final reopenFrom =
+        _reopenedFrom ??
+        (stop.status != StopStatus.rescheduled &&
+                ReopenVisitOutcome.canReopen(stop.visit, now)
+            ? stop.visit!.outcome!.name
+            : null);
     // A reschedule adds a stop, so it is not an outcome an edit can pick.
     final editOutcomes = canEditVisit
         ? [
@@ -407,6 +424,33 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                                     _editVisit(stop.visit!, editOutcomes),
                               ),
                             ),
+                          if (reopenFrom != null) ...[
+                            const SizedBox(height: 12),
+                            VisitReopenPanel(
+                              previousOutcome: reopenFrom,
+                              isReopened: _reopenedFrom != null,
+                              onReopen: () =>
+                                  setState(() => _reopenedFrom = reopenFrom),
+                              onSell: () => _sellOnReopened(stop),
+                              onCollect: balance > 0
+                                  ? () => registerDebtPayment(
+                                      context,
+                                      ref,
+                                      customer: stop.customer,
+                                      debt: balance,
+                                      visitId: stop.id,
+                                    )
+                                  : null,
+                              onReturn: () => showDialog<void>(
+                                context: context,
+                                barrierDismissible: false,
+                                builder: (_) => RegisterContainerReturnDialog(
+                                  customerId: stop.customer.id,
+                                  visitId: stop.id,
+                                ),
+                              ),
+                            ),
+                          ],
                           if (records.isNotEmpty) ...[
                             const SizedBox(height: 24),
                             recordsHeader,
@@ -678,6 +722,17 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         );
       }
     });
+  }
+
+  /// Opens the sale flow on a reopened visit (S3, #11); the sale turns the
+  /// visit into a delivered one.
+  Future<void> _sellOnReopened(RouteStop stop) async {
+    ref
+        .read(saleDraftProvider.notifier)
+        .selectCustomer(stop.customer, visitId: stop.id);
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const SaleStep1Screen()));
   }
 
   /// Lets the driver change the outcome and notes of the closed visit.

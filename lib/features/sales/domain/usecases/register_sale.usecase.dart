@@ -12,6 +12,7 @@ import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/sales/data/repositories/sale.repository.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/models/sale.dart';
+import 'package:app/features/visits/domain/usecases/reopen_visit_outcome.usecase.dart';
 
 class RegisterSaleUseCase {
   const RegisterSaleUseCase({
@@ -19,15 +20,21 @@ class RegisterSaleUseCase {
     required PaymentRepository paymentRepo,
     required InventoryRepository inventoryRepo,
     required TransactionRunner transaction,
+    ReopenVisitOutcome? reopenVisit,
   }) : _saleRepo = saleRepo,
        _paymentRepo = paymentRepo,
        _inventoryRepo = inventoryRepo,
-       _transaction = transaction;
+       _transaction = transaction,
+       _reopenVisit = reopenVisit;
 
   final SaleRepository _saleRepo;
   final PaymentRepository _paymentRepo;
   final InventoryRepository _inventoryRepo;
   final TransactionRunner _transaction;
+
+  /// Turns a visit closed today as Ausente or Sin pedido into a delivered
+  /// one (S3, #11); null leaves the visit as it is.
+  final ReopenVisitOutcome? _reopenVisit;
 
   /// Records [sale], its settling payments and [containerMovements] (linked
   /// to the sale) in one unit of work. Throws [ValidationFailure] for a sale
@@ -66,6 +73,10 @@ class RegisterSaleUseCase {
   /// sale and of the debt paid with it (S1, #15); a cash or credit sale
   /// ignores it. Throws [ValidationFailure] when it is after the sale's day
   /// or more than [TransferDate.maxDaysBefore] days before it.
+  ///
+  /// A sale on a stop whose visit was closed today without a sale (Ausente,
+  /// Sin pedido) first turns that visit into a delivered one, in the same
+  /// unit of work and queued before the sale ([ReopenVisitOutcome]).
   Future<void> execute(
     Sale sale, {
     Payment? payment,
@@ -101,6 +112,8 @@ class RegisterSaleUseCase {
         : _withDebt(sale, debtAmount);
 
     await _transaction(() async {
+      // The visit edit goes first, so it is pushed before the sale.
+      await _reopenVisit?.call(sale.visitId);
       await _saleRepo.saveSale(saved);
 
       final payments = [?payment, ...operationPayments];

@@ -61,6 +61,16 @@ class FakeFailingVisitRepository implements VisitRepository {
     String? observations,
     required DateTime modifiedAt,
   }) async {}
+
+  @override
+  Future<Visit?> latestVisitForStop(String routeStopId) async => null;
+
+  @override
+  Future<void> markVisitDelivered(
+    String visitId, {
+    String? observations,
+    required DateTime modifiedAt,
+  }) async {}
 }
 
 /// Route repository whose reschedule fails after the visit was recorded.

@@ -6,6 +6,7 @@ import 'package:app/features/payments/data/repositories/payment.repository.dart'
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/domain/usecases/cancel_payment.usecase.dart';
 import 'package:app/features/payments/domain/usecases/register_debt_payment.usecase.dart';
+import 'package:app/features/visits/presentation/providers/reopen_visit_outcome_provider.dart';
 
 final paymentRepositoryProvider = Provider<PaymentRepository>(
   (ref) => DriftPaymentRepository(ref.watch(databaseProvider)),
@@ -15,6 +16,8 @@ final registerDebtPaymentUseCaseProvider = Provider<RegisterDebtPaymentUseCase>(
   (ref) => RegisterDebtPaymentUseCase(
     paymentRepo: ref.watch(paymentRepositoryProvider),
     transaction: ref.watch(transactionRunnerProvider),
+    // A payment on a stop closed today as Ausente/Sin pedido delivers it.
+    reopenVisit: ref.watch(reopenVisitOutcomeProvider),
   ),
 );
 

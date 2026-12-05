@@ -6,6 +6,7 @@ import 'package:app/features/payments/presentation/providers/payment_repository_
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/sales/domain/usecases/register_sale.usecase.dart';
 import 'package:app/features/sales/presentation/providers/sale_repository_provider.dart';
+import 'package:app/features/visits/presentation/providers/reopen_visit_outcome_provider.dart';
 
 final registerSaleUseCaseProvider = Provider<RegisterSaleUseCase>(
   (ref) => RegisterSaleUseCase(
@@ -17,5 +18,7 @@ final registerSaleUseCaseProvider = Provider<RegisterSaleUseCase>(
       lockedTypes: ref.watch(lockedReturnTypesProvider),
     ),
     transaction: ref.watch(transactionRunnerProvider),
+    // A sale on a stop closed today as Ausente/Sin pedido delivers it.
+    reopenVisit: ref.watch(reopenVisitOutcomeProvider),
   ),
 );

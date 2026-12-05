@@ -62,6 +62,21 @@ class _FailingAfterEditRepository implements VisitRepository {
 
   @override
   Stream<List<VisitOutcome>> watchOutcomes() => _inner.watchOutcomes();
+
+  @override
+  Future<Visit?> latestVisitForStop(String routeStopId) =>
+      _inner.latestVisitForStop(routeStopId);
+
+  @override
+  Future<void> markVisitDelivered(
+    String visitId, {
+    String? observations,
+    required DateTime modifiedAt,
+  }) => _inner.markVisitDelivered(
+    visitId,
+    observations: observations,
+    modifiedAt: modifiedAt,
+  );
 }
 
 void main() {
