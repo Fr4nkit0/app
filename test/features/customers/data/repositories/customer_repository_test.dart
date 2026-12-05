@@ -285,9 +285,10 @@ void main() {
       expect(await idsFor('san'), ['c-2']);
     });
 
-    test('the phone is not searched: digits are the customer number', () async {
-      expect(await idsFor('112233'), isEmpty);
+    test('fewer than six digits are the customer number, never the phone; '
+        'six or more find the phone (S1)', () async {
       expect(await idsFor('4455'), isEmpty);
+      expect(await idsFor('112233'), ['c-1']);
     });
   });
 
@@ -519,17 +520,21 @@ void main() {
       String name, {
       int? number,
       List<(String?, String?)> addresses = const [],
+      String? phone,
+      String? reference,
     }) async {
       await driftRepo.saveCustomer(
         Customer(
           id: id,
           name: name,
+          phone: phone,
           addresses: [
             for (final (i, (street, neighborhood)) in addresses.indexed)
               CustomerAddress(
                 id: 'a-$id-$i',
                 street: street,
                 neighborhood: neighborhood,
+                visualReference: i == 0 ? reference : null,
                 isPrimary: i == 0,
               ),
           ],
@@ -606,6 +611,27 @@ void main() {
       expect(await candidates('sur'), ['c-2']);
       expect(await candidates('zapiola'), isEmpty);
       expect(await candidates('xyzzy'), isEmpty);
+    });
+
+    test('a phone (six or more digits) and the address reference find the '
+        'customer (S1, S2)', () async {
+      await seed(
+        'c-1',
+        'Lavadero Tito',
+        number: 31,
+        phone: '387 587-4823',
+        addresses: [('Alvarado 50', 'Centro')],
+        reference: 'Portón verde, frente a la plaza',
+      );
+      await seed('c-2', 'Kiosco', number: 4823, addresses: [('Mitre', null)]);
+
+      expect(await idsFor('3875874823'), ['c-1']);
+      expect(await idsFor('387 587-4823'), ['c-1']);
+      expect(await idsFor('+54 387 5874823'), ['c-1']);
+      expect(await idsFor('5874823'), ['c-1']);
+      expect(await idsFor('4823'), ['c-2'], reason: 'few digits: the number');
+      expect(await idsFor('porton verde'), ['c-1']);
+      expect(await idsFor('frente plaza'), ['c-1']);
     });
 
     test('every query finds, page by page, exactly what CustomerSearch finds '
@@ -687,6 +713,14 @@ void main() {
         addresses: [('San Juan 300', null)],
       );
       await seed('c-13', 'Kiosco', addresses: [(null, null)]);
+      await seed(
+        'c-14',
+        'Lavadero Tito',
+        number: 31,
+        phone: '387 587-4823',
+        addresses: [('Alvarado 50', 'Centro')],
+        reference: 'Portón verde, frente a la plaza',
+      );
 
       final listed = await driftRepo.getCustomersPage(page: 0, pageSize: 1000);
       expect(listed.map((c) => c.id), isNot(contains('c-10')));
@@ -726,6 +760,14 @@ void main() {
         'xyzzy',
         '#',
         '   ',
+        '3875874823',
+        '387 587-4823',
+        '+54 387 5874823',
+        '5874823',
+        '4823',
+        'porton verde',
+        'plaza',
+        'frente pla',
       ];
       const pageSize = 3;
       var nonEmpty = 0;

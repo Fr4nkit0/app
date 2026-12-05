@@ -7,7 +7,7 @@ import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 
 /// What the driver narrows the day's route to: a text matched against the
-/// customer's name, one neighborhood and one stop status. Each part is
+/// customer's name, phone or address reference, one neighborhood and one stop status. Each part is
 /// optional and they combine.
 @immutable
 class RouteStopFilter {
@@ -38,7 +38,8 @@ class RouteStopFilter {
 
   /// Whether [stop] passes: its status is [status], one of its addresses is
   /// in [neighborhood], and the query is the customer's number (`128` or
-  /// `#128`) or every query word begins a word of the customer's name.
+  /// `#128`), digits their phone holds (S1), or every query word begins a
+  /// word of the customer's name or of an address reference (S2).
   /// Case, accents and spacing are ignored.
   bool matches(RouteStop stop) => _matches(stop, looseName: false);
 
@@ -57,7 +58,11 @@ class RouteStopFilter {
     if (query.trim().isEmpty) return true;
     if (CustomerNumber.matches(query, stop.customer.number)) return true;
     if (CustomerNumber.isExplicit(query)) return false;
-    final name = CustomerSearch.matchName(query, stop.customer.name);
+    if (CustomerSearch.matchesPhone(query, stop.customer.phone)) return true;
+    final name = CustomerSearch.matchTexts(query, [
+      stop.customer.name,
+      for (final a in stop.customer.addresses) ?a.visualReference,
+    ]);
     return name == CustomerMatch.name ||
         (looseName && name == CustomerMatch.loose);
   }
