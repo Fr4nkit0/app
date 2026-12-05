@@ -9,7 +9,7 @@ class VisitCustomerCard extends StatelessWidget {
     required this.customerName,
     required this.formattedAddress,
     this.phone,
-    this.onWhatsAppLongPress,
+    this.onWhatsAppTap,
     this.onEdit,
     this.customerNumber,
     this.onOpenProfile,
@@ -22,7 +22,9 @@ class VisitCustomerCard extends StatelessWidget {
   final int? customerNumber;
   final String formattedAddress;
   final String? phone;
-  final VoidCallback? onWhatsAppLongPress;
+
+  /// Opens a WhatsApp chat with [phone] when the phone row is tapped (S3).
+  final VoidCallback? onWhatsAppTap;
 
   /// Opens the edit of this customer; no edit button when null.
   final VoidCallback? onEdit;
@@ -152,35 +154,49 @@ class VisitCustomerCard extends StatelessWidget {
           ),
           if (phone != null && phone!.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: const BoxDecoration(
-                    color: MarilinColors.success,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const FaIcon(
-                    FontAwesomeIcons.whatsapp,
-                    color: Colors.white,
-                    size: 16,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: GestureDetector(
-                    onLongPress: onWhatsAppLongPress,
-                    child: Text(
-                      phone!,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: context.marilin.inkSecondary,
+            Semantics(
+              button: onWhatsAppTap != null,
+              label: 'Abrir WhatsApp',
+              excludeSemantics: false,
+              child: InkWell(
+                onTap: onWhatsAppTap,
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: const BoxDecoration(
+                          color: MarilinColors.success,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const FaIcon(
+                          FontAwesomeIcons.whatsapp,
+                          color: Colors.white,
+                          size: 16,
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          phone!,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: onWhatsAppTap != null
+                                ? MarilinColors.success
+                                : context.marilin.inkSecondary,
+                            decoration: onWhatsAppTap != null
+                                ? TextDecoration.underline
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ],
         ],

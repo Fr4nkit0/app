@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:app/features/customers/presentation/widgets/customer_name_text.dart';
+import 'package:app/core/utils/whatsapp_link.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -218,14 +219,9 @@ class CustomerListTile extends ConsumerWidget {
                                 customer.phone!.isNotEmpty) ...[
                               GestureDetector(
                                 onTap: () async {
-                                  final phone = customer.phone!.replaceAll(
-                                    RegExp(r'[^\d]'),
-                                    '',
-                                  );
-                                  final uri = Uri.parse('https://wa.me/$phone');
                                   try {
                                     await launchUrl(
-                                      uri,
+                                      whatsAppUri(customer.phone)!,
                                       mode: LaunchMode.externalApplication,
                                     );
                                   } catch (_) {

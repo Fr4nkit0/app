@@ -1,6 +1,8 @@
 import 'package:app/features/customers/presentation/widgets/customer_name_text.dart';
+import 'package:app/core/utils/whatsapp_link.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/utils/address_formatter.dart';
@@ -43,6 +45,7 @@ class NextStopCard extends StatelessWidget {
     final customer = stop.customer;
     final phone = customer.phone?.replaceAll(RegExp(r'[^\d]'), '') ?? '';
     final hasPhone = (customer.phone ?? '').isNotEmpty;
+    final whatsApp = whatsAppUri(customer.phone);
     final address = customer.addresses.isEmpty
         ? null
         : customer.addresses.first;
@@ -160,21 +163,27 @@ class NextStopCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: _ActionButton(
-                          icon: Icons.call_rounded,
+                          icon: const Icon(Icons.call_rounded, size: 20),
                           label: 'Llamar',
                           uri: Uri.parse('tel:$phone'),
                           failureMessage: 'No se pudo abrir el teléfono',
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _ActionButton(
-                          icon: Icons.chat_rounded,
-                          label: 'WhatsApp',
-                          uri: Uri.parse('https://wa.me/$phone'),
-                          failureMessage: 'No se pudo abrir WhatsApp',
+                      if (whatsApp != null) ...[
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _ActionButton(
+                            icon: const FaIcon(
+                              FontAwesomeIcons.whatsapp,
+                              size: 20,
+                              color: MarilinColors.success,
+                            ),
+                            label: 'WhatsApp',
+                            uri: whatsApp,
+                            failureMessage: 'No se pudo abrir WhatsApp',
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ],
@@ -221,7 +230,7 @@ class _ActionButton extends StatelessWidget {
     required this.failureMessage,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String label;
   final Uri uri;
   final String failureMessage;
@@ -242,7 +251,7 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
       onPressed: () => _launch(context),
-      icon: Icon(icon, size: 20),
+      icon: icon,
       label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(52),

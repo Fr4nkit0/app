@@ -1,4 +1,5 @@
 import 'package:app/features/customers/presentation/widgets/customer_name_text.dart';
+import 'package:app/core/utils/whatsapp_link.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:flutter/material.dart';
@@ -317,14 +318,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                   const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () async {
-                      final phone = customer.phone!.replaceAll(
-                        RegExp(r'[^\d]'),
-                        '',
-                      );
-                      final uri = Uri.parse('https://wa.me/$phone');
                       try {
                         await launchUrl(
-                          uri,
+                          whatsAppUri(customer.phone)!,
                           mode: LaunchMode.externalApplication,
                         );
                       } catch (_) {

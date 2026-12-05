@@ -1,3 +1,4 @@
+import 'package:app/core/utils/whatsapp_link.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/presentation/failure_message.dart';
@@ -286,7 +287,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                             final customer? => () => _editCustomer(customer),
                             null => null,
                           },
-                          onWhatsAppLongPress: stop.customer.phone != null
+                          onWhatsAppTap: stop.customer.phone != null
                               ? () => _openWhatsApp(stop.customer.phone!)
                               : null,
                         ),
@@ -460,14 +461,17 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
   }
 
   Future<void> _openWhatsApp(String phone) async {
-    final digits = phone.replaceAll(RegExp(r'[^\d]'), '');
-    final uri = Uri.parse('https://wa.me/$digits');
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      if (context.mounted) {
-        TopToast.showError(context, 'No se pudo abrir WhatsApp');
+    final uri = whatsAppUri(phone);
+    var opened = false;
+    if (uri != null) {
+      try {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        opened = false;
       }
+    }
+    if (!opened && context.mounted) {
+      TopToast.showError(context, 'No se pudo abrir WhatsApp');
     }
   }
 
