@@ -71,7 +71,7 @@ class RouteFilterBar extends StatelessWidget {
                 builder: (context, value, _) => CoreSearchBar(
                   key: searchFieldKey,
                   controller: controller,
-                  hintText: 'Buscar cliente',
+                  hintText: 'Nombre, teléfono o referencia',
                   fillColor: tokens.surface,
                   onChanged: onQueryChanged,
                   onClear: value.text.isEmpty ? null : onClearQuery,

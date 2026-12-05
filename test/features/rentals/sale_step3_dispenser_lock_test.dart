@@ -88,8 +88,8 @@ void main() {
     expect(await loadRealFonts(), isTrue);
   });
 
-  testWidgets('the returns dialog locks the rental dispenser and the sale '
-      'goes without returning it', (tester) async {
+  testWidgets('the returns dialog hides the rental dispenser and the sale '
+      'goes without returning it (S6)', (tester) async {
     final sales = _RecordingRegisterSale();
     await tester.binding.setSurfaceSize(const Size(360, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -142,7 +142,10 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
     await tester.pumpAndSettle();
     expect(find.text('Retorno de Envases'), findsOneWidget);
-    expect(find.text(lockedReturnHint), findsOneWidget);
+    final dialog = find.byType(AlertDialog);
+    expect(find.descendant(of: dialog, matching: find.text('Bidón 20L')), findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.text('Dispenser')), findsNothing);
+    expect(find.text(lockedReturnHint), findsNothing);
     // S5: every count starts at 0; the driver takes one jug back.
     await tester.tap(find.byTooltip('Sumar').first);
     await tester.pump();
@@ -159,7 +162,8 @@ void main() {
       for (final m in sales.movements.single!)
         m.containerType: m.returnedQuantity,
     };
-    expect(returned, {'BIDON_20L': 1, 'FRIO_Y_CALOR': 0});
+    expect(returned['BIDON_20L'], 1);
+    expect(returned['FRIO_Y_CALOR'] ?? 0, 0);
     await tester.pumpAndSettle(const Duration(seconds: 6));
   });
 }

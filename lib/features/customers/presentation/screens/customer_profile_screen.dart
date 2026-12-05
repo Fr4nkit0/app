@@ -1,4 +1,5 @@
 import 'package:app/features/customers/presentation/widgets/customer_name_text.dart';
+import 'package:app/core/utils/whatsapp_link.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,9 @@ import 'package:app/features/customers/presentation/widgets/customer_addresses_s
 import 'package:app/features/customers/presentation/widgets/customer_agreements_tab.dart';
 import 'package:app/features/customers/presentation/widgets/customer_preferences_section.dart';
 import 'package:app/features/customers/presentation/widgets/customer_history_list.dart';
+import 'package:app/features/customers/presentation/widgets/last_visit_line.dart';
+import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
+import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/history/presentation/providers/customer_history_provider.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/sales/presentation/providers/cancel_sale_usecase_provider.dart';
@@ -246,6 +250,36 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     );
   }
 
+  /// The customer's previous visit (S5), leaving out today's open stop of
+  /// the customer, the visit under way; nothing without a previous visit.
+  Widget _buildLastVisit(String customerId) {
+    // Until today's stops load the open stop is unknown, so nothing shows.
+    final stops = ref.watch(routeAllStopsProvider).value;
+    if (stops == null) return const SizedBox.shrink();
+    final currentStopId = stops
+        .where(
+          (s) => s.customer.id == customerId && s.status == StopStatus.pending,
+        )
+        .firstOrNull
+        ?.id;
+    final lastVisit = ref
+        .watch(
+          lastVisitProvider((
+            customerId: customerId,
+            currentStopId: currentStopId,
+          )),
+        )
+        .value;
+    if (lastVisit == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      child: LastVisitLine(
+        lastVisit: lastVisit,
+        now: ref.watch(clockProvider)(),
+      ),
+    );
+  }
+
   Widget _buildProfileHeader(dynamic customer) {
     return Container(
       color: context.marilin.surface,
@@ -317,14 +351,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                   const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () async {
-                      final phone = customer.phone!.replaceAll(
-                        RegExp(r'[^\d]'),
-                        '',
-                      );
-                      final uri = Uri.parse('https://wa.me/$phone');
                       try {
                         await launchUrl(
-                          uri,
+                          whatsAppUri(customer.phone)!,
                           mode: LaunchMode.externalApplication,
                         );
                       } catch (_) {
@@ -348,6 +377,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                 ],
               ),
             ),
+          _buildLastVisit(customer.id),
           const SizedBox(height: 24),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

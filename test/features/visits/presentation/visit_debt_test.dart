@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
@@ -51,6 +52,7 @@ void main() {
           ).overrideWith((_) => Stream.value([])),
           containerTypesProvider.overrideWith((_) => Stream.value([])),
           visitOutcomesProvider.overrideWith((_) => Stream.value(const [])),
+          lastVisitProvider.overrideWith((_, _) => Stream.value(null)),
         ],
         child: MaterialApp(
           theme: ThemeData(extensions: [MarilinTokens.light]),

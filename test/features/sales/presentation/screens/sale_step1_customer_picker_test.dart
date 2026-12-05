@@ -138,14 +138,15 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('a phone number no longer finds the customer', (tester) async {
+  testWidgets('a phone number (six or more digits) finds the customer, as in '
+      'Clientes (S1)', (tester) async {
     await pump(tester);
 
     await tester.enterText(find.byType(TextField), '3874000007');
     await settle(tester);
 
-    expect(find.text('Cliente 07'), findsNothing);
-    expect(find.text('Sin resultados para "3874000007"'), findsOneWidget);
+    expect(find.text('Cliente 07'), findsOneWidget);
+    expect(find.text('Sin resultados para "3874000007"'), findsNothing);
     await unmount(tester);
   });
 

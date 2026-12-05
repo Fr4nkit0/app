@@ -14,15 +14,20 @@ RouteStop _stop(
   int? number,
   String? rescheduledFromStopId,
   int? routeNumber,
+  String? phone,
+  String? reference,
 }) => RouteStop(
   id: id,
   customer: Customer(
     id: 'c-$id',
     name: name,
     number: number,
+    phone: phone,
     addresses: [
       for (final (i, n) in neighborhoods.indexed)
         CustomerAddress(id: 'a-$id-$i', neighborhood: n),
+      if (reference != null)
+        CustomerAddress(id: 'a-$id-ref', visualReference: reference),
     ],
     preferences: const [],
   ),
@@ -112,6 +117,37 @@ void main() {
 
     test('a customer not synced yet has no number: found by name only', () {
       expect(numberedIds('nuevo'), ['3']);
+    });
+  });
+
+  group('query: phone and address reference (S1, S2)', () {
+    final reachable = [
+      _stop('p', 'Kiosco Norte', number: 128, phone: '387 587-4823'),
+      _stop('r', 'Almacén Rosa', reference: 'Portón verde, frente a la plaza'),
+      _stop('n', 'Panadería Sol', phone: '387 111-2222'),
+    ];
+    List<String> found(String query) => [
+      for (final s in RouteStopFilter(query: query).apply(reachable)) s.id,
+    ];
+
+    test('six or more digits find the customer whose phone holds them, '
+        'with or without spaces, dashes or the area code', () {
+      expect(found('3875874823'), ['p']);
+      expect(found('387 587-4823'), ['p']);
+      expect(found('5874823'), ['p']);
+      expect(found('+54 387 5874823'), ['p']);
+    });
+
+    test('a few digits are still the customer number, never the phone', () {
+      expect(found('128'), ['p']);
+      expect(found('4823'), isEmpty);
+    });
+
+    test('words that begin words of the address reference find the stop, '
+        'ignoring case and accents', () {
+      expect(found('porton verde'), ['r']);
+      expect(found('PLAZA'), ['r']);
+      expect(found('frente plaza'), ['r']);
     });
   });
 

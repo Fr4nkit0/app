@@ -20,6 +20,10 @@ String _uuidV4() => const Uuid().v4();
 /// ending itself (`dispensers_returned`, S13, S15): it is recorded linked to
 /// the rental, never queued on its own, and a rejected ending takes it
 /// back.
+///
+/// The return carries today's route (field test 5, S17), so the truck count
+/// takes it in also when the ending is made from the profile without a
+/// visit; the route stays on the device.
 class EndRentalUseCase {
   EndRentalUseCase(
     this._repo, {
@@ -81,6 +85,7 @@ class EndRentalUseCase {
         throw const ValidationFailure(unknownDispenser);
       }
       final rental = await _repo.findRental(rentalId);
+      final routeId = await _inventory.todayRouteId(at);
       await _inventory.recordContainerMovement(
         ContainerMovement(
           id: _newId(),
@@ -90,6 +95,7 @@ class EndRentalUseCase {
           returnedQuantity: dispensersReturned,
           createdAt: at,
           visitId: visitId,
+          routeId: routeId,
           rentalEndingId: _carryDispenser ? rentalId : null,
         ),
       );

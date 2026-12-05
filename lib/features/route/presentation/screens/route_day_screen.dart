@@ -13,9 +13,11 @@ import 'package:app/features/route/presentation/widgets/next_stop_card.dart';
 import 'package:app/features/route/presentation/widgets/route_downloading_state.dart';
 import 'package:app/features/route/domain/models/route_stop_filter.dart';
 import 'package:app/features/route/presentation/widgets/neighborhood_picker_sheet.dart';
+import 'package:app/features/route/presentation/widgets/low_stock_banner.dart';
 import 'package:app/features/route/presentation/widgets/route_filter_bar.dart';
 import 'package:app/features/route/presentation/widgets/route_progress_line.dart';
 import 'package:app/features/route/presentation/widgets/route_stop_card.dart';
+import 'package:app/features/products/presentation/providers/product_list_provider.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/rentals/domain/rental_summary.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
@@ -128,6 +130,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
     final lastSyncResult = syncStatus?.lastResult;
     final heldStopIds = syncStatus?.heldStopIds ?? const <String>{};
     final rentalSummary = _rentalSummaryOf(ref);
+    final lowStockJugs = ref.watch(lowStockJugsProvider);
     final routeNotDownloaded =
         lastSyncResult == null || lastSyncResult == SyncCycleResult.offline;
     // A running sync is downloading it right now (e.g. the first sync).
@@ -228,6 +231,14 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                               .length,
                           total: allStops.length,
                         ),
+                      ),
+                    ),
+                  // Like the progress, the truck stock concerns the whole day.
+                  if (!filtering && lowStockJugs.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                        child: LowStockBanner(products: lowStockJugs),
                       ),
                     ),
                   if (!filtering)

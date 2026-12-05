@@ -58,6 +58,10 @@ typedef RentalStartResult = ({int bidonesLeft, int unitsInFavor});
 /// (and a dispenser handed back on its movement) is not: it belongs to the
 /// rental, which stays active. With no delivery they all stay unlinked,
 /// with the visit.
+///
+/// The dispenser movements carry today's route (field test 5, S17), so the
+/// truck count takes them in also when the start is made from the profile
+/// without a visit; the route stays on the device, the push never sends it.
 class StartRentalUseCase {
   StartRentalUseCase(
     this._rentals, {
@@ -268,6 +272,8 @@ class StartRentalUseCase {
         );
       }
       if (dispenser != null) {
+        // The truck the dispensers leave from or come back to (S17).
+        final routeId = await _inventory.todayRouteId(at);
         // Carried by the start, the delivery is only that: a dispenser
         // handed back goes on its own movement.
         final carried = dispensersDelivered > 0 && _carryDispenser;
@@ -281,6 +287,7 @@ class StartRentalUseCase {
               returnedQuantity: carried ? 0 : takeReturned(dispenser),
               createdAt: at,
               visitId: visitId,
+              routeId: routeId,
               rentalStartId: carried ? rentalId : null,
             ),
           );
@@ -299,6 +306,7 @@ class StartRentalUseCase {
               returnedQuantity: returnedDispensers,
               createdAt: at,
               visitId: visitId,
+              routeId: routeId,
             ),
           );
         }

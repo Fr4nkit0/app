@@ -24,8 +24,8 @@ import 'package:app/features/sales/domain/usecases/register_sale.usecase.dart';
 
 /// The dispensers on the truck (S13 CAMIÓN): counted like the skeletons,
 /// loads minus deliveries plus returns of the route's visits, the rental
-/// start and ending included; the start sheet only warns when it runs
-/// short.
+/// start and ending included; the start sheet blocks when the truck lacks
+/// the dispensers it delivers (field test 5, S12).
 void main() {
   group('counting the dispensers on the truck', () {
     late AppDatabase db;
@@ -234,7 +234,7 @@ void main() {
 
       expect(find.text('En el camión: 2'), findsOneWidget);
       expect(colorOf(tester, 'En el camión: 2'), MarilinTokens.light.textMuted);
-      // Never blocks.
+      // Enough on the truck: it does not block.
       expect(
         tester
             .widget<FilledButton>(find.byKey(StartRentalSheet.confirmKey))
@@ -243,8 +243,8 @@ void main() {
       );
     });
 
-    testWidgets('an empty truck only warns in the destructive color; the '
-        'start still confirms', (tester) async {
+    testWidgets('an empty truck warns, in the warning tone, and still lets '
+        'the driver confirm the start (S12, S18)', (tester) async {
       await openSheet(
         tester,
         truck: const {
@@ -259,6 +259,18 @@ void main() {
       expect(
         colorOf(tester, 'En el camión: 0'),
         MarilinTokens.light.destructive,
+      );
+      expect(
+        find.text(StartRentalSheet.noTruckDispensersMessage),
+        findsOneWidget,
+      );
+      expect(
+        colorOf(tester, StartRentalSheet.noTruckDispensersMessage),
+        MarilinTokens.light.warning,
+      );
+      expect(
+        find.text('La oficina corrige la carga desde la web'),
+        findsOneWidget,
       );
       expect(
         tester

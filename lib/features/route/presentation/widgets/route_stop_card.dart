@@ -4,6 +4,7 @@ import 'package:app/core/utils/address_formatter.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
+import 'package:app/features/route/presentation/widgets/address_reference_text.dart';
 import 'package:app/features/route/presentation/widgets/stop_cover_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_requested_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_reschedule_label.dart';
@@ -189,6 +190,13 @@ class RouteStopCard extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
+                              AddressReferenceText(
+                                reference: stop
+                                    .customer
+                                    .addresses
+                                    .firstOrNull
+                                    ?.visualReference,
+                              ),
                               StopCoverLabel(stop: stop),
                               StopRequestedLabel(stop: stop),
                               StopRescheduleLabel(stop: stop),
@@ -327,7 +335,6 @@ class RouteStopCard extends StatelessWidget {
       neighborhood: address.neighborhood,
       floor: address.floor,
       apartment: address.apartment,
-      visualReference: address.visualReference,
     );
   }
 

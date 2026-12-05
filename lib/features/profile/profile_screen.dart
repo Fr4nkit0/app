@@ -9,6 +9,7 @@ import 'package:app/features/auth/logout_button.dart';
 import 'package:app/features/history/presentation/widgets/history_sync_status_card.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/products/presentation/providers/product_list_provider.dart';
+import 'package:app/features/profile/providers/truck_rental_stock_provider.dart';
 import 'package:app/features/profile/widgets/profile_avatar.dart';
 import 'package:app/features/profile/widgets/truck_load_card.dart';
 import 'package:app/features/sync/domain/models/sync_status.dart';
@@ -30,6 +31,7 @@ class ProfileScreen extends ConsumerWidget {
     final version = ref.watch(appVersionProvider).value;
     final truckLoad = ref.watch(productListProvider);
     final truckSkeletons = ref.watch(truckSkeletonsProvider).value;
+    final truckRentals = ref.watch(truckRentalStockProvider).value ?? const [];
     final tokens = context.marilin;
 
     return Scaffold(
@@ -54,6 +56,7 @@ class ProfileScreen extends ConsumerWidget {
                     AsyncData(:final value) => TruckLoadCard(
                       products: value,
                       skeletons: truckSkeletons,
+                      rentals: truckRentals,
                     ),
                     AsyncError() => Text(
                       'No se pudo leer la carga.',

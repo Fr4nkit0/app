@@ -1,5 +1,6 @@
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/utils/string_utils.dart';
+import 'package:app/features/customers/domain/customer_search.dart';
 import 'package:app/features/customers/domain/models/customer_number.dart';
 import 'package:drift/drift.dart';
 
@@ -67,9 +68,10 @@ abstract final class CustomerSearchPrefilter {
   ).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
 
   /// True for a customer row of [customers] that could match [query]: its
-  /// number is the one [query] asks for, or every query word's letters
-  /// appear in order in its folded name or in the folded street or
-  /// neighborhood of one of its enabled addresses. That subsequence test
+  /// number is the one [query] asks for, its phone holds the digits a
+  /// phone query asks for, or every query word's letters appear in order
+  /// in its folded name or in the folded street, neighborhood or visual
+  /// reference of one of its enabled addresses. That subsequence test
   /// contains every tier of `CustomerSearch` (number, word prefix and
   /// loose), so ranking the candidates in Dart gives the same result as
   /// ranking every customer.
@@ -82,9 +84,15 @@ abstract final class CustomerSearchPrefilter {
     final byNumber = number == null
         ? const Constant(false)
         : customers.serverId.equals(number);
+    final phone = CustomerSearch.phoneDigits(query);
+    // The stored phone with its punctuation and spaces removed holds the
+    // local digits CustomerSearch compares, so LIKE is a superset.
+    final byPhone = phone == null
+        ? const Constant(false)
+        : _replace(fold(customers.phone), ' ', '').like('%$phone%');
 
     final queryWords = words(query);
-    if (queryWords.isEmpty) return byNumber;
+    if (queryWords.isEmpty) return byNumber | byPhone;
 
     Expression<bool> byWords = const Constant(true);
     for (final word in queryWords) {
@@ -95,12 +103,13 @@ abstract final class CustomerSearchPrefilter {
               a.customerId.equalsExp(customers.customerId) &
               a.enabled.equals(true) &
               (fold(a.street).like(pattern) |
-                  fold(a.neighborhood).like(pattern)),
+                  fold(a.neighborhood).like(pattern) |
+                  fold(a.visualReference).like(pattern)),
         );
       byWords =
           byWords &
           (fold(customers.name).like(pattern) | existsQuery(addresses));
     }
-    return byNumber | byWords;
+    return byNumber | byPhone | byWords;
   }
 }

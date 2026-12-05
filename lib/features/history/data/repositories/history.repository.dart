@@ -233,6 +233,7 @@ class DriftHistoryRepository implements HistoryRepository {
         id: visit.visitId,
         type: CustomerRecordType.visit,
         date: visit.arrived_at,
+        stopId: visit.routeStopId,
         outcomeName: row.readTableOrNull(_db.visitOutcomeTable)?.name,
         observations: _nonBlank(visit.observations),
       );

@@ -1,3 +1,4 @@
+import 'package:app/core/utils/whatsapp_link.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/presentation/failure_message.dart';
@@ -53,6 +54,8 @@ import 'package:app/features/customers/presentation/screens/edit_customer_screen
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/customers/presentation/providers/customer_usecase_providers.dart';
 import 'package:app/features/customers/presentation/widgets/disable_customer_dialog.dart';
+import 'package:app/features/customers/presentation/widgets/last_visit_line.dart';
+import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
@@ -121,6 +124,14 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         ref.watch(visitRentalDeliveriesProvider(widget.stopId)).value ??
         const <RentalDeliveryRecord>[];
     final now = ref.watch(clockProvider)();
+    final lastVisit = ref
+        .watch(
+          lastVisitProvider((
+            customerId: stop.customer.id,
+            currentStopId: stop.id,
+          )),
+        )
+        .value;
     final canEditVisit =
         stop.status != StopStatus.rescheduled &&
         (stop.visit?.isEditableOn(now) ?? false);
@@ -286,9 +297,16 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                             final customer? => () => _editCustomer(customer),
                             null => null,
                           },
-                          onWhatsAppLongPress: stop.customer.phone != null
+                          onWhatsAppTap: stop.customer.phone != null
                               ? () => _openWhatsApp(stop.customer.phone!)
                               : null,
+                          lastVisit: switch (lastVisit) {
+                            final visit? => LastVisitLine(
+                              lastVisit: visit,
+                              now: now,
+                            ),
+                            null => null,
+                          },
                         ),
                         if (StopCoverLabel.textFor(stop) != null)
                           Padding(
@@ -460,14 +478,17 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
   }
 
   Future<void> _openWhatsApp(String phone) async {
-    final digits = phone.replaceAll(RegExp(r'[^\d]'), '');
-    final uri = Uri.parse('https://wa.me/$digits');
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      if (context.mounted) {
-        TopToast.showError(context, 'No se pudo abrir WhatsApp');
+    final uri = whatsAppUri(phone);
+    var opened = false;
+    if (uri != null) {
+      try {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        opened = false;
       }
+    }
+    if (!opened && context.mounted) {
+      TopToast.showError(context, 'No se pudo abrir WhatsApp');
     }
   }
 
