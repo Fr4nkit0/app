@@ -19,6 +19,10 @@ String _uuidV4() => const Uuid().v4();
 /// Nothing is charged: the new fee (one dispenser's fee × the new
 /// quantity) runs from the next charge, with no proration.
 ///
+/// The movement carries today's route (field test 5, S17), so the truck
+/// count takes it in also when the change is made from the profile without
+/// a visit; the route stays on the device.
+///
 /// Only with [enabled] (RENTAL_DELIVERIES, the server deploy of S15).
 class ChangeRentalQuantityUseCase {
   ChangeRentalQuantityUseCase(
@@ -110,6 +114,7 @@ class ChangeRentalQuantityUseCase {
         visitId: visitId,
       );
       if (dispensersMoved == 0) return;
+      final routeId = await _inventory.todayRouteId(at);
       await _inventory.recordContainerMovement(
         ContainerMovement(
           id: _newId(),
@@ -119,6 +124,7 @@ class ChangeRentalQuantityUseCase {
           returnedQuantity: up ? 0 : dispensersMoved,
           createdAt: at,
           visitId: visitId,
+          routeId: routeId,
           rentalQuantityChangeId: changeId,
         ),
       );
