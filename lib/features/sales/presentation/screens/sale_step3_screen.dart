@@ -921,16 +921,19 @@ class _FooterState extends ConsumerState<_Footer> {
       if (!confirmed || !mounted) return false;
     }
     final custody = custodyByContainerType(balances);
+    // The rental's dispenser (Frío y Calor) is not offered: it only comes
+    // back with the rental ending, never with a sale (S6).
     final returnable = [
       for (final type in containerTypes)
         if (type.code != ContainerType.skeletonCode &&
+            !lockedTypes.contains(type.code) &&
             (custody[type.code] ?? 0) > 0)
           type,
     ];
     final visitId = draft.visitId;
 
     // Holding only the rental's dispenser, nothing can come back here.
-    if (returnable.any((type) => !lockedTypes.contains(type.code))) {
+    if (returnable.isNotEmpty) {
       final returns = await showDialog<Map<String, int>>(
         context: context,
         barrierDismissible: false,
