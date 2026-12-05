@@ -75,6 +75,11 @@ void main() {
         ),
       );
 
+  // markStop stamps the close with the wall clock, so the tests pin it.
+  Future<void> closeAt(String stopId, DateTime at) =>
+      (db.update(db.routeStopTable)..where((t) => t.routeStopId.equals(stopId)))
+          .write(RouteStopTableCompanion(visitedAt: drift.Value(at)));
+
   Future<Map<String, int?>> numbers() async {
     final stops = await routes.watchDayStops().first;
     return {for (final s in stops) s.id: s.routeNumber};
@@ -114,5 +119,44 @@ void main() {
     expect(n['s-40'], 40);
     expect(n[id], 41);
     expect(n['s-41'], 42);
+  });
+
+  test('after rescheduling 40 to later today, its replacement keeps 40 and '
+      'the new stop is 41', () async {
+    // Field data of 2026-12-05: the replacement of the stop rescheduled
+    // last was pushed after the new stop.
+    final replacementId = await routes.rescheduleStop(
+      's-40',
+      DateTime(2026, 12, 2, 15, 5),
+    );
+    await closeAt('s-40', now);
+
+    final id = await routes.addNewCustomerStop('c-new', now);
+
+    final n = await numbers();
+    expect(n.containsKey('s-40'), isFalse);
+    expect(n['s-39'], 39);
+    expect(n[replacementId], 40);
+    expect(n[id], 41);
+    expect(n['s-41'], 42);
+  });
+
+  test('an earlier stop rescheduled to later today keeps its number when 39 '
+      'is closed last', () async {
+    final replacementId = await routes.rescheduleStop(
+      's-38',
+      DateTime(2026, 12, 2, 15, 5),
+    );
+    await closeAt('s-38', now);
+    await closeAt('s-39', now.add(const Duration(minutes: 1)));
+
+    final id = await routes.addNewCustomerStop('c-new', now);
+
+    final n = await numbers();
+    expect(n.containsKey('s-38'), isFalse);
+    expect(n[replacementId], 38);
+    expect(n['s-39'], 39);
+    expect(n[id], 40);
+    expect(n['s-40'], 41);
   });
 }
