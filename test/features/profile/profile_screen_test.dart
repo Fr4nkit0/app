@@ -4,6 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/core/providers/app_version_provider.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
+import 'package:app/features/expenses/domain/models/driver_expense.dart';
+import 'package:app/features/expenses/presentation/providers/driver_expense_providers.dart';
+import 'package:app/features/expenses/presentation/screens/expenses_screen.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/core/theme/theme_mode_controller.dart';
 import 'package:app/features/auth/auth_controller.dart';
@@ -39,9 +43,15 @@ void main() {
     List<Product> products = const [],
     TruckSkeletons? skeletons,
     List<TruckRentalStock> rentals = const [],
+    bool driverExpenses = false,
+    List<DriverExpense> expenses = const [],
   }) {
     final container = ProviderContainer(
       overrides: [
+        driverExpensesEnabledProvider.overrideWithValue(driverExpenses),
+        todayDriverExpensesProvider.overrideWith(
+          (ref) => Stream.value(expenses),
+        ),
         productListProvider.overrideWith((ref) => Stream.value(products)),
         truckSkeletonsProvider.overrideWith((ref) => Stream.value(skeletons)),
         truckRentalStockProvider.overrideWith((ref) async => rentals),
@@ -67,12 +77,16 @@ void main() {
     List<Product> products = const [],
     TruckSkeletons? skeletons,
     List<TruckRentalStock> rentals = const [],
+    bool driverExpenses = false,
+    List<DriverExpense> expenses = const [],
   }) async {
     final container = makeContainer(
       status: status,
       products: products,
       skeletons: skeletons,
       rentals: rentals,
+      driverExpenses: driverExpenses,
+      expenses: expenses,
     );
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -86,6 +100,48 @@ void main() {
     await tester.pumpAndSettle();
     return container;
   }
+
+  testWidgets('with the expenses flag on shows the day expenses and opens '
+      'them', (tester) async {
+    await pumpProfile(
+      tester,
+      driverExpenses: true,
+      expenses: [
+        DriverExpense(
+          id: 'e-1',
+          category: ExpenseCategory.cng,
+          amount: 5000,
+          spentAt: DateTime(2026, 12, 5, 9),
+          origin: ExpenseOrigin.driver,
+          status: DriverExpenseStatus.pending,
+        ),
+        DriverExpense(
+          id: 'e-2',
+          category: ExpenseCategory.food,
+          amount: 700,
+          spentAt: DateTime(2026, 12, 5, 9),
+          origin: ExpenseOrigin.driver,
+          status: DriverExpenseStatus.cancelled,
+        ),
+      ],
+    );
+
+    await tester.scrollUntilVisible(find.text('Ver gastos'), 200);
+    expect(find.text('Gastos del día'), findsOneWidget);
+    expect(find.text('\$5.000'), findsOneWidget);
+    await tester.tap(find.text('Ver gastos'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExpensesScreen), findsOneWidget);
+  });
+
+  testWidgets('with the expenses flag off there is no expenses entry', (
+    tester,
+  ) async {
+    await pumpProfile(tester);
+
+    expect(find.text('Gastos del día'), findsNothing);
+    expect(find.text('Ver gastos'), findsNothing);
+  });
 
   testWidgets('shows who is signed in', (tester) async {
     await pumpProfile(tester);

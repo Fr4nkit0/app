@@ -58,7 +58,15 @@ enum PendingEntity {
 
   /// The driver changed how many dispensers a rental covers (S15); its
   /// entity id is the change's id (`customer_rental_quantity_changes`).
-  customerRentalQuantityChange('customer_rental_quantity_change');
+  customerRentalQuantityChange('customer_rental_quantity_change'),
+
+  /// Money the driver spent during the day (S2, #16); its entity id is the
+  /// expense's id. An insert, or an edit before the push.
+  driverExpense('driver_expense'),
+
+  /// The cancellation of a pushed driver expense; its entity id is the
+  /// expense's id.
+  driverExpenseCancellation('driver_expense_cancellation');
 
   const PendingEntity(this.wireName);
 

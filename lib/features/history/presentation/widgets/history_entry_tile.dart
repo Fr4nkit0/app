@@ -30,7 +30,8 @@ class HistoryEntryTile extends StatelessWidget {
     final showAmount =
         entry.amount != null &&
         (entry.type == HistoryEntryType.sale ||
-            entry.type == HistoryEntryType.payment);
+            entry.type == HistoryEntryType.payment ||
+            entry.type == HistoryEntryType.expense);
 
     return Material(
       color: tokens.surface,
@@ -240,6 +241,13 @@ class _HistoryEntryVisual {
           iconColor: tokens.brandBlue,
           iconBackground: tokens.brandBlue.withValues(alpha: 0.1),
           typeLabel: 'Acuerdo',
+        );
+      case HistoryEntryType.expense:
+        return _HistoryEntryVisual(
+          icon: Icons.local_gas_station_outlined,
+          iconColor: tokens.destructive,
+          iconBackground: tokens.destructive.withValues(alpha: 0.08),
+          typeLabel: 'Gasto',
         );
       case HistoryEntryType.routeStop:
         return _HistoryEntryVisual(

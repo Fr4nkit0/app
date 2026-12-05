@@ -1,14 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/features/history/domain/models/day_cash.dart';
 import 'package:app/features/history/presentation/providers/paginated_history_provider.dart';
 
 class HistoryTodaySummaryRow extends StatelessWidget {
-  const HistoryTodaySummaryRow({super.key, required this.summary});
+  const HistoryTodaySummaryRow({super.key, required this.summary, this.cash});
 
   final HistoryTodaySummary summary;
 
+  /// The day's cash to hand in (S2, #16); null with the driver expenses
+  /// flag off, which shows only the counts.
+  final DayCash? cash;
+
   @override
   Widget build(BuildContext context) {
+    final counts = _counts(context);
+    final cash = this.cash;
+    if (cash == null) return counts;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        counts,
+        const SizedBox(height: 8),
+        _DayCashCard(cash: cash),
+      ],
+    );
+  }
+
+  Widget _counts(BuildContext context) {
     final tokens = MarilinTokens.of(context);
 
     if (summary.totalActivity == 0) {
@@ -112,6 +132,90 @@ class _SummaryChip extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Cash collected, expenses and the cash to hand in, which may be negative.
+class _DayCashCard extends StatelessWidget {
+  const _DayCashCard({required this.cash});
+
+  final DayCash cash;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = MarilinTokens.of(context);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.border),
+      ),
+      child: Column(
+        children: [
+          _CashLine(
+            label: 'Efectivo cobrado',
+            value: formatMoney(cash.collected),
+          ),
+          const SizedBox(height: 4),
+          _CashLine(
+            label: 'Gastos',
+            value: formatMoney(-cash.expenses),
+            color: cash.expenses > 0 ? tokens.destructive : null,
+          ),
+          Divider(height: 14, color: tokens.border),
+          _CashLine(
+            label: 'Efectivo a rendir',
+            value: formatMoney(cash.toHandIn),
+            strong: true,
+            color: cash.toHandIn < 0 ? tokens.destructive : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CashLine extends StatelessWidget {
+  const _CashLine({
+    required this.label,
+    required this.value,
+    this.strong = false,
+    this.color,
+  });
+
+  final String label;
+  final String value;
+  final bool strong;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = MarilinTokens.of(context);
+
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: strong ? 14 : 13,
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+              color: strong ? tokens.brandNavy : tokens.textMuted,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: strong ? 16 : 14,
+            fontWeight: strong ? FontWeight.w900 : FontWeight.w700,
+            color: color ?? tokens.brandNavy,
+          ),
+        ),
+      ],
     );
   }
 }

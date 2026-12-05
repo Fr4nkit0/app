@@ -20,6 +20,7 @@ class LeasedSyncEngine extends SyncEngine {
     super.now,
     super.rentalDeliveries,
     super.transferDate,
+    super.driverExpenses,
     DelayedTimerFactory? delayed,
     PeriodicTimerFactory? periodic,
   }) : _lease = lease,

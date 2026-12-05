@@ -23,6 +23,8 @@ import 'push/customer_rental_schedule_pusher.dart';
 import 'push/customer_rental_quantity_change_pusher.dart';
 import 'push/customer_rental_start_pusher.dart';
 import 'push/customer_pusher.dart';
+import 'push/driver_expense_cancellation_pusher.dart';
+import 'push/driver_expense_pusher.dart';
 import 'push/entity_pusher.dart';
 import 'push/payment_cancellation_pusher.dart';
 import 'push/payment_pusher.dart';
@@ -50,6 +52,7 @@ class SyncEngine {
     DateTime Function()? now,
     bool rentalDeliveries = rentalDeliveriesEnabled,
     bool transferDate = false,
+    bool driverExpenses = false,
   }) : _dio = dio,
        _db = db,
        _sync = sync,
@@ -63,6 +66,7 @@ class SyncEngine {
              today: now ?? DateTime.now,
              rentalDeliveries: rentalDeliveries,
              transferDate: transferDate,
+             driverExpenses: driverExpenses,
            ),
        _now = now ?? DateTime.now;
 
@@ -93,12 +97,15 @@ class SyncEngine {
 
   /// Entity pushers in the server's dependency order; [rentalDeliveries]
   /// sends the rental deliveries and their cancellations (S5) and
-  /// [transferDate] the day of each transfer payment (S1, #15).
+  /// [transferDate] the day of each transfer payment (S1, #15) and
+  /// [driverExpenses] the driver's expenses and their cancellations (S2,
+  /// #16).
   static List<EntityPusher> defaultPushers(
     AppDatabase db, {
     DateTime Function()? today,
     bool rentalDeliveries = rentalDeliveriesEnabled,
     bool transferDate = false,
+    bool driverExpenses = false,
   }) => [
     CustomerPusher(db, rentalDeliveries: rentalDeliveries),
     CustomerAddressPusher(db),
@@ -133,8 +140,11 @@ class SyncEngine {
       rentalDeliveries: rentalDeliveries,
     ),
     PaymentPusher(db, today: today, transferDate: transferDate),
+    // After the payments (S2, #16).
+    if (driverExpenses) DriverExpensePusher(db),
     SaleCancellationPusher(db, today: today),
     PaymentCancellationPusher(db, today: today),
+    if (driverExpenses) DriverExpenseCancellationPusher(db),
     // After the container movements (S5).
     if (rentalDeliveries) RentalDeliveryCancellationPusher(db, today: today),
     BalanceCorrectionPusher(db, today: today),

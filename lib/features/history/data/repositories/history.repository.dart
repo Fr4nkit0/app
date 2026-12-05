@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/features/expenses/domain/models/driver_expense.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
@@ -49,6 +50,7 @@ class DriftHistoryRepository implements HistoryRepository {
 
   static const _unknownCustomer = 'Cliente desconocido';
   static const _dayRoute = 'Ruta del día';
+  static const _dayExpenses = 'Gastos de la jornada';
 
   /// How many queue rows a search reads at a time while it fills a page.
   static const _searchBatch = 100;
@@ -492,16 +494,25 @@ class DriftHistoryRepository implements HistoryRepository {
         type: _typeOf(entity),
         customerId: customerId,
         // A reorder belongs to the route, not to a customer.
-        customerName: entity == PendingEntity.routeStopOrder
-            ? _dayRoute
-            : names[customerId] ?? _unknownCustomer,
+        customerName: switch (entity) {
+          PendingEntity.routeStopOrder => _dayRoute,
+          // An expense belongs to the driver's day, not to a customer.
+          PendingEntity.driverExpense ||
+          PendingEntity.driverExpenseCancellation => _dayExpenses,
+          _ => names[customerId] ?? _unknownCustomer,
+        },
         date: row.createdAt,
         amount: detail.amount,
         description: switch (entity) {
           // The record's own detail describes the record, not its
           // cancellation.
           PendingEntity.saleCancellation ||
-          PendingEntity.paymentCancellation => _describe(entity, action),
+          PendingEntity.paymentCancellation ||
+          PendingEntity.driverExpenseCancellation => _describe(entity, action),
+          PendingEntity.driverExpense =>
+            detail.description == null
+                ? _describe(entity, action)
+                : '${_describe(entity, action)} · ${detail.description}',
           PendingEntity.customerAddress || PendingEntity.customerPreference =>
             _describeToggle(entity, action, row),
           // The stop's shape names only its creation.
@@ -549,12 +560,27 @@ class DriftHistoryRepository implements HistoryRepository {
         ),
         PendingEntity.customerRentalQuantityChange =>
           await _rentalQuantityChanges(ids),
+        PendingEntity.driverExpense ||
+        PendingEntity.driverExpenseCancellation => await _driverExpenses(ids),
       };
       for (final MapEntry(:key, :value) in found.entries) {
         details[_key(entity, key)] = value;
       }
     }
     return details;
+  }
+
+  Future<Map<String, _Detail>> _driverExpenses(Set<String> ids) async {
+    final rows = await (_db.select(
+      _db.driverExpenseTable,
+    )..where((t) => t.expenseId.isIn(ids))).get();
+    return {
+      for (final r in rows)
+        r.expenseId: _Detail(
+          amount: r.amount,
+          description: ExpenseCategory.fromWire(r.category).label,
+        ),
+    };
   }
 
   Future<Map<String, _Detail>> _rentalQuantityChanges(Set<String> ids) async {
@@ -810,41 +836,47 @@ class DriftHistoryRepository implements HistoryRepository {
     PendingEntity.customerRentalStart ||
     PendingEntity.customerRentalSchedule ||
     PendingEntity.customerRentalQuantityChange => HistoryEntryType.customer,
+    PendingEntity.driverExpense ||
+    PendingEntity.driverExpenseCancellation => HistoryEntryType.expense,
   };
 
-  static String _describe(PendingEntity entity, PendingAction action) =>
-      switch ((entity, action)) {
-        (PendingEntity.customer, PendingAction.insert) => 'Cliente nuevo',
-        (PendingEntity.customer, PendingAction.update) => 'Cliente editado',
-        (PendingEntity.customer, PendingAction.delete) => 'Cliente eliminado',
-        (PendingEntity.routeStop, PendingAction.insert) =>
-          'Parada reprogramada',
-        (PendingEntity.routeStop, _) => 'Parada actualizada',
-        (PendingEntity.visit, _) => 'Visita registrada',
-        (PendingEntity.containerMovement, _) => 'Movimiento de envases',
-        (PendingEntity.sale, _) => 'Venta registrada',
-        (PendingEntity.payment, _) => 'Cobro registrado',
-        (PendingEntity.customerAgreement, _) => 'Acuerdo de precio creado',
-        (PendingEntity.saleCancellation, _) => 'Venta anulada',
-        (PendingEntity.paymentCancellation, _) => 'Cobro anulado',
-        (PendingEntity.customerAddress, PendingAction.insert) =>
-          'Dirección agregada',
-        (PendingEntity.customerAddress, _) => 'Dirección actualizada',
-        (PendingEntity.customerPreference, PendingAction.insert) =>
-          'Preferencia agregada',
-        (PendingEntity.customerPreference, _) => 'Preferencia actualizada',
-        (PendingEntity.balanceCorrection, _) => 'Saldo corregido',
-        (PendingEntity.routeStopOrder, _) => 'Orden de paradas cambiado',
-        (PendingEntity.customerRentalEnding, _) => 'Alquiler dado de baja',
-        (PendingEntity.customerRentalStart, _) => 'Alquiler dado de alta',
-        (PendingEntity.customerRentalSchedule, _) => 'Día de cobro cargado',
-        (PendingEntity.scheduledVisit, _) => 'Visita reprogramada a otro día',
-        (PendingEntity.rentalDelivery, _) => 'Entrega de alquiler',
-        (PendingEntity.rentalDeliveryCancellation, _) =>
-          'Entrega de alquiler anulada',
-        (PendingEntity.customerRentalQuantityChange, _) =>
-          'Cantidad del alquiler cambiada',
-      };
+  static String _describe(
+    PendingEntity entity,
+    PendingAction action,
+  ) => switch ((entity, action)) {
+    (PendingEntity.customer, PendingAction.insert) => 'Cliente nuevo',
+    (PendingEntity.customer, PendingAction.update) => 'Cliente editado',
+    (PendingEntity.customer, PendingAction.delete) => 'Cliente eliminado',
+    (PendingEntity.routeStop, PendingAction.insert) => 'Parada reprogramada',
+    (PendingEntity.routeStop, _) => 'Parada actualizada',
+    (PendingEntity.visit, _) => 'Visita registrada',
+    (PendingEntity.containerMovement, _) => 'Movimiento de envases',
+    (PendingEntity.sale, _) => 'Venta registrada',
+    (PendingEntity.payment, _) => 'Cobro registrado',
+    (PendingEntity.customerAgreement, _) => 'Acuerdo de precio creado',
+    (PendingEntity.saleCancellation, _) => 'Venta anulada',
+    (PendingEntity.paymentCancellation, _) => 'Cobro anulado',
+    (PendingEntity.customerAddress, PendingAction.insert) =>
+      'Dirección agregada',
+    (PendingEntity.customerAddress, _) => 'Dirección actualizada',
+    (PendingEntity.customerPreference, PendingAction.insert) =>
+      'Preferencia agregada',
+    (PendingEntity.customerPreference, _) => 'Preferencia actualizada',
+    (PendingEntity.balanceCorrection, _) => 'Saldo corregido',
+    (PendingEntity.routeStopOrder, _) => 'Orden de paradas cambiado',
+    (PendingEntity.customerRentalEnding, _) => 'Alquiler dado de baja',
+    (PendingEntity.customerRentalStart, _) => 'Alquiler dado de alta',
+    (PendingEntity.customerRentalSchedule, _) => 'Día de cobro cargado',
+    (PendingEntity.scheduledVisit, _) => 'Visita reprogramada a otro día',
+    (PendingEntity.rentalDelivery, _) => 'Entrega de alquiler',
+    (PendingEntity.rentalDeliveryCancellation, _) =>
+      'Entrega de alquiler anulada',
+    (PendingEntity.customerRentalQuantityChange, _) =>
+      'Cantidad del alquiler cambiada',
+    (PendingEntity.driverExpense, PendingAction.insert) => 'Gasto registrado',
+    (PendingEntity.driverExpense, _) => 'Gasto editado',
+    (PendingEntity.driverExpenseCancellation, _) => 'Gasto anulado',
+  };
 }
 
 class _Detail {

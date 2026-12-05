@@ -14,6 +14,7 @@ import 'pull/catalogs_applier.dart';
 import 'pull/container_movement_applier.dart';
 import 'pull/customer_applier.dart';
 import 'pull/customer_rental_applier.dart';
+import 'pull/driver_expense_applier.dart';
 import 'pull/payment_applier.dart';
 import 'pull/preference_applier.dart';
 import 'pull/product_applier.dart';
@@ -44,6 +45,7 @@ class SyncService {
     this._db, {
     DateTime Function()? today,
     this.rentalDeliveries = rentalDeliveriesEnabled,
+    this.driverExpenses = false,
   }) : _today = today ?? DateTime.now,
        _catalogs = CatalogsApplier(_db),
        _products = ProductApplier(_db),
@@ -70,7 +72,8 @@ class SyncService {
          _db,
          today: today ?? DateTime.now,
        ),
-       _containerLoads = TruckContainerLoadApplier(_db);
+       _containerLoads = TruckContainerLoadApplier(_db),
+       _driverExpenses = DriverExpenseApplier(_db);
 
   static const pullCursorKey = 'pull_cursor';
 
@@ -79,6 +82,12 @@ class SyncService {
   /// movements and the pull's `rental_delivery_cancellations`. Off, they
   /// are ignored even when the server sends them.
   final bool rentalDeliveries;
+
+  /// Whether the driver's expenses are downloaded (S2, #16): the
+  /// bootstrap's `driver_expenses` and the pull's `driver_expenses` and
+  /// `driver_expense_cancellations`. Off, they are ignored even when the
+  /// server sends them.
+  final bool driverExpenses;
 
   final Dio _dio;
   final AppDatabase _db;
@@ -103,6 +112,7 @@ class SyncService {
   final ContainerMovementApplier _movements;
   final TruckInventoryApplier _truckInventory;
   final TruckContainerLoadApplier _containerLoads;
+  final DriverExpenseApplier _driverExpenses;
 
   /// Appliers of the incremental pull in dependency order: a row is applied
   /// after the rows it references. Cancellations go before the balances and
@@ -124,6 +134,7 @@ class SyncService {
     _stops,
     _truckInventory,
     _containerLoads,
+    if (driverExpenses) _driverExpenses,
   ];
 
   /// True on the first run (no cursor) or when no stored route is today's.
@@ -227,6 +238,9 @@ class SyncService {
         jsonList(data['container_movements']),
         context,
       );
+      if (driverExpenses) {
+        await _driverExpenses.storeToday(jsonList(data['driver_expenses']));
+      }
       await _saveCursor(data['server_time'] as String);
     });
   }
@@ -291,5 +305,6 @@ final syncServiceProvider = Provider<SyncService>((ref) {
     ref.watch(databaseProvider),
     today: ref.watch(clockProvider),
     rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
+    driverExpenses: ref.watch(driverExpensesEnabledProvider),
   );
 });

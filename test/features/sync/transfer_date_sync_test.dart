@@ -71,6 +71,15 @@ void main() {
   final paidAtWire = paidAt.toUtc().toIso8601String();
 
   group('push', () {
+    test('the default pushers leave transfer_date out', () async {
+      final pusher = SyncEngine.defaultPushers(
+        db,
+        today: () => paidAt,
+      ).whereType<PaymentPusher>().single;
+      final sent = await bodies(pusher);
+      expect(sent.values.where((b) => b.containsKey('transfer_date')), isEmpty);
+    });
+
     setUp(() async {
       await pay('cash-1', PaymentType.cash);
       await pay(

@@ -8,6 +8,7 @@ import 'package:app/core/widgets/empty_state.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/presentation/providers/paginated_history_provider.dart';
+import 'package:app/features/history/presentation/providers/today_cash_provider.dart';
 import 'package:app/features/history/presentation/widgets/history_date_utils.dart';
 import 'package:app/features/history/presentation/widgets/history_entry_tile.dart';
 import 'package:app/features/history/presentation/widgets/history_issue.dart';
@@ -136,6 +137,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: HistoryTodaySummaryRow(
                 summary: paginatedState.todaySummary,
+                cash: ref.watch(todayCashProvider),
               ),
             ),
             const SizedBox(height: 12),

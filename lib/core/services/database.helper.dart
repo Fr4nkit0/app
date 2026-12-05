@@ -30,6 +30,7 @@ import 'package:app/features/rentals/data/database/customer_rental.table.dart';
 import 'package:app/features/rentals/data/database/customer_rental_quantity_change.table.dart';
 import 'package:app/features/rentals/data/database/product_inclusion.table.dart';
 import 'package:app/features/rentals/data/database/rental_delivery.table.dart';
+import 'package:app/features/expenses/data/database/driver_expense.table.dart';
 
 import 'database_mixins.dart';
 
@@ -69,6 +70,7 @@ part 'database.helper.g.dart';
     RentalDeliveryTable,
     RentalDeliveryLineTable,
     CustomerRentalQuantityChangeTable,
+    DriverExpenseTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -86,12 +88,13 @@ class AppDatabase extends _$AppDatabase {
   /// `customer_rentals.quantity` (1 for the existing ones) and `unit_fee`,
   /// `customer_rental_quantity_changes` and
   /// `container_movements.rental_quantity_change_id`; 31 adds
-  /// `balance_corrections.product_id`; 32 adds `payments.transfer_date`.
+  /// `balance_corrections.product_id`; 32 adds `payments.transfer_date`;
+  /// 33 adds `driver_expenses`.
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 32;
+  int get schemaVersion => 33;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -145,6 +148,11 @@ class AppDatabase extends _$AppDatabase {
         // payments keep it null.
         if (from < 32) {
           await m.addColumn(paymentTable, paymentTable.transferDate);
+        }
+        // 32 -> 33: the driver's expenses (S2, #16), with their
+        // cancellation on the row.
+        if (from < 33) {
+          await m.createTable(driverExpenseTable);
         }
         return;
       }

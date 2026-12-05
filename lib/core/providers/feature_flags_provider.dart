@@ -49,3 +49,17 @@ const bool transferDateEnabled = bool.fromEnvironment('TRANSFER_DATE');
 final transferDateEnabledProvider = Provider<bool>(
   (ref) => transferDateEnabled,
 );
+
+/// `--dart-define=DRIVER_EXPENSES=true` turns on
+/// [driverExpensesEnabledProvider].
+const bool driverExpensesEnabled = bool.fromEnvironment('DRIVER_EXPENSES');
+
+/// Whether the driver records the day's expenses (S2, #16): the "Gastos"
+/// screen, the cash to hand in on the day summary, the push of
+/// `driver_expenses` and `driver_expense_cancellations` and their download.
+/// Off by default in every build until the server that accepts them is in
+/// production; only `--dart-define=DRIVER_EXPENSES=true` turns it on. Off,
+/// nothing is queued, pushed or stored. Tests override it.
+final driverExpensesEnabledProvider = Provider<bool>(
+  (ref) => driverExpensesEnabled,
+);

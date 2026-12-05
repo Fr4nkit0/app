@@ -14,6 +14,7 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     sync: ref.watch(syncServiceProvider),
     rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
     transferDate: ref.watch(transferDateEnabledProvider),
+    driverExpenses: ref.watch(driverExpensesEnabledProvider),
   );
   ref.onDispose(engine.dispose);
   return engine;
