@@ -627,7 +627,9 @@ class DriftRouteRepository
                   t.enabled.equals(true),
             ))
             .get();
-    final anchor = await _openVisitStop(stops) ?? await _closedLast(stops);
+    final closedLast = await _closedLast(stops);
+    final anchor =
+        await _openVisitStop(stops, after: closedLast?.$2) ?? closedLast?.$1;
     final routeId = anchor?.routeId ?? routes.first.routeId;
     final routeStops = stops.where((s) => s.routeId == routeId).toList();
     routeStops.sort(_placedOrder(routeStops));
@@ -697,10 +699,14 @@ class DriftRouteRepository
   /// already recorded in it (a sale, a payment, a rental delivery, a
   /// container movement, a balance correction or a rental quantity change
   /// carrying the stop's id). The latest activity wins when there are
-  /// several; null when there is none.
+  /// several; null when there is none. Only activity after [after] (the
+  /// close of the stop closed last) counts: a record left on a stop whose
+  /// visit was never closed, followed by visits to other stops, is not the
+  /// stop being attended.
   Future<RouteStopTableData?> _openVisitStop(
-    List<RouteStopTableData> stops,
-  ) async {
+    List<RouteStopTableData> stops, {
+    DateTime? after,
+  }) async {
     final pending = {
       for (final s in stops)
         if (s.status == StopStatus.pending.name) s.routeStopId: s,
@@ -721,8 +727,13 @@ class DriftRouteRepository
           'SELECT a.stop_id AS id, MAX(a.at) AS last_at FROM activity a '
           'WHERE a.stop_id IN ($marks) AND NOT EXISTS '
           '(SELECT 1 FROM visits v WHERE v.route_stop_id = a.stop_id) '
-          'GROUP BY a.stop_id ORDER BY last_at DESC LIMIT 1',
-          variables: [for (final id in ids) Variable.withString(id)],
+          'GROUP BY a.stop_id '
+          '${after == null ? '' : 'HAVING MAX(a.at) > ? '}'
+          'ORDER BY last_at DESC LIMIT 1',
+          variables: [
+            for (final id in ids) Variable.withString(id),
+            if (after != null) Variable.withDateTime(after),
+          ],
         )
         .get();
     return rows.isEmpty ? null : pending[rows.first.read<String>('id')];
@@ -730,8 +741,8 @@ class DriftRouteRepository
 
   /// The stop of [stops] closed most recently: the same close time the
   /// route lists closed stops by (S5), the stop's own one or else its
-  /// latest visit's arrival. Null when none is closed.
-  Future<RouteStopTableData?> _closedLast(
+  /// latest visit's arrival, with that time. Null when none is closed.
+  Future<(RouteStopTableData, DateTime)?> _closedLast(
     List<RouteStopTableData> stops,
   ) async {
     if (stops.isEmpty) return null;
@@ -760,7 +771,7 @@ class DriftRouteRepository
         latestAt = closedAt;
       }
     }
-    return latest;
+    return latest == null ? null : (latest, latestAt!);
   }
 
   /// The route order of [rows] that keeps a reschedule in its place (S2):
