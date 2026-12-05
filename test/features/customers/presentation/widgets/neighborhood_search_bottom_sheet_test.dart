@@ -5,6 +5,55 @@ import 'package:app/features/customers/domain/models/salta_neighborhoods.dart';
 
 void main() {
   group('NeighborhoodSearchBottomSheet Widget Tests', () {
+    testWidgets('with the keyboard open, the matches and the search box stay '
+        'above it and can be picked (S8)', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      addTearDown(tester.view.reset);
+      String? picked;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (context) => NeighborhoodSearchBottomSheet(
+                    neighborhoods: saltaNeighborhoods,
+                    onSelected: (val) => picked = val,
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '17');
+      await tester.pumpAndSettle();
+
+      const keyboardTop = 740.0 - 320.0;
+      expect(
+        tester.getRect(find.byType(TextField)).bottom,
+        lessThanOrEqualTo(keyboardTop),
+      );
+      final first = find.byType(ListTile).first;
+      expect(tester.getRect(first).bottom, lessThanOrEqualTo(keyboardTop));
+      expect(tester.takeException(), isNull);
+
+      final name = tester
+          .widget<Text>(find.descendant(of: first, matching: find.byType(Text)))
+          .data;
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(picked, name);
+    });
+
     testWidgets(
       'renders search box and shows filtered list items case-insensitively',
       (WidgetTester tester) async {
