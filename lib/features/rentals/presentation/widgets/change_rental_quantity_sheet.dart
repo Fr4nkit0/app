@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/features/inventory/domain/models/truck_containers.dart';
 import 'package:app/features/rentals/domain/usecases/change_rental_quantity.usecase.dart';
 import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
 import 'package:app/features/rentals/presentation/widgets/quantity_stepper.dart';
+import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dart';
 
 /// What the driver chose to change a rental's quantity with.
 typedef ChangeRentalQuantityChoice = ({int quantity, int dispensersMoved});
@@ -14,6 +16,7 @@ Future<ChangeRentalQuantityChoice?> showChangeRentalQuantitySheet(
   required int currentQuantity,
   required int? feePerDispenser,
   required int held,
+  TruckContainers? truck,
 }) => showModalBottomSheet<ChangeRentalQuantityChoice>(
   context: context,
   isScrollControlled: true,
@@ -22,6 +25,7 @@ Future<ChangeRentalQuantityChoice?> showChangeRentalQuantitySheet(
     currentQuantity: currentQuantity,
     feePerDispenser: feePerDispenser,
     held: held,
+    truck: truck,
   ),
 );
 
@@ -30,13 +34,17 @@ Future<ChangeRentalQuantityChoice?> showChangeRentalQuantitySheet(
 /// (one dispenser's fee × the new quantity; nothing is charged now), and
 /// how many dispensers move now: delivered going up, taken back going down
 /// (0 up to the difference, all by default; going down, no more than the
-/// [held] ones).
+/// [held] ones). Delivering more than today's [truck] carries blocks the
+/// confirm with "Sin dispensers cargados en el camión" (field test 5, S12),
+/// as does any delivery without a count (L8); delivering none or going
+/// down is never blocked.
 class ChangeRentalQuantitySheet extends StatefulWidget {
   const ChangeRentalQuantitySheet({
     super.key,
     required this.currentQuantity,
     required this.feePerDispenser,
     required this.held,
+    this.truck,
   });
 
   final int currentQuantity;
@@ -47,7 +55,15 @@ class ChangeRentalQuantitySheet extends StatefulWidget {
   /// Dispensers of the rental's type the customer holds now.
   final int held;
 
+  /// The dispensers of the rental's type on today's truck; null without a
+  /// route today or when the count cannot be read, which blocks any
+  /// delivery (L8).
+  final TruckContainers? truck;
+
   static const confirmKey = Key('change-rental-quantity-confirm');
+  static const noTruckDispensersKey = Key(
+    'change-rental-quantity-no-truck-dispensers',
+  );
   static const quantityCountKey = Key('change-rental-quantity');
   static const quantityFewerKey = Key('change-rental-quantity-fewer');
   static const quantityMoreKey = Key('change-rental-quantity-more');
@@ -75,6 +91,10 @@ class _ChangeRentalQuantitySheetState extends State<ChangeRentalQuantitySheet> {
 
   bool get _up => _quantity > widget.currentQuantity;
   bool get _changed => _quantity != widget.currentQuantity;
+
+  /// Going up, the truck does not carry the dispensers delivered now.
+  bool get _lacksTruckDispensers =>
+      _up && StartRentalSheet.lacksTruckDispensers(widget.truck, _moved);
 
   void _setQuantity(int quantity) => setState(() {
     _quantity = quantity;
@@ -141,12 +161,18 @@ class _ChangeRentalQuantitySheetState extends State<ChangeRentalQuantitySheet> {
                 moreKey: ChangeRentalQuantitySheet.movedMoreKey,
               ),
             ],
+            if (_changed && _lacksTruckDispensers) ...[
+              const SizedBox(height: 16),
+              const NoTruckDispensersNote(
+                key: ChangeRentalQuantitySheet.noTruckDispensersKey,
+              ),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
                 key: ChangeRentalQuantitySheet.confirmKey,
-                onPressed: _changed
+                onPressed: _changed && !_lacksTruckDispensers
                     ? () => Navigator.of(
                         context,
                       ).pop((quantity: _quantity, dispensersMoved: _moved))

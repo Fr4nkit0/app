@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/utils/money_input.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
@@ -71,7 +72,11 @@ Future<StartRentalChoice?> showStartRentalSheet(
 /// hold them all ("Ya tiene el dispenser en comodato", "Ya tiene los 3
 /// dispensers en comodato"). Dispensers that go show "En el camión: N"
 /// when today's route is known, in the destructive color when the truck
-/// runs short of them: a warning, never a limit (S13).
+/// runs short of them (S13). A rental is available only for a dispenser on
+/// the truck (field test 5, S12): delivering more than the truck carries
+/// blocks "Dar de alta" with [noTruckDispensersMessage]. Without a count
+/// (no route today, or it cannot be read) nothing was loaded, so it blocks
+/// too (L8). Delivering none needs nothing.
 ///
 /// "Primera cuota" (S6 b, S9) shows the first fee of the chosen product ×
 /// the dispensers and requires paying it now (efectivo, transferencia or
@@ -111,10 +116,23 @@ class StartRentalSheet extends StatefulWidget {
   final bool quantityEnabled;
 
   /// The containers on today's truck, by container code; a code is absent
-  /// without a route today.
+  /// without a route today, which blocks delivering dispensers (L8).
   final Map<String, TruckContainers> truck;
 
   static const confirmKey = Key('start-rental-confirm');
+  static const noTruckDispensersKey = Key('start-rental-no-truck-dispensers');
+
+  /// Why a rental that delivers dispensers cannot start or go up: the
+  /// truck does not carry them (field test 5, S12).
+  static const noTruckDispensersMessage =
+      'Sin dispensers cargados en el camión';
+
+  /// Whether delivering [delivered] dispensers needs more than [truck]
+  /// carries. Without a count (null: no route today, or it cannot be read)
+  /// nothing was loaded, so any delivery lacks them (L8); delivering none
+  /// never does.
+  static bool lacksTruckDispensers(TruckContainers? truck, int delivered) =>
+      delivered > 0 && (truck == null || truck.remaining < delivered);
   static const bidonesCountKey = Key('start-rental-bidones');
   static const fewerKey = Key('start-rental-fewer');
   static const moreKey = Key('start-rental-more');
@@ -234,8 +252,15 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
     null => '',
   };
 
+  /// The truck does not carry the dispensers the start delivers (S12).
+  bool get _lacksTruckDispensers => StartRentalSheet.lacksTruckDispensers(
+    widget.truck[_offer.containerType],
+    _dispensersDelivered,
+  );
+
   bool get _canConfirm =>
-      _fee == null || _payNow == false || _feePayment != null;
+      !_lacksTruckDispensers &&
+      (_fee == null || _payNow == false || _feePayment != null);
 
   void _choosePayNow(bool payNow) => setState(() {
     _payNow = payNow;
@@ -392,6 +417,12 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
               onMethod: _chooseMethod,
               onAmountChanged: () => setState(() {}),
             ),
+            if (_lacksTruckDispensers) ...[
+              const SizedBox(height: 16),
+              const NoTruckDispensersNote(
+                key: StartRentalSheet.noTruckDispensersKey,
+              ),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
@@ -422,6 +453,31 @@ class _StartRentalSheetState extends State<StartRentalSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "Sin dispensers cargados en el camión" in the destructive color: why
+/// the confirm of a rental start or raise is blocked (S12).
+class NoTruckDispensersNote extends StatelessWidget {
+  const NoTruckDispensersNote({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.marilin.destructive;
+    return Row(
+      children: [
+        Icon(Icons.local_shipping_outlined, color: color, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            StartRentalSheet.noTruckDispensersMessage,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: color),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -162,7 +162,7 @@ Future<Map<String, int>> _firstFees(
 
 /// The dispensers on today's truck, by the container code of each of
 /// [offers] (S13); a code without a route today (or that cannot be read)
-/// is left out: the sheet shows no count.
+/// is left out: the sheet shows no count and blocks delivering one (L8).
 Future<Map<String, TruckContainers>> _truckDispensers(
   WidgetRef ref,
   List<RentalOffer> offers,

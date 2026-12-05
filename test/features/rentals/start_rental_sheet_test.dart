@@ -6,6 +6,7 @@ import 'package:app/features/payments/domain/models/payment_split.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dart';
+import 'package:app/features/inventory/domain/models/truck_containers.dart';
 
 /// The containers the customer hands back when the rental starts (S6 a),
 /// and the first fee paid now or left as debt (S6 b, S9).
@@ -49,6 +50,14 @@ void main() {
                     containerTypes: types,
                     custody: custody,
                     fees: fees,
+                    // Dispensers loaded on today's truck (S12, L8).
+                    truck: const {
+                      'FRIO_Y_CALOR': TruckContainers(
+                        loaded: 20,
+                        remaining: 20,
+                        hasActivity: true,
+                      ),
+                    },
                   );
                   closed = true;
                 },
