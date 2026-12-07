@@ -258,26 +258,32 @@ class SyncEngine {
   /// Sends one request; true when it was sent while a change was held back
   /// for after it.
   Future<bool> _push() async {
-    final pending = await _queue.getPending();
-    if (pending.isEmpty) return false;
-    final entityIdOf = {for (final c in pending) c.id: c.entityId};
-
     final plans = <EntityPusher, PushPlan>{};
     final body = <String, dynamic>{};
     var deferred = false;
-    for (final pusher in _pushers) {
-      final changes = [
-        for (final c in pending)
-          if (c.entity == pusher.entity) c,
-      ];
-      if (changes.isEmpty) continue;
-      final plan = await pusher.plan(changes);
-      plans[pusher] = plan;
-      if (plan.deferred.isNotEmpty) deferred = true;
-      if (plan.records.isNotEmpty) {
-        body[pusher.wireKey] = [for (final r in plan.records) r.body];
+    // The queue and every pusher's plan are read in one transaction: the
+    // plans read live tables, so a write landing between them (a visit
+    // closed mid-cycle) would let a sale or payment reference a visit that
+    // is not in this request, and the server rejects it for good (S1).
+    final pending = await _db.transaction(() async {
+      final pending = await _queue.getPending();
+      for (final pusher in _pushers) {
+        final changes = [
+          for (final c in pending)
+            if (c.entity == pusher.entity) c,
+        ];
+        if (changes.isEmpty) continue;
+        final plan = await pusher.plan(changes);
+        plans[pusher] = plan;
+        if (plan.deferred.isNotEmpty) deferred = true;
+        if (plan.records.isNotEmpty) {
+          body[pusher.wireKey] = [for (final r in plan.records) r.body];
+        }
       }
-    }
+      return pending;
+    });
+    if (pending.isEmpty) return false;
+    final entityIdOf = {for (final c in pending) c.id: c.entityId};
 
     await _db.transaction(() async {
       for (final plan in plans.values) {
