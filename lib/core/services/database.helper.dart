@@ -92,12 +92,13 @@ class AppDatabase extends _$AppDatabase {
   /// `container_movements.rental_quantity_change_id`; 31 adds
   /// `balance_corrections.product_id`; 32 adds `payments.transfer_date`;
   /// 33 adds `driver_expenses`; 34 adds `rental_prepayments` and
-  /// `customer_rentals.prepaid_periods`, `paid_until` and `next_due_on`.
+  /// `customer_rentals.prepaid_periods`, `paid_until` and `next_due_on`;
+  /// 35 adds `pending_changes.reference_retries` (0 for the existing ones).
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 34;
+  int get schemaVersion => 35;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -179,6 +180,14 @@ class AppDatabase extends _$AppDatabase {
         );
         await m.addColumn(customerRentalTable, customerRentalTable.paidUntil);
         await m.addColumn(customerRentalTable, customerRentalTable.nextDueOn);
+      }
+      // 34 -> 35: the consecutive reference_not_found answers of a pending
+      // change (S5); existing changes start at 0.
+      if (from < 35) {
+        await m.addColumn(
+          pendingChangeTable,
+          pendingChangeTable.referenceRetries,
+        );
       }
       return;
     }

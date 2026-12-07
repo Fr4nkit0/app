@@ -362,4 +362,30 @@ void main() {
     expect(recordsIn(body, 'payments').single['uuid'], 'pay-1');
     expect(recordsIn(body, 'container_movements'), hasLength(1));
   });
+
+  test('a reference_not_found payment held with a deferred disable counts '
+      'one retry per push, not per request (S5)', () async {
+    await closeVisitWithPaymentAndReturn();
+    await disable();
+    answer = (entity, r) => entity == 'payments'
+        ? {
+            'uuid': r['uuid'],
+            'status': 'rejected',
+            'server_id': null,
+            'review_reasons': const [],
+            'error': 'La visita referida no existe.',
+            'code': 'reference_not_found',
+          }
+        : null;
+    for (var i = 0; i < SyncEngine.referenceRetryCap - 1; i++) {
+      await engine.push();
+    }
+    expect(await queue.getRejected(), isEmpty);
+    expect(
+      (await queue.getPending()).where(
+        (c) => c.entity == PendingEntity.payment,
+      ),
+      hasLength(1),
+    );
+  });
 }
