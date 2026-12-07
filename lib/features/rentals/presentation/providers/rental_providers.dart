@@ -38,6 +38,14 @@ final customerUnitsInFavorProvider =
           ref.watch(rentalRepositoryProvider).watchUnitsInFavor(customerId),
     );
 
+/// The products the active rentals of a customer include (the bidones): a
+/// sale takes every unit of them on the rental (S6 D5).
+final customerRentalIncludedProductsProvider =
+    StreamProvider.family<Set<String>, String>(
+      (ref, customerId) =>
+          ref.watch(rentalRepositoryProvider).watchIncludedProducts(customerId),
+    );
+
 /// Every customer with an active rental and the units in favor they hold,
 /// for the route stop cards: one query for the whole route.
 final activeRentalUnitsProvider = StreamProvider<Map<String, int>>(

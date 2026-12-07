@@ -2,6 +2,7 @@ import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/presentation/failure_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/features/rentals/domain/rental_summary.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/core/theme/sales_tokens.dart';
 import 'package:app/core/widgets/top_toast.dart';
@@ -301,6 +302,8 @@ class _TotalBlock extends StatelessWidget {
                 text: unitsInFavorAppliedText(line),
                 color: tokens.primary,
               ),
+          for (final owed in unitsOwedTexts(draft))
+            _CreditLine(icon: Icons.inventory_2_outlined, text: owed),
           if (draft.creditApplied > 0) ...[
             _CreditLine(
               icon: Icons.receipt_long_rounded,
@@ -369,6 +372,8 @@ class _RentalDeliveryBlock extends StatelessWidget {
               icon: Icons.inventory_2_outlined,
               text: unitsInFavorAppliedText(line),
             ),
+          for (final owed in unitsOwedTexts(draft))
+            _CreditLine(icon: Icons.inventory_2_outlined, text: owed),
         ],
       ),
     );
@@ -487,6 +492,13 @@ class _TransferDateSection extends ConsumerWidget {
 /// in favor, not charged.
 String unitsInFavorAppliedText(SaleItem line) =>
     '${line.prepaidQuantity} ${line.product.name} a favor';
+
+/// "Debe 3 bidones": one per product the sale leaves below zero, when a
+/// rental line takes more than the customer holds in favor (S6 D5).
+List<String> unitsOwedTexts(SaleDraftState draft) => [
+  for (final units in draft.unitsInFavorAfter.values)
+    if (units < 0) bidonesPhrase(units)!,
+];
 
 class SaleStep3ClientCard extends StatelessWidget {
   const SaleStep3ClientCard({

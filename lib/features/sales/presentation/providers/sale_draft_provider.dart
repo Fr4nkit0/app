@@ -26,6 +26,11 @@ class SaleDraft extends Notifier<SaleDraftState> {
   /// off).
   ProviderSubscription<AsyncValue<List<UnitsInFavor>>>? _units;
 
+  /// Keeps [SaleDraftState.rentalProducts] on the products the selected
+  /// customer's active rentals include; null while none are followed
+  /// (always with RENTAL_PREPAYMENTS or rental deliveries off).
+  ProviderSubscription<AsyncValue<Set<String>>>? _rentalProducts;
+
   @override
   SaleDraftState build() => const SaleDraftState();
 
@@ -63,11 +68,34 @@ class SaleDraft extends Notifier<SaleDraftState> {
       },
       fireImmediately: true,
     );
+    if (_takesRentalUnitsBeyondBalance) _followRentalProducts(customerId);
+  }
+
+  /// Whether a line of a product the customer's active rental includes
+  /// takes every unit on the rental, beyond the units in favor (S6 D5,
+  /// L14): with RENTAL_PREPAYMENTS on, and rental deliveries on to record
+  /// them as one.
+  bool get _takesRentalUnitsBeyondBalance =>
+      ref.read(rentalPrepaymentsEnabledProvider) &&
+      ref.read(rentalDeliveriesEnabledProvider);
+
+  void _followRentalProducts(String customerId) {
+    _rentalProducts = ref.listen<AsyncValue<Set<String>>>(
+      customerRentalIncludedProductsProvider(customerId),
+      (_, next) {
+        final products = next.value;
+        if (products == null || state.customer?.id != customerId) return;
+        _setAndRestartAmounts(state.copyWith(rentalProducts: products));
+      },
+      fireImmediately: true,
+    );
   }
 
   void _stopFollowingUnits() {
     _units?.close();
     _units = null;
+    _rentalProducts?.close();
+    _rentalProducts = null;
   }
 
   /// Sets [next], whose amount due may differ: a cash or transfer amount
@@ -125,6 +153,7 @@ class SaleDraft extends Notifier<SaleDraftState> {
       customerBalance: 0,
       unitsInFavor: const {},
       useUnitsInFavor: true,
+      rentalProducts: const {},
     );
   }
 

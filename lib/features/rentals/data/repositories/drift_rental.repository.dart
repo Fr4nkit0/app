@@ -120,6 +120,32 @@ class DriftRentalRepository implements RentalRepository {
       _credits.watch(customerId);
 
   @override
+  Stream<Set<String>> watchIncludedProducts(String customerId) {
+    final rentals = _db.customerRentalTable;
+    final inclusions = _db.productInclusionTable;
+    final query =
+        _db.selectOnly(rentals).join([
+            innerJoin(
+              inclusions,
+              inclusions.productId.equalsExp(rentals.productId),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([inclusions.includedProductId])
+          ..where(
+            rentals.customerId.equals(customerId) &
+                rentals.enabled.equals(true) &
+                rentals.endedAt.isNull() &
+                inclusions.enabled.equals(true),
+          );
+    return query.watch().map(
+      (rows) => {
+        for (final row in rows) row.read(inclusions.includedProductId)!,
+      },
+    );
+  }
+
+  @override
   Stream<Map<String, int>> watchActiveRentalUnits() => _db
       .customSelect(
         'SELECT r.customer_id AS customer_id, '
