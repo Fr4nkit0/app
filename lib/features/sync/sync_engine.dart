@@ -78,6 +78,17 @@ class SyncEngine {
   static const lastCycleResultKey = 'last_cycle_result';
   static const lastCycleErrorKey = 'last_cycle_error';
 
+  /// Code of a rejection whose record references something the server does
+  /// not know yet (a visit still on its way, for instance): the change is
+  /// retried instead of rejected for good (S5).
+  static const referenceNotFoundCode = 'reference_not_found';
+
+  /// Consecutive sync cycles ([push] calls) answering
+  /// [referenceNotFoundCode] after which a change is rejected for good, so
+  /// the driver sees it (S5). A change is counted at most once per [push],
+  /// even when a deferred change makes it send a second request.
+  static const referenceRetryCap = 5;
+
   /// Review reason of an edit of a customer assigned to another driver: the
   /// server applied nothing and holds it for the admin's approval.
   static const foreignCustomerReason =
@@ -171,7 +182,7 @@ class SyncEngine {
   final Dio _dio;
   final AppDatabase _db;
   final SyncService _sync;
-  final PendingChangeRepository _queue;
+  final DriftPendingChangeRepository _queue;
   final ServerShadow _shadow;
   final CoveredCustomerCleanup _coveredCleanup;
   final List<EntityPusher> _pushers;
@@ -250,34 +261,48 @@ class SyncEngine {
   /// ([PushPlan.deferred], a customer disable after its visit records, S8)
   /// is retried by one more push right after, in the same cycle; if what
   /// held it is still unsent, it keeps waiting for the next cycle.
+  ///
+  /// A record rejected with [referenceNotFoundCode] keeps its change
+  /// pending, untouched, until [referenceRetryCap] consecutive such answers
+  /// reject it as any other rejection (S5).
   Future<void> push() async {
-    if (await _push()) await _push();
+    // Changes already counted a reference_not_found answer in this push.
+    final retried = <int>{};
+    if (await _push(retried)) await _push(retried);
     await _shadow.clearSettled();
   }
 
   /// Sends one request; true when it was sent while a change was held back
   /// for after it.
-  Future<bool> _push() async {
-    final pending = await _queue.getPending();
-    if (pending.isEmpty) return false;
-    final entityIdOf = {for (final c in pending) c.id: c.entityId};
-
+  /// A change in [retried] already counted a reference_not_found answer in
+  /// this [push] and is not counted again; the ones counted now are added.
+  Future<bool> _push(Set<int> retried) async {
     final plans = <EntityPusher, PushPlan>{};
     final body = <String, dynamic>{};
     var deferred = false;
-    for (final pusher in _pushers) {
-      final changes = [
-        for (final c in pending)
-          if (c.entity == pusher.entity) c,
-      ];
-      if (changes.isEmpty) continue;
-      final plan = await pusher.plan(changes);
-      plans[pusher] = plan;
-      if (plan.deferred.isNotEmpty) deferred = true;
-      if (plan.records.isNotEmpty) {
-        body[pusher.wireKey] = [for (final r in plan.records) r.body];
+    // The queue and every pusher's plan are read in one transaction: the
+    // plans read live tables, so a write landing between them (a visit
+    // closed mid-cycle) would let a sale or payment reference a visit that
+    // is not in this request, and the server rejects it for good (S1).
+    final pending = await _db.transaction(() async {
+      final pending = await _queue.getPending();
+      for (final pusher in _pushers) {
+        final changes = [
+          for (final c in pending)
+            if (c.entity == pusher.entity) c,
+        ];
+        if (changes.isEmpty) continue;
+        final plan = await pusher.plan(changes);
+        plans[pusher] = plan;
+        if (plan.deferred.isNotEmpty) deferred = true;
+        if (plan.records.isNotEmpty) {
+          body[pusher.wireKey] = [for (final r in plan.records) r.body];
+        }
       }
-    }
+      return pending;
+    });
+    if (pending.isEmpty) return false;
+    final entityIdOf = {for (final c in pending) c.id: c.entityId};
 
     await _db.transaction(() async {
       for (final plan in plans.values) {
@@ -307,6 +332,9 @@ class SyncEngine {
         };
         // A change settles only after every record built from it did.
         final rejectedWith = <int, String>{};
+        // Changes with a record whose reference the server does not know
+        // yet, with the server's error (S5).
+        final retriedWith = <int, String>{};
         final currentOf = <String, Json>{};
         final unanswered = <int>{};
         final accepted = <int>{};
@@ -344,14 +372,36 @@ class SyncEngine {
           } else if (status == 'rejected') {
             final reason =
                 (result!['error'] as String?) ?? 'Rechazado por el servidor.';
+            final retried = result['code'] == referenceNotFoundCode;
             for (final id in record.changeIds) {
-              rejectedWith.putIfAbsent(id, () => reason);
+              (retried ? retriedWith : rejectedWith).putIfAbsent(
+                id,
+                () => reason,
+              );
             }
             final current = _currentOf(result);
             if (current != null) currentOf[record.localId] = current;
           } else {
             // No answer for this record: it stays pending for the next cycle.
             unanswered.addAll(record.changeIds);
+          }
+        }
+        // A reference the server does not know yet may arrive later (a
+        // visit still on its way): the change stays pending, nothing is
+        // rolled back, and the next push resends it. Even when other
+        // records built from it were accepted, it stays pending as a whole
+        // (they are resent with their uuids, which the server recognises).
+        // Only the cap's consecutive answer rejects it for good. A change
+        // also rejected for another reason is rejected at once (S5).
+        final retrying = [
+          for (final id in retriedWith.keys)
+            if (!rejectedWith.containsKey(id) && !retried.contains(id)) id,
+        ];
+        final retries = await _queue.addReferenceRetry(retrying);
+        retried.addAll(retrying);
+        for (final id in retrying) {
+          if ((retries[id] ?? 0) >= referenceRetryCap) {
+            rejectedWith[id] = retriedWith[id]!;
           }
         }
         for (final MapEntry(key: id, value: reason) in rejectedWith.entries) {
@@ -364,7 +414,9 @@ class SyncEngine {
           currentOf: currentOf,
         );
         bool settles(int id) =>
-            !rejectedWith.containsKey(id) && !unanswered.contains(id);
+            !rejectedWith.containsKey(id) &&
+            !retriedWith.containsKey(id) &&
+            !unanswered.contains(id);
         await _queue.markSent([
           for (final id in accepted)
             if (settles(id) && !awaiting.contains(id)) id,

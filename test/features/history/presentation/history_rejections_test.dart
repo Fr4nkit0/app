@@ -8,6 +8,7 @@ import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/history/presentation/providers/history_repository_provider.dart';
+import 'package:app/features/history/presentation/providers/today_cash_provider.dart';
 import 'package:app/features/history/presentation/screens/history_screen.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
@@ -92,6 +93,9 @@ void main() {
           syncStatusProvider.overrideWith(
             (ref) => Stream.value(const SyncStatus(rejectedCount: 1)),
           ),
+          // The cash close shows always (S3): no real database here.
+          cashCollectedTodayProvider.overrideWith((ref) => Stream.value(0)),
+          todayTransfersProvider.overrideWith((ref) => Stream.value(const [])),
           syncRunningProvider.overrideWith((ref) => Stream.value(false)),
         ],
         child: MaterialApp(

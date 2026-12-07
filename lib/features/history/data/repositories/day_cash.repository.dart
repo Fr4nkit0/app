@@ -2,12 +2,15 @@ import 'package:drift/drift.dart';
 
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/services/table_changes.dart';
+import 'package:app/features/history/domain/models/day_transfer.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
+import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/rentals/domain/models/rental_prepayment.dart';
 import 'package:app/features/sales/data/database/record_status.dart';
 
 /// The cash the driver collected (S2, #16), read from the payments stored
-/// on the device, and the rentals paid ahead in cash (S6, #7).
+/// on the device, the rentals paid ahead in cash (S6, #7) and the day's
+/// transfers (S3).
 class DayCashRepository {
   DayCashRepository(this._db);
 
@@ -57,4 +60,71 @@ class DayCashRepository {
       );
     return (await query.getSingle()).read(total) ?? 0;
   }
+
+  /// The transfer payments and rental prepayments paid by transfer that
+  /// were collected on [day]'s date and are not cancelled (S3), oldest
+  /// first, read again at every change of either or of the customers.
+  Stream<List<DayTransfer>> watchTransfers(DateTime day) => watchTables(_db, [
+    _db.paymentTable,
+    _db.rentalPrepaymentTable,
+    _db.customerTable,
+  ]).asyncMap((_) => _transfers(day));
+
+  Future<List<DayTransfer>> _transfers(DateTime day) async {
+    final start = DateTime(day.year, day.month, day.day);
+    final end = DateTime(day.year, day.month, day.day + 1);
+    final customers = _db.customerTable;
+
+    final p = _db.paymentTable;
+    final payments =
+        _db.select(p).join([
+          leftOuterJoin(
+            customers,
+            customers.customerId.equalsExp(p.customerId),
+          ),
+        ])..where(
+          p.paymentMethod.equals(PaymentType.transfer.dbValue) &
+              p.status.isNotValue(RecordStatus.cancelled) &
+              p.cancelledAt.isNull() &
+              p.createdAt.isBiggerOrEqualValue(start) &
+              p.createdAt.isSmallerThanValue(end),
+        );
+
+    final r = _db.rentalPrepaymentTable;
+    final prepayments =
+        _db.select(r).join([
+          leftOuterJoin(
+            customers,
+            customers.customerId.equalsExp(r.customerId),
+          ),
+        ])..where(
+          r.paymentMethod.equals(RentalPrepaymentMethod.transfer.wireName) &
+              r.cancelledAt.isNull() &
+              r.recordedAt.isBiggerOrEqualValue(start) &
+              r.recordedAt.isSmallerThanValue(end),
+        );
+
+    String nameOf(TypedResult row) =>
+        row.readTableOrNull(customers)?.name ?? _unknownCustomer;
+
+    final transfers = [
+      for (final row in await payments.get())
+        DayTransfer(
+          customerName: nameOf(row),
+          amount: row.readTable(p).amount,
+          collectedAt: row.readTable(p).createdAt,
+          transferDate: row.readTable(p).transferDate,
+        ),
+      for (final row in await prepayments.get())
+        DayTransfer(
+          customerName: nameOf(row),
+          amount: row.readTable(r).amount,
+          collectedAt: row.readTable(r).recordedAt,
+          transferDate: TransferDate.fromWire(row.readTable(r).transferDate),
+        ),
+    ]..sort((a, b) => a.collectedAt.compareTo(b.collectedAt));
+    return transfers;
+  }
+
+  static const _unknownCustomer = 'Cliente';
 }

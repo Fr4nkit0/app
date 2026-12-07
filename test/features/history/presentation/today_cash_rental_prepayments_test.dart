@@ -146,7 +146,10 @@ void main() {
       await pay('cash-1', 10000);
       await prepaid('p-1', 43000);
 
-      expect(await read(prepayments: false), isNull);
+      final cashOnly = await read(prepayments: false);
+      expect(cashOnly!.rentalPrepayments, isNull);
+      expect(cashOnly.showsExpenses, isFalse);
+      expect(cashOnly.toHandIn, 10000);
       final withExpenses = await read(prepayments: false, expenses: true);
       expect(withExpenses!.rentalPrepayments, isNull);
       expect(withExpenses.toHandIn, 10000);

@@ -12703,6 +12703,18 @@ class $PendingChangeTableTable extends PendingChangeTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _referenceRetriesMeta = const VerificationMeta(
+    'referenceRetries',
+  );
+  @override
+  late final GeneratedColumn<int> referenceRetries = GeneratedColumn<int>(
+    'reference_retries',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -12737,6 +12749,7 @@ class $PendingChangeTableTable extends PendingChangeTable
     payload,
     status,
     rejectionReason,
+    referenceRetries,
     createdAt,
     lastModifiedDate,
   ];
@@ -12806,6 +12819,15 @@ class $PendingChangeTableTable extends PendingChangeTable
         ),
       );
     }
+    if (data.containsKey('reference_retries')) {
+      context.handle(
+        _referenceRetriesMeta,
+        referenceRetries.isAcceptableOrUnknown(
+          data['reference_retries']!,
+          _referenceRetriesMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -12858,6 +12880,10 @@ class $PendingChangeTableTable extends PendingChangeTable
         DriftSqlType.string,
         data['${effectivePrefix}rejection_reason'],
       ),
+      referenceRetries: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reference_retries'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -12884,6 +12910,7 @@ class PendingChangeTableData extends DataClass
   final String? payload;
   final String status;
   final String? rejectionReason;
+  final int referenceRetries;
   final DateTime createdAt;
   final DateTime lastModifiedDate;
   const PendingChangeTableData({
@@ -12894,6 +12921,7 @@ class PendingChangeTableData extends DataClass
     this.payload,
     required this.status,
     this.rejectionReason,
+    required this.referenceRetries,
     required this.createdAt,
     required this.lastModifiedDate,
   });
@@ -12911,6 +12939,7 @@ class PendingChangeTableData extends DataClass
     if (!nullToAbsent || rejectionReason != null) {
       map['rejection_reason'] = Variable<String>(rejectionReason);
     }
+    map['reference_retries'] = Variable<int>(referenceRetries);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['last_modified_date'] = Variable<DateTime>(lastModifiedDate);
     return map;
@@ -12929,6 +12958,7 @@ class PendingChangeTableData extends DataClass
       rejectionReason: rejectionReason == null && nullToAbsent
           ? const Value.absent()
           : Value(rejectionReason),
+      referenceRetries: Value(referenceRetries),
       createdAt: Value(createdAt),
       lastModifiedDate: Value(lastModifiedDate),
     );
@@ -12947,6 +12977,7 @@ class PendingChangeTableData extends DataClass
       payload: serializer.fromJson<String?>(json['payload']),
       status: serializer.fromJson<String>(json['status']),
       rejectionReason: serializer.fromJson<String?>(json['rejectionReason']),
+      referenceRetries: serializer.fromJson<int>(json['referenceRetries']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       lastModifiedDate: serializer.fromJson<DateTime>(json['lastModifiedDate']),
     );
@@ -12962,6 +12993,7 @@ class PendingChangeTableData extends DataClass
       'payload': serializer.toJson<String?>(payload),
       'status': serializer.toJson<String>(status),
       'rejectionReason': serializer.toJson<String?>(rejectionReason),
+      'referenceRetries': serializer.toJson<int>(referenceRetries),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'lastModifiedDate': serializer.toJson<DateTime>(lastModifiedDate),
     };
@@ -12975,6 +13007,7 @@ class PendingChangeTableData extends DataClass
     Value<String?> payload = const Value.absent(),
     String? status,
     Value<String?> rejectionReason = const Value.absent(),
+    int? referenceRetries,
     DateTime? createdAt,
     DateTime? lastModifiedDate,
   }) => PendingChangeTableData(
@@ -12987,6 +13020,7 @@ class PendingChangeTableData extends DataClass
     rejectionReason: rejectionReason.present
         ? rejectionReason.value
         : this.rejectionReason,
+    referenceRetries: referenceRetries ?? this.referenceRetries,
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
   );
@@ -13003,6 +13037,9 @@ class PendingChangeTableData extends DataClass
       rejectionReason: data.rejectionReason.present
           ? data.rejectionReason.value
           : this.rejectionReason,
+      referenceRetries: data.referenceRetries.present
+          ? data.referenceRetries.value
+          : this.referenceRetries,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       lastModifiedDate: data.lastModifiedDate.present
           ? data.lastModifiedDate.value
@@ -13020,6 +13057,7 @@ class PendingChangeTableData extends DataClass
           ..write('payload: $payload, ')
           ..write('status: $status, ')
           ..write('rejectionReason: $rejectionReason, ')
+          ..write('referenceRetries: $referenceRetries, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastModifiedDate: $lastModifiedDate')
           ..write(')'))
@@ -13035,6 +13073,7 @@ class PendingChangeTableData extends DataClass
     payload,
     status,
     rejectionReason,
+    referenceRetries,
     createdAt,
     lastModifiedDate,
   );
@@ -13049,6 +13088,7 @@ class PendingChangeTableData extends DataClass
           other.payload == this.payload &&
           other.status == this.status &&
           other.rejectionReason == this.rejectionReason &&
+          other.referenceRetries == this.referenceRetries &&
           other.createdAt == this.createdAt &&
           other.lastModifiedDate == this.lastModifiedDate);
 }
@@ -13062,6 +13102,7 @@ class PendingChangeTableCompanion
   final Value<String?> payload;
   final Value<String> status;
   final Value<String?> rejectionReason;
+  final Value<int> referenceRetries;
   final Value<DateTime> createdAt;
   final Value<DateTime> lastModifiedDate;
   const PendingChangeTableCompanion({
@@ -13072,6 +13113,7 @@ class PendingChangeTableCompanion
     this.payload = const Value.absent(),
     this.status = const Value.absent(),
     this.rejectionReason = const Value.absent(),
+    this.referenceRetries = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.lastModifiedDate = const Value.absent(),
   });
@@ -13083,6 +13125,7 @@ class PendingChangeTableCompanion
     this.payload = const Value.absent(),
     this.status = const Value.absent(),
     this.rejectionReason = const Value.absent(),
+    this.referenceRetries = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.lastModifiedDate = const Value.absent(),
   }) : entity = Value(entity),
@@ -13096,6 +13139,7 @@ class PendingChangeTableCompanion
     Expression<String>? payload,
     Expression<String>? status,
     Expression<String>? rejectionReason,
+    Expression<int>? referenceRetries,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? lastModifiedDate,
   }) {
@@ -13107,6 +13151,7 @@ class PendingChangeTableCompanion
       if (payload != null) 'payload': payload,
       if (status != null) 'status': status,
       if (rejectionReason != null) 'rejection_reason': rejectionReason,
+      if (referenceRetries != null) 'reference_retries': referenceRetries,
       if (createdAt != null) 'created_at': createdAt,
       if (lastModifiedDate != null) 'last_modified_date': lastModifiedDate,
     });
@@ -13120,6 +13165,7 @@ class PendingChangeTableCompanion
     Value<String?>? payload,
     Value<String>? status,
     Value<String?>? rejectionReason,
+    Value<int>? referenceRetries,
     Value<DateTime>? createdAt,
     Value<DateTime>? lastModifiedDate,
   }) {
@@ -13131,6 +13177,7 @@ class PendingChangeTableCompanion
       payload: payload ?? this.payload,
       status: status ?? this.status,
       rejectionReason: rejectionReason ?? this.rejectionReason,
+      referenceRetries: referenceRetries ?? this.referenceRetries,
       createdAt: createdAt ?? this.createdAt,
       lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
     );
@@ -13160,6 +13207,9 @@ class PendingChangeTableCompanion
     if (rejectionReason.present) {
       map['rejection_reason'] = Variable<String>(rejectionReason.value);
     }
+    if (referenceRetries.present) {
+      map['reference_retries'] = Variable<int>(referenceRetries.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -13179,6 +13229,7 @@ class PendingChangeTableCompanion
           ..write('payload: $payload, ')
           ..write('status: $status, ')
           ..write('rejectionReason: $rejectionReason, ')
+          ..write('referenceRetries: $referenceRetries, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastModifiedDate: $lastModifiedDate')
           ..write(')'))
@@ -35060,6 +35111,7 @@ typedef $$PendingChangeTableTableCreateCompanionBuilder =
       Value<String?> payload,
       Value<String> status,
       Value<String?> rejectionReason,
+      Value<int> referenceRetries,
       Value<DateTime> createdAt,
       Value<DateTime> lastModifiedDate,
     });
@@ -35072,6 +35124,7 @@ typedef $$PendingChangeTableTableUpdateCompanionBuilder =
       Value<String?> payload,
       Value<String> status,
       Value<String?> rejectionReason,
+      Value<int> referenceRetries,
       Value<DateTime> createdAt,
       Value<DateTime> lastModifiedDate,
     });
@@ -35117,6 +35170,11 @@ class $$PendingChangeTableTableFilterComposer
 
   ColumnFilters<String> get rejectionReason => $composableBuilder(
     column: $table.rejectionReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get referenceRetries => $composableBuilder(
+    column: $table.referenceRetries,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -35175,6 +35233,11 @@ class $$PendingChangeTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get referenceRetries => $composableBuilder(
+    column: $table.referenceRetries,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -35217,6 +35280,11 @@ class $$PendingChangeTableTableAnnotationComposer
 
   GeneratedColumn<String> get rejectionReason => $composableBuilder(
     column: $table.rejectionReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get referenceRetries => $composableBuilder(
+    column: $table.referenceRetries,
     builder: (column) => column,
   );
 
@@ -35276,6 +35344,7 @@ class $$PendingChangeTableTableTableManager
                 Value<String?> payload = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> rejectionReason = const Value.absent(),
+                Value<int> referenceRetries = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> lastModifiedDate = const Value.absent(),
               }) => PendingChangeTableCompanion(
@@ -35286,6 +35355,7 @@ class $$PendingChangeTableTableTableManager
                 payload: payload,
                 status: status,
                 rejectionReason: rejectionReason,
+                referenceRetries: referenceRetries,
                 createdAt: createdAt,
                 lastModifiedDate: lastModifiedDate,
               ),
@@ -35298,6 +35368,7 @@ class $$PendingChangeTableTableTableManager
                 Value<String?> payload = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> rejectionReason = const Value.absent(),
+                Value<int> referenceRetries = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> lastModifiedDate = const Value.absent(),
               }) => PendingChangeTableCompanion.insert(
@@ -35308,6 +35379,7 @@ class $$PendingChangeTableTableTableManager
                 payload: payload,
                 status: status,
                 rejectionReason: rejectionReason,
+                referenceRetries: referenceRetries,
                 createdAt: createdAt,
                 lastModifiedDate: lastModifiedDate,
               ),
