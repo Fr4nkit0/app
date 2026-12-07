@@ -93,7 +93,15 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   /// Disabling is allowed with a stop today; the dialog only warns about it.
+  /// A customer who owes money is not asked about: the reason shows instead
+  /// (T6 S5, L8).
   Future<void> _disable(Customer customer) async {
+    final canDisable = await ensureCustomerCanBeDisabled(
+      context,
+      ref.read(disableCustomerUseCaseProvider),
+      customer.id,
+    );
+    if (!canDisable || !mounted) return;
     final hasStopToday =
         ref
             .read(routeAllStopsProvider)

@@ -628,8 +628,10 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
 
   /// Closes the visit without an outcome and disables its customer (S6,
   /// L7), after the same confirmation as the profile. Only a visit where
-  /// nothing was chosen nor delivered can; otherwise it says why and
-  /// nothing is saved.
+  /// nothing was chosen nor delivered can, payments and container returns
+  /// included (T6 S5), and only for a customer who owes nothing once this
+  /// visit's payments count (L8); otherwise it says why and nothing is
+  /// saved.
   Future<void> _disableFromVisit(RouteStop stop) async {
     final blocker = ref
         .read(visitSessionProvider(widget.stopId))
@@ -645,6 +647,16 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     }
 
     final customer = stop.customer;
+    final disableCustomer = ref.read(disableCustomerUseCaseProvider);
+    if (!await ensureCustomerCanBeDisabled(
+          context,
+          disableCustomer,
+          customer.id,
+        ) ||
+        !mounted) {
+      return;
+    }
+
     // This stop stays on the route once closed; only another pending stop
     // of the customer today leaves it.
     final hasOtherStopToday =
@@ -668,7 +680,6 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     );
     if (!confirmed || !mounted) return;
 
-    final disableCustomer = ref.read(disableCustomerUseCaseProvider);
     final result = await _session.close(
       observations: _noteController.text,
       toDisable: true,
