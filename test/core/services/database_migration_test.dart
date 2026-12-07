@@ -108,6 +108,53 @@ Future<void> _expectCurrentSchema(AppDatabase db) async {
   }
 }
 
+/// Reads the stored schema version and the columns of [tables] without
+/// running the app's migrations.
+Future<({int? version, Map<String, Set<String>> columns})> _inspect(
+  File file,
+  List<String> tables,
+) async {
+  final probe = _ProbeUser();
+  final raw = NativeDatabase(file);
+  await raw.ensureOpen(probe);
+  final columns = <String, Set<String>>{};
+  for (final table in tables) {
+    columns[table] = {
+      for (final row in await raw.runSelect('PRAGMA table_info($table)', []))
+        row['name']! as String,
+    };
+  }
+  await raw.close();
+  return (version: probe.versionBefore, columns: columns);
+}
+
+/// Opens a raw database already at [schemaVersion], migrating nothing.
+class _VersionUser implements QueryExecutorUser {
+  _VersionUser(this.schemaVersion);
+
+  @override
+  final int schemaVersion;
+
+  @override
+  Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) async {}
+}
+
+/// Records the stored schema version when opening, migrating nothing.
+class _ProbeUser implements QueryExecutorUser {
+  int? versionBefore;
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Future<void> beforeOpen(
+    QueryExecutor executor,
+    OpeningDetails details,
+  ) async {
+    versionBefore = details.versionBefore;
+  }
+}
+
 void main() {
   late Directory dir;
   late File file;
@@ -729,5 +776,116 @@ void main() {
     );
     final change = await db.select(db.pendingChangeTable).getSingle();
     expect(change.payload, '{"transaction_uuid":"t-1"}');
+  });
+
+  test('an upgrade that fails midway leaves the database at its previous '
+      'version with none of its changes, and the next launch migrates it '
+      '(S4)', () async {
+    // A version 31 database whose customer_rentals already has next_due_on,
+    // so the 33 -> 34 step fails after the 31 -> 32 and 32 -> 33 steps ran.
+    final v31 = AppDatabase(NativeDatabase(file));
+    await v31.customStatement('DROP TABLE rental_prepayments');
+    for (final c in ['prepaid_periods', 'paid_until']) {
+      await v31.customStatement('ALTER TABLE customer_rentals DROP COLUMN $c');
+    }
+    await v31.customStatement('DROP TABLE driver_expenses');
+    await v31.customStatement('ALTER TABLE payments DROP COLUMN transfer_date');
+    await v31.customStatement(
+      "INSERT INTO customers (customer_id, name) VALUES ('c-1', 'Ana')",
+    );
+    await v31.customStatement(
+      'INSERT INTO payments (payment_id, customer_id, amount, payment_method) '
+      "VALUES ('pay-1', 'c-1', 4000, 'TRANSFERENCIA')",
+    );
+    await v31.customStatement('PRAGMA user_version = 31');
+    await v31.close();
+
+    final failing = AppDatabase(NativeDatabase(file));
+    await expectLater(
+      failing.customSelect('SELECT 1').get(),
+      throwsA(
+        isA<Exception>().having(
+          (e) => e.toString(),
+          'message',
+          contains('duplicate column name: next_due_on'),
+        ),
+      ),
+    );
+    await failing.close().catchError((_) {});
+
+    final after = await _inspect(file, [
+      'payments',
+      'customer_rentals',
+      'driver_expenses',
+      'rental_prepayments',
+    ]);
+    expect(after.version, 31);
+    expect(after.columns['payments'], isNot(contains('transfer_date')));
+    expect(after.columns['driver_expenses'], isEmpty);
+    expect(after.columns['rental_prepayments'], isEmpty);
+    expect(
+      after.columns['customer_rentals'],
+      isNot(anyOf(contains('prepaid_periods'), contains('paid_until'))),
+    );
+
+    // The cause goes away (as a lock released by another writer would).
+    final cleanup = NativeDatabase(file);
+    await cleanup.ensureOpen(_ProbeUser());
+    await cleanup.runCustom(
+      'ALTER TABLE customer_rentals DROP COLUMN next_due_on',
+    );
+    await cleanup.runCustom('PRAGMA user_version = 31');
+    await cleanup.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    expect(await _userVersion(db), db.schemaVersion);
+    await _expectCurrentSchema(db);
+    final payment = await db.select(db.paymentTable).getSingle();
+    expect([payment.paymentId, payment.transferDate], ['pay-1', null]);
+  });
+
+  test('a pre-27 rebuild that fails midway drops nothing (S4)', () async {
+    final legacy = NativeDatabase(
+      file,
+      setup: (raw) {
+        raw.execute('''
+          CREATE TABLE sales (sale_id TEXT PRIMARY KEY, total REAL);
+          INSERT INTO sales VALUES ('s-1', 1.5);
+          CREATE TABLE foo (a TEXT);
+          CREATE INDEX customers ON foo (a);
+          PRAGMA user_version = 22;
+        ''');
+      },
+    );
+    await legacy.ensureOpen(_VersionUser(22));
+    await legacy.close();
+
+    final failing = AppDatabase(NativeDatabase(file));
+    await expectLater(
+      failing.customSelect('SELECT 1').get(),
+      throwsA(
+        isA<Exception>().having(
+          (e) => '$e',
+          'message',
+          contains('already an index named customers'),
+        ),
+      ),
+    );
+    await failing.close().catchError((_) {});
+
+    final after = await _inspect(file, ['sales']);
+    expect(after.version, 22);
+    expect(after.columns['sales'], {'sale_id', 'total'});
+  });
+
+  test('every connection is opened with a 5 second busy timeout', () async {
+    final db = AppDatabase(
+      NativeDatabase(file, setup: AppDatabase.configureConnection),
+    );
+    addTearDown(db.close);
+
+    final row = await db.customSelect('PRAGMA busy_timeout').getSingle();
+    expect(row.data.values.single, 5000);
   });
 }
