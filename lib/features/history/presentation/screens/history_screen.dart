@@ -105,6 +105,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         ref.watch(syncStatusProvider).value ?? const SyncStatus();
     final isSyncRunning = ref.watch(syncRunningProvider).value ?? false;
     final tokens = MarilinTokens.of(context);
+    // The transfers show inside the cash close, so they are read only
+    // while it shows (S3).
+    final todayCash = ref.watch(todayCashProvider);
     final listItems = _buildListItems(paginatedState.entries);
     final hasActiveFilters =
         paginatedState.searchQuery.trim().isNotEmpty ||
@@ -137,7 +140,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: HistoryTodaySummaryRow(
                 summary: paginatedState.todaySummary,
-                cash: ref.watch(todayCashProvider),
+                cash: todayCash,
+                transfers: todayCash == null
+                    ? const []
+                    : ref.watch(todayTransfersProvider).value ?? const [],
               ),
             ),
             const SizedBox(height: 12),

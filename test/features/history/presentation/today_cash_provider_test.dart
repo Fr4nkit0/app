@@ -112,9 +112,20 @@ void main() {
     expect(cash!.toHandIn, -4000);
   });
 
-  test('is null with the flag off', () async {
-    await pay('cash-1', 1000);
+  test(
+    'with both flags off it is still the cash close, without Gastos',
+    () async {
+      await pay('cash-1', 1000);
+      await spend('gnc', 5000);
 
-    expect(await read(enabled: false), isNull);
-  });
+      final cash = await read(enabled: false);
+
+      expect(
+        cash,
+        const DayCash(collected: 1000, expenses: 0, showsExpenses: false),
+      );
+      expect(cash!.rentalPrepayments, isNull);
+      expect(cash.toHandIn, 1000);
+    },
+  );
 }

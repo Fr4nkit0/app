@@ -2,17 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/history/domain/models/day_cash.dart';
+import 'package:app/features/history/domain/models/day_transfer.dart';
 import 'package:app/features/history/presentation/providers/paginated_history_provider.dart';
+import 'package:app/features/history/presentation/widgets/day_transfers_sheet.dart';
 
 class HistoryTodaySummaryRow extends StatelessWidget {
-  const HistoryTodaySummaryRow({super.key, required this.summary, this.cash});
+  const HistoryTodaySummaryRow({
+    super.key,
+    required this.summary,
+    this.cash,
+    this.transfers = const [],
+  });
 
   final HistoryTodaySummary summary;
 
-  /// The day's cash to hand in (S2, #16; S6, #7); null with the driver
-  /// expenses and rental prepayments flags off, which shows only the
-  /// counts.
+  /// The day's cash to hand in (S2, #16; S6, #7; S3); null while it is
+  /// read, which shows only the counts.
   final DayCash? cash;
+
+  /// The day's transfers (S3), shown with the cash but never counted in it.
+  final List<DayTransfer> transfers;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +33,7 @@ class HistoryTodaySummaryRow extends StatelessWidget {
       children: [
         counts,
         const SizedBox(height: 8),
-        _DayCashCard(cash: cash),
+        _DayCashCard(cash: cash, transfers: transfers),
       ],
     );
   }
@@ -138,11 +147,13 @@ class _SummaryChip extends StatelessWidget {
 }
 
 /// Cash collected, the rentals paid ahead in cash, expenses and the cash to
-/// hand in, which may be negative.
+/// hand in, which may be negative; then the day's transfers apart (S3),
+/// whose line opens their detail.
 class _DayCashCard extends StatelessWidget {
-  const _DayCashCard({required this.cash});
+  const _DayCashCard({required this.cash, required this.transfers});
 
   final DayCash cash;
+  final List<DayTransfer> transfers;
 
   @override
   Widget build(BuildContext context) {
@@ -182,6 +193,32 @@ class _DayCashCard extends StatelessWidget {
             value: formatMoney(cash.toHandIn),
             strong: true,
             color: cash.toHandIn < 0 ? tokens.destructive : null,
+          ),
+          Divider(height: 14, color: tokens.border),
+          InkWell(
+            onTap: transfers.isEmpty
+                ? null
+                : () => showDayTransfersSheet(context, transfers),
+            borderRadius: BorderRadius.circular(8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _CashLine(
+                      label: 'Transferencias cobradas',
+                      value: formatMoney(dayTransfersTotal(transfers)),
+                    ),
+                  ),
+                  if (transfers.isNotEmpty)
+                    Icon(
+                      Icons.chevron_right,
+                      size: 20,
+                      color: tokens.textMuted,
+                    ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
