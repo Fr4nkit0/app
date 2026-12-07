@@ -28,6 +28,8 @@ import 'push/driver_expense_pusher.dart';
 import 'push/entity_pusher.dart';
 import 'push/payment_cancellation_pusher.dart';
 import 'push/payment_pusher.dart';
+import 'push/rental_prepayment_cancellation_pusher.dart';
+import 'push/rental_prepayment_pusher.dart';
 import 'push/rental_delivery_cancellation_pusher.dart';
 import 'push/rental_delivery_pusher.dart';
 import 'push/route_stop_order_pusher.dart';
@@ -53,6 +55,7 @@ class SyncEngine {
     bool rentalDeliveries = rentalDeliveriesEnabled,
     bool transferDate = false,
     bool driverExpenses = false,
+    bool rentalPrepayments = false,
   }) : _dio = dio,
        _db = db,
        _sync = sync,
@@ -67,6 +70,7 @@ class SyncEngine {
              rentalDeliveries: rentalDeliveries,
              transferDate: transferDate,
              driverExpenses: driverExpenses,
+             rentalPrepayments: rentalPrepayments,
            ),
        _now = now ?? DateTime.now;
 
@@ -99,13 +103,15 @@ class SyncEngine {
   /// sends the rental deliveries and their cancellations (S5) and
   /// [transferDate] the day of each transfer payment (S1, #15) and
   /// [driverExpenses] the driver's expenses and their cancellations (S2,
-  /// #16).
+  /// #16) and [rentalPrepayments] the rental prepayments and their
+  /// cancellations (S6, #7).
   static List<EntityPusher> defaultPushers(
     AppDatabase db, {
     DateTime Function()? today,
     bool rentalDeliveries = rentalDeliveriesEnabled,
     bool transferDate = false,
     bool driverExpenses = false,
+    bool rentalPrepayments = false,
   }) => [
     CustomerPusher(db, rentalDeliveries: rentalDeliveries),
     CustomerAddressPusher(db),
@@ -129,6 +135,8 @@ class SyncEngine {
     // After the rental starts and before the sales; only with the server
     // deploy of rental deliveries (S15).
     if (rentalDeliveries) CustomerRentalQuantityChangePusher(db, today: today),
+    // After the rental starts and quantity changes (S6, #7).
+    if (rentalPrepayments) RentalPrepaymentPusher(db, today: today),
     // Before the movements, so a movement made with a sale finds it.
     SalePusher(db, today: today),
     // After the rental starts and the visits and before the movements made
@@ -145,6 +153,8 @@ class SyncEngine {
     SaleCancellationPusher(db, today: today),
     PaymentCancellationPusher(db, today: today),
     if (driverExpenses) DriverExpenseCancellationPusher(db),
+    // After the prepayments they cancel (S6, #7).
+    if (rentalPrepayments) RentalPrepaymentCancellationPusher(db),
     // After the container movements (S5).
     if (rentalDeliveries) RentalDeliveryCancellationPusher(db, today: today),
     BalanceCorrectionPusher(db, today: today),

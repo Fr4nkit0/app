@@ -40,6 +40,10 @@ class CustomerRental {
     this.lastCharges = const [],
     this.quantity = 1,
     this.unitFee,
+    this.active = true,
+    this.prepaidPeriods,
+    this.paidUntil,
+    this.nextDueOn,
   });
 
   /// Local id.
@@ -77,6 +81,21 @@ class CustomerRental {
 
   /// The last charges, newest first as the server sends them (max 3).
   final List<RentalCharge> lastCharges;
+
+  /// Whether the subscription is in force (not ended).
+  final bool active;
+
+  /// Periods paid ahead the server holds and has not used yet (S6, #7);
+  /// null when it did not say.
+  final int? prepaidPeriods;
+
+  /// 'YYYY-MM-DD' up to which the server counts it paid (S6, #7); null
+  /// without prepaid periods or when it did not say.
+  final String? paidUntil;
+
+  /// 'YYYY-MM-DD' of the first charge prepaid periods do not cover (S6,
+  /// #7); null when the server did not say.
+  final String? nextDueOn;
 
   /// Active but without a charge day yet.
   bool get hasChargeDate => nextChargeOn != null && nextChargeOn!.length >= 10;

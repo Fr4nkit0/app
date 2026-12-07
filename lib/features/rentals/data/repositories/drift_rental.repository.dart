@@ -84,6 +84,10 @@ class DriftRentalRepository implements RentalRepository {
         lastCharges: decodeCharges(r.lastCharges),
         quantity: r.quantity,
         unitFee: r.unitFee,
+        active: r.enabled && r.endedAt == null,
+        prepaidPeriods: r.prepaidPeriods,
+        paidUntil: r.paidUntil,
+        nextDueOn: r.nextDueOn,
       );
 
   /// The stored last charges; an empty list when absent or unreadable.

@@ -43,6 +43,18 @@ class CustomerRentalTable extends Table with Timestamps {
   /// `{"period_start": "YYYY-MM-DD", "amount": <whole pesos>}`.
   late final lastCharges = text().nullable()();
 
+  /// Periods paid ahead the server holds and has not used yet (S6, #7);
+  /// null from a server that does not send it.
+  late final prepaidPeriods = integer().nullable()();
+
+  /// 'YYYY-MM-DD' up to which the server counts the rental paid (S6, #7);
+  /// null without prepaid periods or from a server that does not send it.
+  late final paidUntil = text().nullable()();
+
+  /// 'YYYY-MM-DD' of the first charge not covered by prepaid periods (S6,
+  /// #7); null from a server that does not send it.
+  late final nextDueOn = text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {rentalId};
 }

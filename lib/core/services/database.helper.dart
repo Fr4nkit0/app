@@ -31,6 +31,7 @@ import 'package:app/features/rentals/data/database/customer_rental_quantity_chan
 import 'package:app/features/rentals/data/database/product_inclusion.table.dart';
 import 'package:app/features/rentals/data/database/rental_delivery.table.dart';
 import 'package:app/features/expenses/data/database/driver_expense.table.dart';
+import 'package:app/features/rentals/data/database/rental_prepayment.table.dart';
 
 import 'database_mixins.dart';
 
@@ -71,6 +72,7 @@ part 'database.helper.g.dart';
     RentalDeliveryLineTable,
     CustomerRentalQuantityChangeTable,
     DriverExpenseTable,
+    RentalPrepaymentTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -89,12 +91,13 @@ class AppDatabase extends _$AppDatabase {
   /// `customer_rental_quantity_changes` and
   /// `container_movements.rental_quantity_change_id`; 31 adds
   /// `balance_corrections.product_id`; 32 adds `payments.transfer_date`;
-  /// 33 adds `driver_expenses`.
+  /// 33 adds `driver_expenses`; 34 adds `rental_prepayments` and
+  /// `customer_rentals.prepaid_periods`, `paid_until` and `next_due_on`.
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 33;
+  int get schemaVersion => 34;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -153,6 +156,17 @@ class AppDatabase extends _$AppDatabase {
         // cancellation on the row.
         if (from < 33) {
           await m.createTable(driverExpenseTable);
+        }
+        // 33 -> 34: rental prepayments (S6, #7) and what the server says
+        // of them on the rental; existing rentals keep them null.
+        if (from < 34) {
+          await m.createTable(rentalPrepaymentTable);
+          await m.addColumn(
+            customerRentalTable,
+            customerRentalTable.prepaidPeriods,
+          );
+          await m.addColumn(customerRentalTable, customerRentalTable.paidUntil);
+          await m.addColumn(customerRentalTable, customerRentalTable.nextDueOn);
         }
         return;
       }

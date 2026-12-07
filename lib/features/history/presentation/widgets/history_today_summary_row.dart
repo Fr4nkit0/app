@@ -9,8 +9,9 @@ class HistoryTodaySummaryRow extends StatelessWidget {
 
   final HistoryTodaySummary summary;
 
-  /// The day's cash to hand in (S2, #16); null with the driver expenses
-  /// flag off, which shows only the counts.
+  /// The day's cash to hand in (S2, #16; S6, #7); null with the driver
+  /// expenses and rental prepayments flags off, which shows only the
+  /// counts.
   final DayCash? cash;
 
   @override
@@ -136,7 +137,8 @@ class _SummaryChip extends StatelessWidget {
   }
 }
 
-/// Cash collected, expenses and the cash to hand in, which may be negative.
+/// Cash collected, the rentals paid ahead in cash, expenses and the cash to
+/// hand in, which may be negative.
 class _DayCashCard extends StatelessWidget {
   const _DayCashCard({required this.cash});
 
@@ -159,12 +161,21 @@ class _DayCashCard extends StatelessWidget {
             label: 'Efectivo cobrado',
             value: formatMoney(cash.collected),
           ),
-          const SizedBox(height: 4),
-          _CashLine(
-            label: 'Gastos',
-            value: formatMoney(-cash.expenses),
-            color: cash.expenses > 0 ? tokens.destructive : null,
-          ),
+          if (cash.rentalPrepayments case final prepaid?) ...[
+            const SizedBox(height: 4),
+            _CashLine(
+              label: 'Alquileres adelantados',
+              value: formatMoney(prepaid),
+            ),
+          ],
+          if (cash.showsExpenses) ...[
+            const SizedBox(height: 4),
+            _CashLine(
+              label: 'Gastos',
+              value: formatMoney(-cash.expenses),
+              color: cash.expenses > 0 ? tokens.destructive : null,
+            ),
+          ],
           Divider(height: 14, color: tokens.border),
           _CashLine(
             label: 'Efectivo a rendir',

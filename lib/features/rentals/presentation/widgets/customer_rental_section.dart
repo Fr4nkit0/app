@@ -15,12 +15,14 @@ import 'package:app/features/rentals/presentation/change_rental_quantity.dart';
 import 'package:app/features/rentals/presentation/end_rental.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/start_rental.dart';
+import 'package:app/features/rentals/presentation/widgets/rental_prepayment_section.dart';
 import 'package:app/features/rentals/presentation/widgets/rental_subscription_card.dart';
 import 'package:app/features/visits/presentation/providers/visit_repository_provider.dart';
 
 /// The customer's rental and units in favor on their card, with the actions
 /// to end it, load its charge day, change how many dispensers it covers
 /// (only with rental deliveries on, S14), correct the units in favor (S4),
+/// prepay whole periods (only with rental prepayments on, S6, #7),
 /// or start one when there is none;
 /// an empty state when there is nothing of it. The content of the profile's "Alquiler" tab.
 ///
@@ -148,6 +150,15 @@ class CustomerRentalSection extends ConsumerWidget {
                   initialProductId: u.productId,
                   visitId: visitId,
                 ),
+              ),
+            ),
+          // Its prepayments (S6, #7), only with RENTAL_PREPAYMENTS.
+          for (final rental in rentals)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: RentalPrepaymentSection(
+                rental: rental,
+                visitId: () => _todayVisitId(ref),
               ),
             ),
           if (canStart) ...[

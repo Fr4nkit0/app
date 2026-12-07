@@ -508,7 +508,11 @@ class DriftHistoryRepository implements HistoryRepository {
           // cancellation.
           PendingEntity.saleCancellation ||
           PendingEntity.paymentCancellation ||
-          PendingEntity.driverExpenseCancellation => _describe(entity, action),
+          PendingEntity.driverExpenseCancellation ||
+          PendingEntity.rentalPrepaymentCancellation => _describe(
+            entity,
+            action,
+          ),
           PendingEntity.driverExpense =>
             detail.description == null
                 ? _describe(entity, action)
@@ -562,6 +566,10 @@ class DriftHistoryRepository implements HistoryRepository {
           await _rentalQuantityChanges(ids),
         PendingEntity.driverExpense ||
         PendingEntity.driverExpenseCancellation => await _driverExpenses(ids),
+        PendingEntity.rentalPrepayment ||
+        PendingEntity.rentalPrepaymentCancellation => await _rentalPrepayments(
+          ids,
+        ),
       };
       for (final MapEntry(:key, :value) in found.entries) {
         details[_key(entity, key)] = value;
@@ -580,6 +588,16 @@ class DriftHistoryRepository implements HistoryRepository {
           amount: r.amount,
           description: ExpenseCategory.fromWire(r.category).label,
         ),
+    };
+  }
+
+  Future<Map<String, _Detail>> _rentalPrepayments(Set<String> ids) async {
+    final rows = await (_db.select(
+      _db.rentalPrepaymentTable,
+    )..where((t) => t.prepaymentId.isIn(ids))).get();
+    return {
+      for (final r in rows)
+        r.prepaymentId: _Detail(customerId: r.customerId, amount: r.amount),
     };
   }
 
@@ -838,6 +856,9 @@ class DriftHistoryRepository implements HistoryRepository {
     PendingEntity.customerRentalQuantityChange => HistoryEntryType.customer,
     PendingEntity.driverExpense ||
     PendingEntity.driverExpenseCancellation => HistoryEntryType.expense,
+    // Money the customer paid ahead for the rental (S6, #7).
+    PendingEntity.rentalPrepayment ||
+    PendingEntity.rentalPrepaymentCancellation => HistoryEntryType.payment,
   };
 
   static String _describe(
@@ -876,6 +897,9 @@ class DriftHistoryRepository implements HistoryRepository {
     (PendingEntity.driverExpense, PendingAction.insert) => 'Gasto registrado',
     (PendingEntity.driverExpense, _) => 'Gasto editado',
     (PendingEntity.driverExpenseCancellation, _) => 'Gasto anulado',
+    (PendingEntity.rentalPrepayment, _) => 'Cuotas de alquiler adelantadas',
+    (PendingEntity.rentalPrepaymentCancellation, _) =>
+      'Adelanto de alquiler anulado',
   };
 }
 

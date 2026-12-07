@@ -63,3 +63,20 @@ const bool driverExpensesEnabled = bool.fromEnvironment('DRIVER_EXPENSES');
 final driverExpensesEnabledProvider = Provider<bool>(
   (ref) => driverExpensesEnabled,
 );
+
+/// `--dart-define=RENTAL_PREPAYMENTS=true` turns on
+/// [rentalPrepaymentsEnabledProvider].
+const bool rentalPrepaymentsEnabled = bool.fromEnvironment(
+  'RENTAL_PREPAYMENTS',
+);
+
+/// Whether the driver records rental prepayments (S6, #7): "Adelantar
+/// cuotas" and "Pagado hasta" on the rental, the "Alquileres adelantados"
+/// line of the day's cash, the push of `rental_prepayments` and
+/// `rental_prepayment_cancellations` and their download. Off by default in
+/// every build until the server that accepts them is in production; only
+/// `--dart-define=RENTAL_PREPAYMENTS=true` turns it on. Off, nothing is
+/// queued, pushed or stored. Tests override it.
+final rentalPrepaymentsEnabledProvider = Provider<bool>(
+  (ref) => rentalPrepaymentsEnabled,
+);

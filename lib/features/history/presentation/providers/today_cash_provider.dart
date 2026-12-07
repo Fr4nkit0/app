@@ -19,15 +19,38 @@ final cashCollectedTodayProvider = StreamProvider.autoDispose<int>(
       .watchCashCollected(ref.watch(clockProvider)()),
 );
 
-/// The day's cash to hand in (S2, #16): only with the driver expenses flag
-/// on, and null until both the payments and the expenses were read.
+/// Today's cash rental prepayments that are not cancelled, in whole pesos
+/// (S6, #7).
+final cashRentalPrepaymentsTodayProvider = StreamProvider.autoDispose<int>(
+  (ref) => ref
+      .watch(dayCashRepositoryProvider)
+      .watchCashRentalPrepayments(ref.watch(clockProvider)()),
+);
+
+/// The day's cash to hand in (S2, #16; S6, #7): only with the driver
+/// expenses or the rental prepayments flag on, each adding its own part,
+/// and null until every part it needs was read.
 final todayCashProvider = Provider.autoDispose<DayCash?>((ref) {
-  if (!ref.watch(driverExpensesEnabledProvider)) return null;
+  final expensesOn = ref.watch(driverExpensesEnabledProvider);
+  final prepaymentsOn = ref.watch(rentalPrepaymentsEnabledProvider);
+  if (!expensesOn && !prepaymentsOn) return null;
   final collected = ref.watch(cashCollectedTodayProvider).value;
-  final expenses = ref.watch(todayDriverExpensesProvider).value;
-  if (collected == null || expenses == null) return null;
+  if (collected == null) return null;
+  var expenses = 0;
+  if (expensesOn) {
+    final spent = ref.watch(todayDriverExpensesProvider).value;
+    if (spent == null) return null;
+    expenses = countedExpensesTotal(spent);
+  }
+  int? prepaid;
+  if (prepaymentsOn) {
+    prepaid = ref.watch(cashRentalPrepaymentsTodayProvider).value;
+    if (prepaid == null) return null;
+  }
   return DayCash(
     collected: collected,
-    expenses: countedExpensesTotal(expenses),
+    expenses: expenses,
+    rentalPrepayments: prepaid,
+    showsExpenses: expensesOn,
   );
 });

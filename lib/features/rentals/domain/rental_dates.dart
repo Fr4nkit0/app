@@ -16,6 +16,11 @@ DateTime _addMonths(DateTime from, int months, int day) {
   );
 }
 
+/// [day] of the month [months] after [from]'s, clamped to that month's
+/// last day: the charge day of a later period (S6, #7).
+DateTime addMonthsOnDay(DateTime from, int months, int day) =>
+    _addMonths(from, months, day);
+
 /// The first charge of a rental started on [startedOn]: the same day next
 /// month, clamped to the end of the month (S17 a).
 String sameDayNextMonth(DateTime startedOn) =>

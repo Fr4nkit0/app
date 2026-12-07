@@ -22,6 +22,7 @@ import 'pull/product_credit_applier.dart';
 import 'pull/product_inclusion_applier.dart';
 import 'pull/pull_applier.dart';
 import 'pull/rental_delivery_applier.dart';
+import 'pull/rental_prepayment_applier.dart';
 import 'pull/route_applier.dart';
 import 'pull/sale_applier.dart';
 import 'pull/server_ids.dart';
@@ -46,12 +47,13 @@ class SyncService {
     DateTime Function()? today,
     this.rentalDeliveries = rentalDeliveriesEnabled,
     this.driverExpenses = false,
+    this.rentalPrepayments = false,
   }) : _today = today ?? DateTime.now,
        _catalogs = CatalogsApplier(_db),
        _products = ProductApplier(_db),
        _inclusions = ProductInclusionApplier(_db),
        _productCredits = ProductCreditApplier(_db),
-       _rentals = CustomerRentalApplier(_db),
+       _rentals = CustomerRentalApplier(_db, prepayments: rentalPrepayments),
        _customers = CustomerApplier(_db),
        _addresses = AddressApplier(_db),
        _preferences = PreferenceApplier(_db),
@@ -73,7 +75,8 @@ class SyncService {
          today: today ?? DateTime.now,
        ),
        _containerLoads = TruckContainerLoadApplier(_db),
-       _driverExpenses = DriverExpenseApplier(_db);
+       _driverExpenses = DriverExpenseApplier(_db),
+       _rentalPrepayments = RentalPrepaymentApplier(_db);
 
   static const pullCursorKey = 'pull_cursor';
 
@@ -88,6 +91,13 @@ class SyncService {
   /// `driver_expense_cancellations`. Off, they are ignored even when the
   /// server sends them.
   final bool driverExpenses;
+
+  /// Whether rental prepayments are downloaded (S6, #7): the rentals'
+  /// `prepaid_periods`, `paid_until` and `next_due_on`, the bootstrap's and
+  /// the pull's `rental_prepayments` and the pull's
+  /// `rental_prepayment_cancellations`. Off, they are ignored even when the
+  /// server sends them.
+  final bool rentalPrepayments;
 
   final Dio _dio;
   final AppDatabase _db;
@@ -113,6 +123,7 @@ class SyncService {
   final TruckInventoryApplier _truckInventory;
   final TruckContainerLoadApplier _containerLoads;
   final DriverExpenseApplier _driverExpenses;
+  final RentalPrepaymentApplier _rentalPrepayments;
 
   /// Appliers of the incremental pull in dependency order: a row is applied
   /// after the rows it references. Cancellations go before the balances and
@@ -130,6 +141,8 @@ class SyncService {
     _inclusions,
     _productCredits,
     _rentals,
+    // After the rentals they belong to (S6, #7).
+    if (rentalPrepayments) _rentalPrepayments,
     _routes,
     _stops,
     _truckInventory,
@@ -201,6 +214,10 @@ class SyncService {
         );
       }
       await _inclusions.store(jsonList(data['product_inclusions']), context);
+      // After the customers' rentals they belong to (S6, #7).
+      if (rentalPrepayments) {
+        await _rentalPrepayments.storeAll(jsonList(data['rental_prepayments']));
+      }
       final route = data['route'] as Json?;
       if (route != null) {
         final routeId = await _routes.upsert(route, context);
@@ -306,5 +323,6 @@ final syncServiceProvider = Provider<SyncService>((ref) {
     today: ref.watch(clockProvider),
     rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
     driverExpenses: ref.watch(driverExpensesEnabledProvider),
+    rentalPrepayments: ref.watch(rentalPrepaymentsEnabledProvider),
   );
 });

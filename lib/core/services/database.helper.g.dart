@@ -18073,6 +18073,39 @@ class $CustomerRentalTableTable extends CustomerRentalTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _prepaidPeriodsMeta = const VerificationMeta(
+    'prepaidPeriods',
+  );
+  @override
+  late final GeneratedColumn<int> prepaidPeriods = GeneratedColumn<int>(
+    'prepaid_periods',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paidUntilMeta = const VerificationMeta(
+    'paidUntil',
+  );
+  @override
+  late final GeneratedColumn<String> paidUntil = GeneratedColumn<String>(
+    'paid_until',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nextDueOnMeta = const VerificationMeta(
+    'nextDueOn',
+  );
+  @override
+  late final GeneratedColumn<String> nextDueOn = GeneratedColumn<String>(
+    'next_due_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -18092,6 +18125,9 @@ class $CustomerRentalTableTable extends CustomerRentalTable
     unitFee,
     chargeDay,
     lastCharges,
+    prepaidPeriods,
+    paidUntil,
+    nextDueOn,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -18223,6 +18259,27 @@ class $CustomerRentalTableTable extends CustomerRentalTable
         ),
       );
     }
+    if (data.containsKey('prepaid_periods')) {
+      context.handle(
+        _prepaidPeriodsMeta,
+        prepaidPeriods.isAcceptableOrUnknown(
+          data['prepaid_periods']!,
+          _prepaidPeriodsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('paid_until')) {
+      context.handle(
+        _paidUntilMeta,
+        paidUntil.isAcceptableOrUnknown(data['paid_until']!, _paidUntilMeta),
+      );
+    }
+    if (data.containsKey('next_due_on')) {
+      context.handle(
+        _nextDueOnMeta,
+        nextDueOn.isAcceptableOrUnknown(data['next_due_on']!, _nextDueOnMeta),
+      );
+    }
     return context;
   }
 
@@ -18303,6 +18360,18 @@ class $CustomerRentalTableTable extends CustomerRentalTable
         DriftSqlType.string,
         data['${effectivePrefix}last_charges'],
       ),
+      prepaidPeriods: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}prepaid_periods'],
+      ),
+      paidUntil: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}paid_until'],
+      ),
+      nextDueOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}next_due_on'],
+      ),
     );
   }
 
@@ -18353,6 +18422,18 @@ class CustomerRentalTableData extends DataClass
   /// The last charges (max 3) as a JSON list of
   /// `{"period_start": "YYYY-MM-DD", "amount": <whole pesos>}`.
   final String? lastCharges;
+
+  /// Periods paid ahead the server holds and has not used yet (S6, #7);
+  /// null from a server that does not send it.
+  final int? prepaidPeriods;
+
+  /// 'YYYY-MM-DD' up to which the server counts the rental paid (S6, #7);
+  /// null without prepaid periods or from a server that does not send it.
+  final String? paidUntil;
+
+  /// 'YYYY-MM-DD' of the first charge not covered by prepaid periods (S6,
+  /// #7); null from a server that does not send it.
+  final String? nextDueOn;
   const CustomerRentalTableData({
     required this.createdAt,
     required this.lastModifiedDate,
@@ -18371,6 +18452,9 @@ class CustomerRentalTableData extends DataClass
     this.unitFee,
     this.chargeDay,
     this.lastCharges,
+    this.prepaidPeriods,
+    this.paidUntil,
+    this.nextDueOn,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -18412,6 +18496,15 @@ class CustomerRentalTableData extends DataClass
     if (!nullToAbsent || lastCharges != null) {
       map['last_charges'] = Variable<String>(lastCharges);
     }
+    if (!nullToAbsent || prepaidPeriods != null) {
+      map['prepaid_periods'] = Variable<int>(prepaidPeriods);
+    }
+    if (!nullToAbsent || paidUntil != null) {
+      map['paid_until'] = Variable<String>(paidUntil);
+    }
+    if (!nullToAbsent || nextDueOn != null) {
+      map['next_due_on'] = Variable<String>(nextDueOn);
+    }
     return map;
   }
 
@@ -18452,6 +18545,15 @@ class CustomerRentalTableData extends DataClass
       lastCharges: lastCharges == null && nullToAbsent
           ? const Value.absent()
           : Value(lastCharges),
+      prepaidPeriods: prepaidPeriods == null && nullToAbsent
+          ? const Value.absent()
+          : Value(prepaidPeriods),
+      paidUntil: paidUntil == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paidUntil),
+      nextDueOn: nextDueOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextDueOn),
     );
   }
 
@@ -18478,6 +18580,9 @@ class CustomerRentalTableData extends DataClass
       unitFee: serializer.fromJson<int?>(json['unitFee']),
       chargeDay: serializer.fromJson<int?>(json['chargeDay']),
       lastCharges: serializer.fromJson<String?>(json['lastCharges']),
+      prepaidPeriods: serializer.fromJson<int?>(json['prepaidPeriods']),
+      paidUntil: serializer.fromJson<String?>(json['paidUntil']),
+      nextDueOn: serializer.fromJson<String?>(json['nextDueOn']),
     );
   }
   @override
@@ -18501,6 +18606,9 @@ class CustomerRentalTableData extends DataClass
       'unitFee': serializer.toJson<int?>(unitFee),
       'chargeDay': serializer.toJson<int?>(chargeDay),
       'lastCharges': serializer.toJson<String?>(lastCharges),
+      'prepaidPeriods': serializer.toJson<int?>(prepaidPeriods),
+      'paidUntil': serializer.toJson<String?>(paidUntil),
+      'nextDueOn': serializer.toJson<String?>(nextDueOn),
     };
   }
 
@@ -18522,6 +18630,9 @@ class CustomerRentalTableData extends DataClass
     Value<int?> unitFee = const Value.absent(),
     Value<int?> chargeDay = const Value.absent(),
     Value<String?> lastCharges = const Value.absent(),
+    Value<int?> prepaidPeriods = const Value.absent(),
+    Value<String?> paidUntil = const Value.absent(),
+    Value<String?> nextDueOn = const Value.absent(),
   }) => CustomerRentalTableData(
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
@@ -18540,6 +18651,11 @@ class CustomerRentalTableData extends DataClass
     unitFee: unitFee.present ? unitFee.value : this.unitFee,
     chargeDay: chargeDay.present ? chargeDay.value : this.chargeDay,
     lastCharges: lastCharges.present ? lastCharges.value : this.lastCharges,
+    prepaidPeriods: prepaidPeriods.present
+        ? prepaidPeriods.value
+        : this.prepaidPeriods,
+    paidUntil: paidUntil.present ? paidUntil.value : this.paidUntil,
+    nextDueOn: nextDueOn.present ? nextDueOn.value : this.nextDueOn,
   );
   CustomerRentalTableData copyWithCompanion(CustomerRentalTableCompanion data) {
     return CustomerRentalTableData(
@@ -18570,6 +18686,11 @@ class CustomerRentalTableData extends DataClass
       lastCharges: data.lastCharges.present
           ? data.lastCharges.value
           : this.lastCharges,
+      prepaidPeriods: data.prepaidPeriods.present
+          ? data.prepaidPeriods.value
+          : this.prepaidPeriods,
+      paidUntil: data.paidUntil.present ? data.paidUntil.value : this.paidUntil,
+      nextDueOn: data.nextDueOn.present ? data.nextDueOn.value : this.nextDueOn,
     );
   }
 
@@ -18592,7 +18713,10 @@ class CustomerRentalTableData extends DataClass
           ..write('quantity: $quantity, ')
           ..write('unitFee: $unitFee, ')
           ..write('chargeDay: $chargeDay, ')
-          ..write('lastCharges: $lastCharges')
+          ..write('lastCharges: $lastCharges, ')
+          ..write('prepaidPeriods: $prepaidPeriods, ')
+          ..write('paidUntil: $paidUntil, ')
+          ..write('nextDueOn: $nextDueOn')
           ..write(')'))
         .toString();
   }
@@ -18616,6 +18740,9 @@ class CustomerRentalTableData extends DataClass
     unitFee,
     chargeDay,
     lastCharges,
+    prepaidPeriods,
+    paidUntil,
+    nextDueOn,
   );
   @override
   bool operator ==(Object other) =>
@@ -18637,7 +18764,10 @@ class CustomerRentalTableData extends DataClass
           other.quantity == this.quantity &&
           other.unitFee == this.unitFee &&
           other.chargeDay == this.chargeDay &&
-          other.lastCharges == this.lastCharges);
+          other.lastCharges == this.lastCharges &&
+          other.prepaidPeriods == this.prepaidPeriods &&
+          other.paidUntil == this.paidUntil &&
+          other.nextDueOn == this.nextDueOn);
 }
 
 class CustomerRentalTableCompanion
@@ -18659,6 +18789,9 @@ class CustomerRentalTableCompanion
   final Value<int?> unitFee;
   final Value<int?> chargeDay;
   final Value<String?> lastCharges;
+  final Value<int?> prepaidPeriods;
+  final Value<String?> paidUntil;
+  final Value<String?> nextDueOn;
   final Value<int> rowid;
   const CustomerRentalTableCompanion({
     this.createdAt = const Value.absent(),
@@ -18678,6 +18811,9 @@ class CustomerRentalTableCompanion
     this.unitFee = const Value.absent(),
     this.chargeDay = const Value.absent(),
     this.lastCharges = const Value.absent(),
+    this.prepaidPeriods = const Value.absent(),
+    this.paidUntil = const Value.absent(),
+    this.nextDueOn = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CustomerRentalTableCompanion.insert({
@@ -18698,6 +18834,9 @@ class CustomerRentalTableCompanion
     this.unitFee = const Value.absent(),
     this.chargeDay = const Value.absent(),
     this.lastCharges = const Value.absent(),
+    this.prepaidPeriods = const Value.absent(),
+    this.paidUntil = const Value.absent(),
+    this.nextDueOn = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : customerId = Value(customerId),
        productId = Value(productId);
@@ -18719,6 +18858,9 @@ class CustomerRentalTableCompanion
     Expression<int>? unitFee,
     Expression<int>? chargeDay,
     Expression<String>? lastCharges,
+    Expression<int>? prepaidPeriods,
+    Expression<String>? paidUntil,
+    Expression<String>? nextDueOn,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -18739,6 +18881,9 @@ class CustomerRentalTableCompanion
       if (unitFee != null) 'unit_fee': unitFee,
       if (chargeDay != null) 'charge_day': chargeDay,
       if (lastCharges != null) 'last_charges': lastCharges,
+      if (prepaidPeriods != null) 'prepaid_periods': prepaidPeriods,
+      if (paidUntil != null) 'paid_until': paidUntil,
+      if (nextDueOn != null) 'next_due_on': nextDueOn,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -18761,6 +18906,9 @@ class CustomerRentalTableCompanion
     Value<int?>? unitFee,
     Value<int?>? chargeDay,
     Value<String?>? lastCharges,
+    Value<int?>? prepaidPeriods,
+    Value<String?>? paidUntil,
+    Value<String?>? nextDueOn,
     Value<int>? rowid,
   }) {
     return CustomerRentalTableCompanion(
@@ -18781,6 +18929,9 @@ class CustomerRentalTableCompanion
       unitFee: unitFee ?? this.unitFee,
       chargeDay: chargeDay ?? this.chargeDay,
       lastCharges: lastCharges ?? this.lastCharges,
+      prepaidPeriods: prepaidPeriods ?? this.prepaidPeriods,
+      paidUntil: paidUntil ?? this.paidUntil,
+      nextDueOn: nextDueOn ?? this.nextDueOn,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -18839,6 +18990,15 @@ class CustomerRentalTableCompanion
     if (lastCharges.present) {
       map['last_charges'] = Variable<String>(lastCharges.value);
     }
+    if (prepaidPeriods.present) {
+      map['prepaid_periods'] = Variable<int>(prepaidPeriods.value);
+    }
+    if (paidUntil.present) {
+      map['paid_until'] = Variable<String>(paidUntil.value);
+    }
+    if (nextDueOn.present) {
+      map['next_due_on'] = Variable<String>(nextDueOn.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -18865,6 +19025,9 @@ class CustomerRentalTableCompanion
           ..write('unitFee: $unitFee, ')
           ..write('chargeDay: $chargeDay, ')
           ..write('lastCharges: $lastCharges, ')
+          ..write('prepaidPeriods: $prepaidPeriods, ')
+          ..write('paidUntil: $paidUntil, ')
+          ..write('nextDueOn: $nextDueOn, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -21693,6 +21856,1018 @@ class DriverExpenseTableCompanion
   }
 }
 
+class $RentalPrepaymentTableTable extends RentalPrepaymentTable
+    with TableInfo<$RentalPrepaymentTableTable, RentalPrepaymentTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RentalPrepaymentTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _lastModifiedDateMeta = const VerificationMeta(
+    'lastModifiedDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastModifiedDate =
+      GeneratedColumn<DateTime>(
+        'last_modified_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+        defaultValue: currentDateAndTime,
+      );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<int> serverId = GeneratedColumn<int>(
+    'server_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _prepaymentIdMeta = const VerificationMeta(
+    'prepaymentId',
+  );
+  @override
+  late final GeneratedColumn<String> prepaymentId = GeneratedColumn<String>(
+    'prepayment_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: () => uuid.v4(),
+  );
+  static const VerificationMeta _rentalIdMeta = const VerificationMeta(
+    'rentalId',
+  );
+  @override
+  late final GeneratedColumn<String> rentalId = GeneratedColumn<String>(
+    'rental_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _customerIdMeta = const VerificationMeta(
+    'customerId',
+  );
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+    'customer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _periodsMeta = const VerificationMeta(
+    'periods',
+  );
+  @override
+  late final GeneratedColumn<int> periods = GeneratedColumn<int>(
+    'periods',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _periodFeeMeta = const VerificationMeta(
+    'periodFee',
+  );
+  @override
+  late final GeneratedColumn<int> periodFee = GeneratedColumn<int>(
+    'period_fee',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountMeta = const VerificationMeta('amount');
+  @override
+  late final GeneratedColumn<int> amount = GeneratedColumn<int>(
+    'amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _paymentMethodMeta = const VerificationMeta(
+    'paymentMethod',
+  );
+  @override
+  late final GeneratedColumn<String> paymentMethod = GeneratedColumn<String>(
+    'payment_method',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _transferDateMeta = const VerificationMeta(
+    'transferDate',
+  );
+  @override
+  late final GeneratedColumn<String> transferDate = GeneratedColumn<String>(
+    'transfer_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _visitIdMeta = const VerificationMeta(
+    'visitId',
+  );
+  @override
+  late final GeneratedColumn<String> visitId = GeneratedColumn<String>(
+    'visit_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recordedAtMeta = const VerificationMeta(
+    'recordedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> recordedAt = GeneratedColumn<DateTime>(
+    'recorded_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _consumedPeriodsMeta = const VerificationMeta(
+    'consumedPeriods',
+  );
+  @override
+  late final GeneratedColumn<int> consumedPeriods = GeneratedColumn<int>(
+    'consumed_periods',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _cancelledAtMeta = const VerificationMeta(
+    'cancelledAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> cancelledAt = GeneratedColumn<DateTime>(
+    'cancelled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cancellationReasonMeta =
+      const VerificationMeta('cancellationReason');
+  @override
+  late final GeneratedColumn<String> cancellationReason =
+      GeneratedColumn<String>(
+        'cancellation_reason',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    prepaymentId,
+    rentalId,
+    customerId,
+    periods,
+    periodFee,
+    amount,
+    paymentMethod,
+    transferDate,
+    visitId,
+    recordedAt,
+    consumedPeriods,
+    cancelledAt,
+    cancellationReason,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'rental_prepayments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RentalPrepaymentTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('last_modified_date')) {
+      context.handle(
+        _lastModifiedDateMeta,
+        lastModifiedDate.isAcceptableOrUnknown(
+          data['last_modified_date']!,
+          _lastModifiedDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('prepayment_id')) {
+      context.handle(
+        _prepaymentIdMeta,
+        prepaymentId.isAcceptableOrUnknown(
+          data['prepayment_id']!,
+          _prepaymentIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rental_id')) {
+      context.handle(
+        _rentalIdMeta,
+        rentalId.isAcceptableOrUnknown(data['rental_id']!, _rentalIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rentalIdMeta);
+    }
+    if (data.containsKey('customer_id')) {
+      context.handle(
+        _customerIdMeta,
+        customerId.isAcceptableOrUnknown(data['customer_id']!, _customerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_customerIdMeta);
+    }
+    if (data.containsKey('periods')) {
+      context.handle(
+        _periodsMeta,
+        periods.isAcceptableOrUnknown(data['periods']!, _periodsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_periodsMeta);
+    }
+    if (data.containsKey('period_fee')) {
+      context.handle(
+        _periodFeeMeta,
+        periodFee.isAcceptableOrUnknown(data['period_fee']!, _periodFeeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_periodFeeMeta);
+    }
+    if (data.containsKey('amount')) {
+      context.handle(
+        _amountMeta,
+        amount.isAcceptableOrUnknown(data['amount']!, _amountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMeta);
+    }
+    if (data.containsKey('payment_method')) {
+      context.handle(
+        _paymentMethodMeta,
+        paymentMethod.isAcceptableOrUnknown(
+          data['payment_method']!,
+          _paymentMethodMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_paymentMethodMeta);
+    }
+    if (data.containsKey('transfer_date')) {
+      context.handle(
+        _transferDateMeta,
+        transferDate.isAcceptableOrUnknown(
+          data['transfer_date']!,
+          _transferDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('visit_id')) {
+      context.handle(
+        _visitIdMeta,
+        visitId.isAcceptableOrUnknown(data['visit_id']!, _visitIdMeta),
+      );
+    }
+    if (data.containsKey('recorded_at')) {
+      context.handle(
+        _recordedAtMeta,
+        recordedAt.isAcceptableOrUnknown(data['recorded_at']!, _recordedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_recordedAtMeta);
+    }
+    if (data.containsKey('consumed_periods')) {
+      context.handle(
+        _consumedPeriodsMeta,
+        consumedPeriods.isAcceptableOrUnknown(
+          data['consumed_periods']!,
+          _consumedPeriodsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cancelled_at')) {
+      context.handle(
+        _cancelledAtMeta,
+        cancelledAt.isAcceptableOrUnknown(
+          data['cancelled_at']!,
+          _cancelledAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cancellation_reason')) {
+      context.handle(
+        _cancellationReasonMeta,
+        cancellationReason.isAcceptableOrUnknown(
+          data['cancellation_reason']!,
+          _cancellationReasonMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {prepaymentId};
+  @override
+  RentalPrepaymentTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RentalPrepaymentTableData(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      lastModifiedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_modified_date'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_id'],
+      ),
+      prepaymentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prepayment_id'],
+      )!,
+      rentalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rental_id'],
+      )!,
+      customerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_id'],
+      )!,
+      periods: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}periods'],
+      )!,
+      periodFee: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}period_fee'],
+      )!,
+      amount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount'],
+      )!,
+      paymentMethod: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payment_method'],
+      )!,
+      transferDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transfer_date'],
+      ),
+      visitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}visit_id'],
+      ),
+      recordedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}recorded_at'],
+      )!,
+      consumedPeriods: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}consumed_periods'],
+      )!,
+      cancelledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}cancelled_at'],
+      ),
+      cancellationReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cancellation_reason'],
+      ),
+    );
+  }
+
+  @override
+  $RentalPrepaymentTableTable createAlias(String alias) {
+    return $RentalPrepaymentTableTable(attachedDatabase, alias);
+  }
+}
+
+class RentalPrepaymentTableData extends DataClass
+    implements Insertable<RentalPrepaymentTableData> {
+  final DateTime createdAt;
+  final DateTime lastModifiedDate;
+  final bool enabled;
+  final int? serverId;
+  final String prepaymentId;
+
+  /// Local id of the rental (`customer_rentals.rental_id`).
+  final String rentalId;
+  final String customerId;
+
+  /// 1..12.
+  final int periods;
+
+  /// Whole pesos of one period, locked when it was paid.
+  final int periodFee;
+
+  /// Whole pesos: [periods] × [periodFee].
+  final int amount;
+
+  /// `CASH` or `TRANSFER` (RentalPrepaymentMethod wire name).
+  final String paymentMethod;
+
+  /// 'YYYY-MM-DD' of a transfer (S1, #15); null on cash.
+  final String? transferDate;
+
+  /// The visit (or stop being visited) it was recorded in, if any.
+  final String? visitId;
+  final DateTime recordedAt;
+
+  /// Periods the server already used; it can be cancelled only at 0 (D9).
+  final int consumedPeriods;
+  final DateTime? cancelledAt;
+  final String? cancellationReason;
+  const RentalPrepaymentTableData({
+    required this.createdAt,
+    required this.lastModifiedDate,
+    required this.enabled,
+    this.serverId,
+    required this.prepaymentId,
+    required this.rentalId,
+    required this.customerId,
+    required this.periods,
+    required this.periodFee,
+    required this.amount,
+    required this.paymentMethod,
+    this.transferDate,
+    this.visitId,
+    required this.recordedAt,
+    required this.consumedPeriods,
+    this.cancelledAt,
+    this.cancellationReason,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['last_modified_date'] = Variable<DateTime>(lastModifiedDate);
+    map['enabled'] = Variable<bool>(enabled);
+    if (!nullToAbsent || serverId != null) {
+      map['server_id'] = Variable<int>(serverId);
+    }
+    map['prepayment_id'] = Variable<String>(prepaymentId);
+    map['rental_id'] = Variable<String>(rentalId);
+    map['customer_id'] = Variable<String>(customerId);
+    map['periods'] = Variable<int>(periods);
+    map['period_fee'] = Variable<int>(periodFee);
+    map['amount'] = Variable<int>(amount);
+    map['payment_method'] = Variable<String>(paymentMethod);
+    if (!nullToAbsent || transferDate != null) {
+      map['transfer_date'] = Variable<String>(transferDate);
+    }
+    if (!nullToAbsent || visitId != null) {
+      map['visit_id'] = Variable<String>(visitId);
+    }
+    map['recorded_at'] = Variable<DateTime>(recordedAt);
+    map['consumed_periods'] = Variable<int>(consumedPeriods);
+    if (!nullToAbsent || cancelledAt != null) {
+      map['cancelled_at'] = Variable<DateTime>(cancelledAt);
+    }
+    if (!nullToAbsent || cancellationReason != null) {
+      map['cancellation_reason'] = Variable<String>(cancellationReason);
+    }
+    return map;
+  }
+
+  RentalPrepaymentTableCompanion toCompanion(bool nullToAbsent) {
+    return RentalPrepaymentTableCompanion(
+      createdAt: Value(createdAt),
+      lastModifiedDate: Value(lastModifiedDate),
+      enabled: Value(enabled),
+      serverId: serverId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverId),
+      prepaymentId: Value(prepaymentId),
+      rentalId: Value(rentalId),
+      customerId: Value(customerId),
+      periods: Value(periods),
+      periodFee: Value(periodFee),
+      amount: Value(amount),
+      paymentMethod: Value(paymentMethod),
+      transferDate: transferDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(transferDate),
+      visitId: visitId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(visitId),
+      recordedAt: Value(recordedAt),
+      consumedPeriods: Value(consumedPeriods),
+      cancelledAt: cancelledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelledAt),
+      cancellationReason: cancellationReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancellationReason),
+    );
+  }
+
+  factory RentalPrepaymentTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RentalPrepaymentTableData(
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      lastModifiedDate: serializer.fromJson<DateTime>(json['lastModifiedDate']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      serverId: serializer.fromJson<int?>(json['serverId']),
+      prepaymentId: serializer.fromJson<String>(json['prepaymentId']),
+      rentalId: serializer.fromJson<String>(json['rentalId']),
+      customerId: serializer.fromJson<String>(json['customerId']),
+      periods: serializer.fromJson<int>(json['periods']),
+      periodFee: serializer.fromJson<int>(json['periodFee']),
+      amount: serializer.fromJson<int>(json['amount']),
+      paymentMethod: serializer.fromJson<String>(json['paymentMethod']),
+      transferDate: serializer.fromJson<String?>(json['transferDate']),
+      visitId: serializer.fromJson<String?>(json['visitId']),
+      recordedAt: serializer.fromJson<DateTime>(json['recordedAt']),
+      consumedPeriods: serializer.fromJson<int>(json['consumedPeriods']),
+      cancelledAt: serializer.fromJson<DateTime?>(json['cancelledAt']),
+      cancellationReason: serializer.fromJson<String?>(
+        json['cancellationReason'],
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'lastModifiedDate': serializer.toJson<DateTime>(lastModifiedDate),
+      'enabled': serializer.toJson<bool>(enabled),
+      'serverId': serializer.toJson<int?>(serverId),
+      'prepaymentId': serializer.toJson<String>(prepaymentId),
+      'rentalId': serializer.toJson<String>(rentalId),
+      'customerId': serializer.toJson<String>(customerId),
+      'periods': serializer.toJson<int>(periods),
+      'periodFee': serializer.toJson<int>(periodFee),
+      'amount': serializer.toJson<int>(amount),
+      'paymentMethod': serializer.toJson<String>(paymentMethod),
+      'transferDate': serializer.toJson<String?>(transferDate),
+      'visitId': serializer.toJson<String?>(visitId),
+      'recordedAt': serializer.toJson<DateTime>(recordedAt),
+      'consumedPeriods': serializer.toJson<int>(consumedPeriods),
+      'cancelledAt': serializer.toJson<DateTime?>(cancelledAt),
+      'cancellationReason': serializer.toJson<String?>(cancellationReason),
+    };
+  }
+
+  RentalPrepaymentTableData copyWith({
+    DateTime? createdAt,
+    DateTime? lastModifiedDate,
+    bool? enabled,
+    Value<int?> serverId = const Value.absent(),
+    String? prepaymentId,
+    String? rentalId,
+    String? customerId,
+    int? periods,
+    int? periodFee,
+    int? amount,
+    String? paymentMethod,
+    Value<String?> transferDate = const Value.absent(),
+    Value<String?> visitId = const Value.absent(),
+    DateTime? recordedAt,
+    int? consumedPeriods,
+    Value<DateTime?> cancelledAt = const Value.absent(),
+    Value<String?> cancellationReason = const Value.absent(),
+  }) => RentalPrepaymentTableData(
+    createdAt: createdAt ?? this.createdAt,
+    lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+    enabled: enabled ?? this.enabled,
+    serverId: serverId.present ? serverId.value : this.serverId,
+    prepaymentId: prepaymentId ?? this.prepaymentId,
+    rentalId: rentalId ?? this.rentalId,
+    customerId: customerId ?? this.customerId,
+    periods: periods ?? this.periods,
+    periodFee: periodFee ?? this.periodFee,
+    amount: amount ?? this.amount,
+    paymentMethod: paymentMethod ?? this.paymentMethod,
+    transferDate: transferDate.present ? transferDate.value : this.transferDate,
+    visitId: visitId.present ? visitId.value : this.visitId,
+    recordedAt: recordedAt ?? this.recordedAt,
+    consumedPeriods: consumedPeriods ?? this.consumedPeriods,
+    cancelledAt: cancelledAt.present ? cancelledAt.value : this.cancelledAt,
+    cancellationReason: cancellationReason.present
+        ? cancellationReason.value
+        : this.cancellationReason,
+  );
+  RentalPrepaymentTableData copyWithCompanion(
+    RentalPrepaymentTableCompanion data,
+  ) {
+    return RentalPrepaymentTableData(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      lastModifiedDate: data.lastModifiedDate.present
+          ? data.lastModifiedDate.value
+          : this.lastModifiedDate,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      prepaymentId: data.prepaymentId.present
+          ? data.prepaymentId.value
+          : this.prepaymentId,
+      rentalId: data.rentalId.present ? data.rentalId.value : this.rentalId,
+      customerId: data.customerId.present
+          ? data.customerId.value
+          : this.customerId,
+      periods: data.periods.present ? data.periods.value : this.periods,
+      periodFee: data.periodFee.present ? data.periodFee.value : this.periodFee,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      paymentMethod: data.paymentMethod.present
+          ? data.paymentMethod.value
+          : this.paymentMethod,
+      transferDate: data.transferDate.present
+          ? data.transferDate.value
+          : this.transferDate,
+      visitId: data.visitId.present ? data.visitId.value : this.visitId,
+      recordedAt: data.recordedAt.present
+          ? data.recordedAt.value
+          : this.recordedAt,
+      consumedPeriods: data.consumedPeriods.present
+          ? data.consumedPeriods.value
+          : this.consumedPeriods,
+      cancelledAt: data.cancelledAt.present
+          ? data.cancelledAt.value
+          : this.cancelledAt,
+      cancellationReason: data.cancellationReason.present
+          ? data.cancellationReason.value
+          : this.cancellationReason,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RentalPrepaymentTableData(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('prepaymentId: $prepaymentId, ')
+          ..write('rentalId: $rentalId, ')
+          ..write('customerId: $customerId, ')
+          ..write('periods: $periods, ')
+          ..write('periodFee: $periodFee, ')
+          ..write('amount: $amount, ')
+          ..write('paymentMethod: $paymentMethod, ')
+          ..write('transferDate: $transferDate, ')
+          ..write('visitId: $visitId, ')
+          ..write('recordedAt: $recordedAt, ')
+          ..write('consumedPeriods: $consumedPeriods, ')
+          ..write('cancelledAt: $cancelledAt, ')
+          ..write('cancellationReason: $cancellationReason')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    lastModifiedDate,
+    enabled,
+    serverId,
+    prepaymentId,
+    rentalId,
+    customerId,
+    periods,
+    periodFee,
+    amount,
+    paymentMethod,
+    transferDate,
+    visitId,
+    recordedAt,
+    consumedPeriods,
+    cancelledAt,
+    cancellationReason,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RentalPrepaymentTableData &&
+          other.createdAt == this.createdAt &&
+          other.lastModifiedDate == this.lastModifiedDate &&
+          other.enabled == this.enabled &&
+          other.serverId == this.serverId &&
+          other.prepaymentId == this.prepaymentId &&
+          other.rentalId == this.rentalId &&
+          other.customerId == this.customerId &&
+          other.periods == this.periods &&
+          other.periodFee == this.periodFee &&
+          other.amount == this.amount &&
+          other.paymentMethod == this.paymentMethod &&
+          other.transferDate == this.transferDate &&
+          other.visitId == this.visitId &&
+          other.recordedAt == this.recordedAt &&
+          other.consumedPeriods == this.consumedPeriods &&
+          other.cancelledAt == this.cancelledAt &&
+          other.cancellationReason == this.cancellationReason);
+}
+
+class RentalPrepaymentTableCompanion
+    extends UpdateCompanion<RentalPrepaymentTableData> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> lastModifiedDate;
+  final Value<bool> enabled;
+  final Value<int?> serverId;
+  final Value<String> prepaymentId;
+  final Value<String> rentalId;
+  final Value<String> customerId;
+  final Value<int> periods;
+  final Value<int> periodFee;
+  final Value<int> amount;
+  final Value<String> paymentMethod;
+  final Value<String?> transferDate;
+  final Value<String?> visitId;
+  final Value<DateTime> recordedAt;
+  final Value<int> consumedPeriods;
+  final Value<DateTime?> cancelledAt;
+  final Value<String?> cancellationReason;
+  final Value<int> rowid;
+  const RentalPrepaymentTableCompanion({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.prepaymentId = const Value.absent(),
+    this.rentalId = const Value.absent(),
+    this.customerId = const Value.absent(),
+    this.periods = const Value.absent(),
+    this.periodFee = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.paymentMethod = const Value.absent(),
+    this.transferDate = const Value.absent(),
+    this.visitId = const Value.absent(),
+    this.recordedAt = const Value.absent(),
+    this.consumedPeriods = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
+    this.cancellationReason = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RentalPrepaymentTableCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.lastModifiedDate = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.prepaymentId = const Value.absent(),
+    required String rentalId,
+    required String customerId,
+    required int periods,
+    required int periodFee,
+    required int amount,
+    required String paymentMethod,
+    this.transferDate = const Value.absent(),
+    this.visitId = const Value.absent(),
+    required DateTime recordedAt,
+    this.consumedPeriods = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
+    this.cancellationReason = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : rentalId = Value(rentalId),
+       customerId = Value(customerId),
+       periods = Value(periods),
+       periodFee = Value(periodFee),
+       amount = Value(amount),
+       paymentMethod = Value(paymentMethod),
+       recordedAt = Value(recordedAt);
+  static Insertable<RentalPrepaymentTableData> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? lastModifiedDate,
+    Expression<bool>? enabled,
+    Expression<int>? serverId,
+    Expression<String>? prepaymentId,
+    Expression<String>? rentalId,
+    Expression<String>? customerId,
+    Expression<int>? periods,
+    Expression<int>? periodFee,
+    Expression<int>? amount,
+    Expression<String>? paymentMethod,
+    Expression<String>? transferDate,
+    Expression<String>? visitId,
+    Expression<DateTime>? recordedAt,
+    Expression<int>? consumedPeriods,
+    Expression<DateTime>? cancelledAt,
+    Expression<String>? cancellationReason,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (lastModifiedDate != null) 'last_modified_date': lastModifiedDate,
+      if (enabled != null) 'enabled': enabled,
+      if (serverId != null) 'server_id': serverId,
+      if (prepaymentId != null) 'prepayment_id': prepaymentId,
+      if (rentalId != null) 'rental_id': rentalId,
+      if (customerId != null) 'customer_id': customerId,
+      if (periods != null) 'periods': periods,
+      if (periodFee != null) 'period_fee': periodFee,
+      if (amount != null) 'amount': amount,
+      if (paymentMethod != null) 'payment_method': paymentMethod,
+      if (transferDate != null) 'transfer_date': transferDate,
+      if (visitId != null) 'visit_id': visitId,
+      if (recordedAt != null) 'recorded_at': recordedAt,
+      if (consumedPeriods != null) 'consumed_periods': consumedPeriods,
+      if (cancelledAt != null) 'cancelled_at': cancelledAt,
+      if (cancellationReason != null) 'cancellation_reason': cancellationReason,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RentalPrepaymentTableCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? lastModifiedDate,
+    Value<bool>? enabled,
+    Value<int?>? serverId,
+    Value<String>? prepaymentId,
+    Value<String>? rentalId,
+    Value<String>? customerId,
+    Value<int>? periods,
+    Value<int>? periodFee,
+    Value<int>? amount,
+    Value<String>? paymentMethod,
+    Value<String?>? transferDate,
+    Value<String?>? visitId,
+    Value<DateTime>? recordedAt,
+    Value<int>? consumedPeriods,
+    Value<DateTime?>? cancelledAt,
+    Value<String?>? cancellationReason,
+    Value<int>? rowid,
+  }) {
+    return RentalPrepaymentTableCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
+      enabled: enabled ?? this.enabled,
+      serverId: serverId ?? this.serverId,
+      prepaymentId: prepaymentId ?? this.prepaymentId,
+      rentalId: rentalId ?? this.rentalId,
+      customerId: customerId ?? this.customerId,
+      periods: periods ?? this.periods,
+      periodFee: periodFee ?? this.periodFee,
+      amount: amount ?? this.amount,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      transferDate: transferDate ?? this.transferDate,
+      visitId: visitId ?? this.visitId,
+      recordedAt: recordedAt ?? this.recordedAt,
+      consumedPeriods: consumedPeriods ?? this.consumedPeriods,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
+      cancellationReason: cancellationReason ?? this.cancellationReason,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (lastModifiedDate.present) {
+      map['last_modified_date'] = Variable<DateTime>(lastModifiedDate.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (serverId.present) {
+      map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (prepaymentId.present) {
+      map['prepayment_id'] = Variable<String>(prepaymentId.value);
+    }
+    if (rentalId.present) {
+      map['rental_id'] = Variable<String>(rentalId.value);
+    }
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (periods.present) {
+      map['periods'] = Variable<int>(periods.value);
+    }
+    if (periodFee.present) {
+      map['period_fee'] = Variable<int>(periodFee.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<int>(amount.value);
+    }
+    if (paymentMethod.present) {
+      map['payment_method'] = Variable<String>(paymentMethod.value);
+    }
+    if (transferDate.present) {
+      map['transfer_date'] = Variable<String>(transferDate.value);
+    }
+    if (visitId.present) {
+      map['visit_id'] = Variable<String>(visitId.value);
+    }
+    if (recordedAt.present) {
+      map['recorded_at'] = Variable<DateTime>(recordedAt.value);
+    }
+    if (consumedPeriods.present) {
+      map['consumed_periods'] = Variable<int>(consumedPeriods.value);
+    }
+    if (cancelledAt.present) {
+      map['cancelled_at'] = Variable<DateTime>(cancelledAt.value);
+    }
+    if (cancellationReason.present) {
+      map['cancellation_reason'] = Variable<String>(cancellationReason.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RentalPrepaymentTableCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastModifiedDate: $lastModifiedDate, ')
+          ..write('enabled: $enabled, ')
+          ..write('serverId: $serverId, ')
+          ..write('prepaymentId: $prepaymentId, ')
+          ..write('rentalId: $rentalId, ')
+          ..write('customerId: $customerId, ')
+          ..write('periods: $periods, ')
+          ..write('periodFee: $periodFee, ')
+          ..write('amount: $amount, ')
+          ..write('paymentMethod: $paymentMethod, ')
+          ..write('transferDate: $transferDate, ')
+          ..write('visitId: $visitId, ')
+          ..write('recordedAt: $recordedAt, ')
+          ..write('consumedPeriods: $consumedPeriods, ')
+          ..write('cancelledAt: $cancelledAt, ')
+          ..write('cancellationReason: $cancellationReason, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -21755,6 +22930,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $DriverExpenseTableTable driverExpenseTable =
       $DriverExpenseTableTable(this);
+  late final $RentalPrepaymentTableTable rentalPrepaymentTable =
+      $RentalPrepaymentTableTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -21793,6 +22970,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     rentalDeliveryLineTable,
     customerRentalQuantityChangeTable,
     driverExpenseTable,
+    rentalPrepaymentTable,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -37305,6 +38483,9 @@ typedef $$CustomerRentalTableTableCreateCompanionBuilder =
       Value<int?> unitFee,
       Value<int?> chargeDay,
       Value<String?> lastCharges,
+      Value<int?> prepaidPeriods,
+      Value<String?> paidUntil,
+      Value<String?> nextDueOn,
       Value<int> rowid,
     });
 typedef $$CustomerRentalTableTableUpdateCompanionBuilder =
@@ -37326,6 +38507,9 @@ typedef $$CustomerRentalTableTableUpdateCompanionBuilder =
       Value<int?> unitFee,
       Value<int?> chargeDay,
       Value<String?> lastCharges,
+      Value<int?> prepaidPeriods,
+      Value<String?> paidUntil,
+      Value<String?> nextDueOn,
       Value<int> rowid,
     });
 
@@ -37420,6 +38604,21 @@ class $$CustomerRentalTableTableFilterComposer
 
   ColumnFilters<String> get lastCharges => $composableBuilder(
     column: $table.lastCharges,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get prepaidPeriods => $composableBuilder(
+    column: $table.prepaidPeriods,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paidUntil => $composableBuilder(
+    column: $table.paidUntil,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nextDueOn => $composableBuilder(
+    column: $table.nextDueOn,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -37517,6 +38716,21 @@ class $$CustomerRentalTableTableOrderingComposer
     column: $table.lastCharges,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get prepaidPeriods => $composableBuilder(
+    column: $table.prepaidPeriods,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paidUntil => $composableBuilder(
+    column: $table.paidUntil,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nextDueOn => $composableBuilder(
+    column: $table.nextDueOn,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CustomerRentalTableTableAnnotationComposer
@@ -37588,6 +38802,17 @@ class $$CustomerRentalTableTableAnnotationComposer
     column: $table.lastCharges,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get prepaidPeriods => $composableBuilder(
+    column: $table.prepaidPeriods,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get paidUntil =>
+      $composableBuilder(column: $table.paidUntil, builder: (column) => column);
+
+  GeneratedColumn<String> get nextDueOn =>
+      $composableBuilder(column: $table.nextDueOn, builder: (column) => column);
 }
 
 class $$CustomerRentalTableTableTableManager
@@ -37650,6 +38875,9 @@ class $$CustomerRentalTableTableTableManager
                 Value<int?> unitFee = const Value.absent(),
                 Value<int?> chargeDay = const Value.absent(),
                 Value<String?> lastCharges = const Value.absent(),
+                Value<int?> prepaidPeriods = const Value.absent(),
+                Value<String?> paidUntil = const Value.absent(),
+                Value<String?> nextDueOn = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomerRentalTableCompanion(
                 createdAt: createdAt,
@@ -37669,6 +38897,9 @@ class $$CustomerRentalTableTableTableManager
                 unitFee: unitFee,
                 chargeDay: chargeDay,
                 lastCharges: lastCharges,
+                prepaidPeriods: prepaidPeriods,
+                paidUntil: paidUntil,
+                nextDueOn: nextDueOn,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -37690,6 +38921,9 @@ class $$CustomerRentalTableTableTableManager
                 Value<int?> unitFee = const Value.absent(),
                 Value<int?> chargeDay = const Value.absent(),
                 Value<String?> lastCharges = const Value.absent(),
+                Value<int?> prepaidPeriods = const Value.absent(),
+                Value<String?> paidUntil = const Value.absent(),
+                Value<String?> nextDueOn = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomerRentalTableCompanion.insert(
                 createdAt: createdAt,
@@ -37709,6 +38943,9 @@ class $$CustomerRentalTableTableTableManager
                 unitFee: unitFee,
                 chargeDay: chargeDay,
                 lastCharges: lastCharges,
+                prepaidPeriods: prepaidPeriods,
+                paidUntil: paidUntil,
+                nextDueOn: nextDueOn,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -39579,6 +40816,471 @@ typedef $$DriverExpenseTableTableProcessedTableManager =
       DriverExpenseTableData,
       PrefetchHooks Function()
     >;
+typedef $$RentalPrepaymentTableTableCreateCompanionBuilder =
+    RentalPrepaymentTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> prepaymentId,
+      required String rentalId,
+      required String customerId,
+      required int periods,
+      required int periodFee,
+      required int amount,
+      required String paymentMethod,
+      Value<String?> transferDate,
+      Value<String?> visitId,
+      required DateTime recordedAt,
+      Value<int> consumedPeriods,
+      Value<DateTime?> cancelledAt,
+      Value<String?> cancellationReason,
+      Value<int> rowid,
+    });
+typedef $$RentalPrepaymentTableTableUpdateCompanionBuilder =
+    RentalPrepaymentTableCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> lastModifiedDate,
+      Value<bool> enabled,
+      Value<int?> serverId,
+      Value<String> prepaymentId,
+      Value<String> rentalId,
+      Value<String> customerId,
+      Value<int> periods,
+      Value<int> periodFee,
+      Value<int> amount,
+      Value<String> paymentMethod,
+      Value<String?> transferDate,
+      Value<String?> visitId,
+      Value<DateTime> recordedAt,
+      Value<int> consumedPeriods,
+      Value<DateTime?> cancelledAt,
+      Value<String?> cancellationReason,
+      Value<int> rowid,
+    });
+
+class $$RentalPrepaymentTableTableFilterComposer
+    extends Composer<_$AppDatabase, $RentalPrepaymentTableTable> {
+  $$RentalPrepaymentTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get prepaymentId => $composableBuilder(
+    column: $table.prepaymentId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rentalId => $composableBuilder(
+    column: $table.rentalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get periods => $composableBuilder(
+    column: $table.periods,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get periodFee => $composableBuilder(
+    column: $table.periodFee,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get transferDate => $composableBuilder(
+    column: $table.transferDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get visitId => $composableBuilder(
+    column: $table.visitId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get consumedPeriods => $composableBuilder(
+    column: $table.consumedPeriods,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cancellationReason => $composableBuilder(
+    column: $table.cancellationReason,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RentalPrepaymentTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $RentalPrepaymentTableTable> {
+  $$RentalPrepaymentTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get prepaymentId => $composableBuilder(
+    column: $table.prepaymentId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rentalId => $composableBuilder(
+    column: $table.rentalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get periods => $composableBuilder(
+    column: $table.periods,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get periodFee => $composableBuilder(
+    column: $table.periodFee,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get transferDate => $composableBuilder(
+    column: $table.transferDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get visitId => $composableBuilder(
+    column: $table.visitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get consumedPeriods => $composableBuilder(
+    column: $table.consumedPeriods,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cancellationReason => $composableBuilder(
+    column: $table.cancellationReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RentalPrepaymentTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RentalPrepaymentTableTable> {
+  $$RentalPrepaymentTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastModifiedDate => $composableBuilder(
+    column: $table.lastModifiedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<int> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get prepaymentId => $composableBuilder(
+    column: $table.prepaymentId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rentalId =>
+      $composableBuilder(column: $table.rentalId, builder: (column) => column);
+
+  GeneratedColumn<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get periods =>
+      $composableBuilder(column: $table.periods, builder: (column) => column);
+
+  GeneratedColumn<int> get periodFee =>
+      $composableBuilder(column: $table.periodFee, builder: (column) => column);
+
+  GeneratedColumn<int> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get transferDate => $composableBuilder(
+    column: $table.transferDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get visitId =>
+      $composableBuilder(column: $table.visitId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get consumedPeriods => $composableBuilder(
+    column: $table.consumedPeriods,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cancellationReason => $composableBuilder(
+    column: $table.cancellationReason,
+    builder: (column) => column,
+  );
+}
+
+class $$RentalPrepaymentTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RentalPrepaymentTableTable,
+          RentalPrepaymentTableData,
+          $$RentalPrepaymentTableTableFilterComposer,
+          $$RentalPrepaymentTableTableOrderingComposer,
+          $$RentalPrepaymentTableTableAnnotationComposer,
+          $$RentalPrepaymentTableTableCreateCompanionBuilder,
+          $$RentalPrepaymentTableTableUpdateCompanionBuilder,
+          (
+            RentalPrepaymentTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $RentalPrepaymentTableTable,
+              RentalPrepaymentTableData
+            >,
+          ),
+          RentalPrepaymentTableData,
+          PrefetchHooks Function()
+        > {
+  $$RentalPrepaymentTableTableTableManager(
+    _$AppDatabase db,
+    $RentalPrepaymentTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RentalPrepaymentTableTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$RentalPrepaymentTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$RentalPrepaymentTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> prepaymentId = const Value.absent(),
+                Value<String> rentalId = const Value.absent(),
+                Value<String> customerId = const Value.absent(),
+                Value<int> periods = const Value.absent(),
+                Value<int> periodFee = const Value.absent(),
+                Value<int> amount = const Value.absent(),
+                Value<String> paymentMethod = const Value.absent(),
+                Value<String?> transferDate = const Value.absent(),
+                Value<String?> visitId = const Value.absent(),
+                Value<DateTime> recordedAt = const Value.absent(),
+                Value<int> consumedPeriods = const Value.absent(),
+                Value<DateTime?> cancelledAt = const Value.absent(),
+                Value<String?> cancellationReason = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RentalPrepaymentTableCompanion(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                prepaymentId: prepaymentId,
+                rentalId: rentalId,
+                customerId: customerId,
+                periods: periods,
+                periodFee: periodFee,
+                amount: amount,
+                paymentMethod: paymentMethod,
+                transferDate: transferDate,
+                visitId: visitId,
+                recordedAt: recordedAt,
+                consumedPeriods: consumedPeriods,
+                cancelledAt: cancelledAt,
+                cancellationReason: cancellationReason,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastModifiedDate = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<String> prepaymentId = const Value.absent(),
+                required String rentalId,
+                required String customerId,
+                required int periods,
+                required int periodFee,
+                required int amount,
+                required String paymentMethod,
+                Value<String?> transferDate = const Value.absent(),
+                Value<String?> visitId = const Value.absent(),
+                required DateTime recordedAt,
+                Value<int> consumedPeriods = const Value.absent(),
+                Value<DateTime?> cancelledAt = const Value.absent(),
+                Value<String?> cancellationReason = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RentalPrepaymentTableCompanion.insert(
+                createdAt: createdAt,
+                lastModifiedDate: lastModifiedDate,
+                enabled: enabled,
+                serverId: serverId,
+                prepaymentId: prepaymentId,
+                rentalId: rentalId,
+                customerId: customerId,
+                periods: periods,
+                periodFee: periodFee,
+                amount: amount,
+                paymentMethod: paymentMethod,
+                transferDate: transferDate,
+                visitId: visitId,
+                recordedAt: recordedAt,
+                consumedPeriods: consumedPeriods,
+                cancelledAt: cancelledAt,
+                cancellationReason: cancellationReason,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RentalPrepaymentTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RentalPrepaymentTableTable,
+      RentalPrepaymentTableData,
+      $$RentalPrepaymentTableTableFilterComposer,
+      $$RentalPrepaymentTableTableOrderingComposer,
+      $$RentalPrepaymentTableTableAnnotationComposer,
+      $$RentalPrepaymentTableTableCreateCompanionBuilder,
+      $$RentalPrepaymentTableTableUpdateCompanionBuilder,
+      (
+        RentalPrepaymentTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $RentalPrepaymentTableTable,
+          RentalPrepaymentTableData
+        >,
+      ),
+      RentalPrepaymentTableData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -39685,4 +41387,6 @@ class $AppDatabaseManager {
       );
   $$DriverExpenseTableTableTableManager get driverExpenseTable =>
       $$DriverExpenseTableTableTableManager(_db, _db.driverExpenseTable);
+  $$RentalPrepaymentTableTableTableManager get rentalPrepaymentTable =>
+      $$RentalPrepaymentTableTableTableManager(_db, _db.rentalPrepaymentTable);
 }
