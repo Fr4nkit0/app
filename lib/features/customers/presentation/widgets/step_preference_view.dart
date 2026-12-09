@@ -25,10 +25,6 @@ class StepPreferenceView extends StatelessWidget {
   /// route is visited.
   final Widget? header;
 
-  /// Whether the driver picks the preferences; false when they follow from
-  /// the [header]'s choice (visited today).
-  final bool showsPreferences;
-
   const StepPreferenceView({
     super.key,
     required this.preferences,
@@ -38,7 +34,6 @@ class StepPreferenceView extends StatelessWidget {
     required this.onNewPreferenceSaved,
     this.footer,
     this.header,
-    this.showsPreferences = true,
   });
 
   /// Opens the dialog for a new preference, or to edit [existing]. A day
@@ -99,9 +94,7 @@ class StepPreferenceView extends StatelessWidget {
             header,
             const SizedBox(height: 20),
           ],
-          if (!showsPreferences)
-            const SizedBox.shrink()
-          else if (preferences.isEmpty)
+          if (preferences.isEmpty)
             _EmptyState(onAdd: () => _openPreferenceModal(context))
           else
             ...preferences.map(
@@ -115,10 +108,8 @@ class StepPreferenceView extends StatelessWidget {
                 ),
               ),
             ),
-          if (showsPreferences) ...[
-            const SizedBox(height: 16),
-            _AddButton(onTap: () => _openPreferenceModal(context)),
-          ],
+          const SizedBox(height: 16),
+          _AddButton(onTap: () => _openPreferenceModal(context)),
           if (footer case final footer?) ...[
             const SizedBox(height: 24),
             footer,

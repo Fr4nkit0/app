@@ -198,6 +198,79 @@ void main() {
     });
   });
 
+  group('visited today (field-test S6)', () {
+    late ProviderContainer container;
+
+    setUp(() => container = ProviderContainer());
+    tearDown(() => container.dispose());
+
+    CustomerForm onPreferences() =>
+        container.read(customerFormProvider.notifier)
+          ..updateName('Gaston')
+          ..nextStep()
+          ..updateStreet('San Martin 100')
+          ..nextStep();
+
+    List<(int, String, String?)> windows() => [
+      for (final p in container.read(customerFormProvider).preferences)
+        (p.dayOfWeek, p.timeWindowStart, p.timeWindowEnd),
+    ];
+
+    test('choosing today drops the untouched default preference and the '
+        'step is valid without one only when preferences are optional', () {
+      onPreferences().chooseVisitToday(true);
+
+      final state = container.read(customerFormProvider);
+      expect(state.preferences, isEmpty);
+      expect(state.isStepValid(preferenceOptional: true), isTrue);
+      expect(state.isStepValid(), isFalse);
+      expect(state.isCurrentStepValid, isFalse);
+    });
+
+    test('choosing another day brings the default preference back', () {
+      onPreferences()
+        ..chooseVisitToday(true)
+        ..chooseVisitToday(false);
+
+      expect(windows(), [(1, '09:00', '18:00')]);
+      expect(container.read(customerFormProvider).isCurrentStepValid, isTrue);
+    });
+
+    test('choosing today keeps a preference the driver edited', () {
+      final notifier = onPreferences();
+      final id = container.read(customerFormProvider).preferences.single.id;
+      notifier
+        ..updatePreference(id, dayOfWeek: 3, timeWindowStart: '10:00')
+        ..chooseVisitToday(true);
+
+      expect(windows(), [(3, '10:00', '18:00')]);
+    });
+
+    test('choosing another day keeps the preferences typed for today', () {
+      onPreferences()
+        ..chooseVisitToday(true)
+        ..addPreference()
+        ..chooseVisitToday(false);
+
+      expect(windows(), [(1, '08:00', '12:00')]);
+    });
+
+    test('the last preference can be removed only when allowed', () {
+      final notifier = onPreferences();
+      final id = container.read(customerFormProvider).preferences.single.id;
+
+      notifier.removePreference(id);
+      var state = container.read(customerFormProvider);
+      expect(state.preferences, hasLength(1));
+      expect(state.errorMessage, 'At least one preference is required.');
+
+      notifier.removePreference(id, allowEmpty: true);
+      state = container.read(customerFormProvider);
+      expect(state.preferences, isEmpty);
+      expect(state.errorMessage, isNull);
+    });
+  });
+
   group('opening balance', () {
     late FakeCustomerRepository customers;
     late FakeBalanceCorrectionRepository corrections;

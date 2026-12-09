@@ -9,7 +9,6 @@ class RouteVisitChoice extends StatelessWidget {
   const RouteVisitChoice({
     super.key,
     required this.visitToday,
-    required this.todayName,
     required this.canJoinToday,
     required this.onChanged,
   });
@@ -18,9 +17,6 @@ class RouteVisitChoice extends StatelessWidget {
   static const noRouteToday = 'No tenés una ruta de hoy para sumarlo.';
 
   final bool visitToday;
-
-  /// Today's weekday as the driver reads it ("Miércoles").
-  final String todayName;
 
   /// Whether today's route can take the customer; null while it is read.
   final bool? canJoinToday;
@@ -59,7 +55,7 @@ class RouteVisitChoice extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         if (visitToday)
-          _TodayNotice(todayName: todayName, canJoinToday: canJoinToday)
+          _TodayNotice(canJoinToday: canJoinToday)
         else
           Text(
             'Elegí el día y el horario en que lo visitás cada semana.',
@@ -73,9 +69,8 @@ class RouteVisitChoice extends StatelessWidget {
 }
 
 class _TodayNotice extends StatelessWidget {
-  const _TodayNotice({required this.todayName, required this.canJoinToday});
+  const _TodayNotice({required this.canJoinToday});
 
-  final String todayName;
   final bool? canJoinToday;
 
   @override
@@ -116,8 +111,7 @@ class _TodayNotice extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Queda con preferencia los $todayName desde la hora del '
-                  'alta, por 3 horas.',
+                  'El horario de entrega es opcional.',
                   style: TextStyle(color: context.marilin.textMuted),
                 ),
               ],

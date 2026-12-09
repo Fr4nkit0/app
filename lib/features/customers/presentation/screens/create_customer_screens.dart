@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
-import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
 
 import '../providers/customer_form_provider.dart';
@@ -13,7 +12,6 @@ import '../widgets/step_address_view.dart';
 import '../widgets/step_preference_view.dart';
 import '../widgets/discard_customer_dialog.dart';
 import '../widgets/opening_balance_section.dart';
-import '../widgets/preference_dialog.dart' show preferenceDayName;
 import '../widgets/route_visit_choice.dart';
 import 'package:app/core/widgets/core_horizontal_stepper.dart';
 
@@ -41,6 +39,15 @@ class _CreateCustomerScreenState extends ConsumerState<CreateCustomerScreen> {
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: 0);
+    // "Hoy" is the default from the route: its preference is optional (S6).
+    // The form cannot change while the tree builds, so it waits until after.
+    if (widget.fromRoute) {
+      Future.microtask(() {
+        if (mounted) {
+          ref.read(customerFormProvider.notifier).chooseVisitToday(_visitToday);
+        }
+      });
+    }
   }
 
   @override
@@ -163,18 +170,19 @@ class _CreateCustomerScreenState extends ConsumerState<CreateCustomerScreen> {
                     header: widget.fromRoute
                         ? RouteVisitChoice(
                             visitToday: _visitToday,
-                            todayName: preferenceDayName(
-                              ref.read(clockProvider)().weekday % 7,
-                            ).toLowerCase(),
                             canJoinToday: canJoinToday,
-                            onChanged: (today) =>
-                                setState(() => _visitToday = today),
+                            onChanged: (today) {
+                              setState(() => _visitToday = today);
+                              formNotifier.chooseVisitToday(today);
+                            },
                           )
                         : null,
-                    showsPreferences: !_joinsToday,
                     preferences: formState.preferences,
                     onAddPreference: formNotifier.addPreference,
-                    onRemovePreference: formNotifier.removePreference,
+                    onRemovePreference: (id) => formNotifier.removePreference(
+                      id,
+                      allowEmpty: _joinsToday,
+                    ),
                     onPreferenceChanged: formNotifier.updatePreference,
                     onNewPreferenceSaved: (day, start, end) {
                       formNotifier.addPreference();
@@ -235,7 +243,10 @@ class _CreateCustomerScreenState extends ConsumerState<CreateCustomerScreen> {
                     const SizedBox.shrink(),
                   FilledButton(
                     onPressed:
-                        formState.isCurrentStepValid && !formState.isSubmitting
+                        formState.isStepValid(
+                              preferenceOptional: _joinsToday,
+                            ) &&
+                            !formState.isSubmitting
                         ? (formState.currentStep == 2
                               ? (_joinsToday
                                     ? formNotifier.submitForToday

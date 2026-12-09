@@ -90,14 +90,20 @@ abstract class CustomerFormState with _$CustomerFormState {
 
   bool get isPreferenceValid => preferences.isNotEmpty;
 
-  bool get isCurrentStepValid {
+  bool get isCurrentStepValid => isStepValid();
+
+  /// Whether the current step can be left or saved. With
+  /// [preferenceOptional] (a customer visited today, S6) the last step
+  /// needs no preference.
+  bool isStepValid({bool preferenceOptional = false}) {
     switch (currentStep) {
       case 0:
         return isIdentityValid;
       case 1:
         return isAddressValid;
       case 2:
-        return isPreferenceValid && isOpeningBalanceValid;
+        return (preferenceOptional || isPreferenceValid) &&
+            isOpeningBalanceValid;
       default:
         return false;
     }

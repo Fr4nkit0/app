@@ -11,6 +11,10 @@ import 'customer_form_state.dart';
 class CustomerForm extends Notifier<CustomerFormState> {
   bool? _joinedTodayRoute;
 
+  /// The preference the form starts with; dropped while untouched when the
+  /// customer is visited today (S6), where a preference is optional.
+  late CustomerPreference _seededPreference;
+
   /// After a save for today ([submitForToday]), whether the customer got a
   /// stop on today's route, as the use case answered (T8 A3); null before
   /// that save or after a plain [submit]. Set before
@@ -20,16 +24,32 @@ class CustomerForm extends Notifier<CustomerFormState> {
   @override
   CustomerFormState build() {
     _joinedTodayRoute = null;
-    return CustomerFormState(
-      preferences: [
-        CustomerPreference(
-          id: const Uuid().v4(),
-          dayOfWeek: 1, // Lunes
-          timeWindowStart: '09:00',
-          timeWindowEnd: '18:00',
-        ),
-      ],
+    _seededPreference = CustomerPreference(
+      id: const Uuid().v4(),
+      dayOfWeek: 1, // Lunes
+      timeWindowStart: '09:00',
+      timeWindowEnd: '18:00',
     );
+    return CustomerFormState(preferences: [_seededPreference]);
+  }
+
+  /// From the route, whether the customer is visited [today] (S6). Today the
+  /// preferences are optional, so the untouched default one is dropped;
+  /// another day needs one, so the default comes back when none is left.
+  /// Whatever the driver typed is kept either way.
+  void chooseVisitToday(bool today) {
+    final preferences = state.preferences;
+    if (today) {
+      if (preferences.length == 1 &&
+          identical(preferences.single, _seededPreference)) {
+        state = state.copyWith(preferences: const [], errorMessage: null);
+      }
+    } else if (preferences.isEmpty) {
+      state = state.copyWith(
+        preferences: [_seededPreference],
+        errorMessage: null,
+      );
+    }
   }
 
   void nextStep() {
@@ -101,8 +121,10 @@ class CustomerForm extends Notifier<CustomerFormState> {
     );
   }
 
-  void removePreference(String id) {
-    if (state.preferences.length <= 1) {
+  /// Removes the preference [id]; the last one stays unless [allowEmpty]
+  /// (a customer visited today needs none).
+  void removePreference(String id, {bool allowEmpty = false}) {
+    if (!allowEmpty && state.preferences.length <= 1) {
       state = state.copyWith(
         errorMessage: 'At least one preference is required.',
       );
@@ -166,9 +188,9 @@ class CustomerForm extends Notifier<CustomerFormState> {
   /// Saves the customer with the typed preferences.
   Future<void> submit() => _save(visitToday: false);
 
-  /// Saves a customer signed up from the route and visited today (S7): its
-  /// preference is today's from now, replacing the typed ones, and it joins
-  /// today's route when there is one.
+  /// Saves a customer signed up from the route and visited today (S7): it
+  /// keeps only the typed preferences, possibly none (S6), and joins today's
+  /// route when there is one.
   Future<void> submitForToday() => _save(visitToday: true);
 
   Future<void> _save({required bool visitToday}) async {
@@ -180,7 +202,7 @@ class CustomerForm extends Notifier<CustomerFormState> {
       );
       return;
     }
-    if (!state.isCurrentStepValid) return;
+    if (!state.isStepValid(preferenceOptional: visitToday)) return;
 
     state = state.copyWith(isSubmitting: true, errorMessage: null);
 
