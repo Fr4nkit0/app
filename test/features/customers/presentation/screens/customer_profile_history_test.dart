@@ -205,7 +205,8 @@ void main() {
     await pumpProfile(tester, 'cust-1');
 
     expect(find.text('Sin actividad reciente'), findsNothing);
-    expect(find.text('Visita'), findsOneWidget);
+    // The Visita tab label and the visit record.
+    expect(find.text('Visita'), findsNWidgets(2));
     expect(find.textContaining('Entregado'), findsOneWidget);
     expect(find.text('Venta'), findsNWidgets(2));
     expect(find.textContaining('8 × Agua 20L'), findsOneWidget);

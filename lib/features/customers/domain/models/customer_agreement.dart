@@ -33,7 +33,8 @@ class CustomerAgreement {
 
   /// Status on [today] (`YYYY-MM-DD`); server dates may carry a time.
   static AgreementStatus statusOn(String today, String from, String? to) {
-    if (from.substring(0, 10).compareTo(today) > 0) return AgreementStatus.future;
+    if (from.substring(0, 10).compareTo(today) > 0)
+      return AgreementStatus.future;
     if (to != null && to.substring(0, 10).compareTo(today) < 0) {
       return AgreementStatus.ended;
     }

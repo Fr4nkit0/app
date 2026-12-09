@@ -13,6 +13,7 @@ class TruckRentalStock {
     required this.containerType,
     required this.label,
     required this.truck,
+    this.productIds = const {},
   });
 
   /// Catalog code of the dispenser the rental lends.
@@ -26,19 +27,29 @@ class TruckRentalStock {
   /// of rentals still available to start.
   final TruckContainers truck;
 
+  /// Rental products that lend this dispenser; their truck load row shows
+  /// [TruckContainers.remaining] instead of a stock they never have.
+  final Set<String> productIds;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is TruckRentalStock &&
           other.containerType == containerType &&
           other.label == label &&
-          other.truck == truck;
+          other.truck == truck &&
+          setEquals(other.productIds, productIds);
 
   @override
-  int get hashCode => Object.hash(containerType, label, truck);
+  int get hashCode => Object.hash(
+    containerType,
+    label,
+    truck,
+    Object.hashAllUnordered(productIds),
+  );
 
   @override
   String toString() =>
       'TruckRentalStock(containerType: $containerType, label: $label, '
-      'truck: $truck)';
+      'truck: $truck, productIds: $productIds)';
 }

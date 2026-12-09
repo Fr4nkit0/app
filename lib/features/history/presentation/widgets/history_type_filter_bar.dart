@@ -76,7 +76,9 @@ class _FilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? tokens.brandBlue.withValues(alpha: 0.12) : tokens.surface,
+      color: selected
+          ? tokens.brandBlue.withValues(alpha: 0.12)
+          : tokens.surface,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,

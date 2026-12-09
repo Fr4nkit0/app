@@ -127,7 +127,7 @@ class CustomerHistoryList extends StatelessWidget {
     CustomerRecordType.payment => [
       switch (record.paymentType) {
         PaymentType.transfer => 'Transferencia',
-        PaymentType.credit => 'Crédito',
+        PaymentType.credit => 'Fiado',
         PaymentType.cash || null => 'Efectivo',
       },
       ?record.observations,

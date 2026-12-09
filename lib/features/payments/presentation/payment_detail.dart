@@ -8,7 +8,7 @@ String paymentDetail(Payment payment) {
   final method = switch (payment.type) {
     PaymentType.cash => 'Efectivo',
     PaymentType.transfer => 'Transferencia',
-    PaymentType.credit => 'Crédito',
+    PaymentType.credit => 'Fiado',
   };
   final transferredOn = payment.type == PaymentType.transfer
       ? TransferDate.transferredOnLabel(

@@ -122,7 +122,6 @@ void main() {
           ),
           stops: routes,
           now: () => now,
-          newId: () => 'pref-today',
         ).execute(
           Customer(
             id: 'c-new',
@@ -162,7 +161,7 @@ void main() {
 
     expect(pushBodies, hasLength(1));
     expect(sent('customers').single['uuid'], 'c-new');
-    expect(sent('customer_preferences').single['uuid'], 'pref-today');
+    expect(sent('customer_preferences').single['uuid'], 'pref-typed');
     expect(sent('customer_preferences').single['customer_uuid'], 'c-new');
     expect(sent('route_stops'), [
       {

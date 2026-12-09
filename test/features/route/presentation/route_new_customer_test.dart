@@ -181,15 +181,14 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.text('El horario de entrega es opcional.'), findsOneWidget);
+    // The preference editor starts empty (S6): no automatic preference.
     expect(
-      find.text(
-        'Queda con preferencia los miércoles desde la hora del alta, '
-        'por 3 horas.',
-      ),
+      find.text('Tocá para agregar un horario de entrega'),
       findsOneWidget,
     );
-    // Today's preference follows from the choice.
-    expect(find.text('Agregar otro horario'), findsNothing);
+    expect(find.text('Agregar otro horario'), findsOneWidget);
+    expect(find.text('Lunes'), findsNothing);
 
     await save(tester);
 
@@ -197,18 +196,54 @@ void main() {
     expect(find.byType(CreateCustomerScreen), findsNothing);
     final stop = (await newStops(tester)).single;
     expect(stop.scheduledTime, '10:30:00');
+    expect(await preferences(tester), isEmpty);
+    await _unmount(tester);
+  });
+
+  testWidgets('a preference typed in "Hoy" is saved as typed', (tester) async {
+    await tester.runAsync(addTodayRoute);
+    await openAtVisitStep(tester);
+
+    await tester.tap(find.text('Agregar otro horario'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar horario'));
+    await _settle(tester);
+    expect(find.text('Lunes'), findsOneWidget);
+
+    await save(tester);
+
+    expect(find.text('Cliente sumado a tu ruta de hoy'), findsOneWidget);
+    expect((await newStops(tester)).single.scheduledTime, '10:30:00');
     expect(
       [
         for (final p in await preferences(tester))
-          (p.dayOfWeek, p.timeWindowStart),
+          (p.dayOfWeek, p.timeWindowStart, p.timeWindowEnd),
       ],
-      [(3, '10:30')],
+      [(1, '09:00', '12:00')],
     );
     await _unmount(tester);
   });
 
+  testWidgets('switching to "Otro día" brings back the default preference, '
+      'which stays required', (tester) async {
+    await openAtVisitStep(tester);
+
+    await tester.tap(find.text('Otro día'));
+    await _settle(tester);
+
+    expect(find.text('Lunes'), findsOneWidget);
+    expect(find.text('Tocá para agregar un horario de entrega'), findsNothing);
+
+    await tester.tap(find.byTooltip('Quitar'));
+    await _settle(tester);
+
+    expect(find.text('Lunes'), findsOneWidget);
+    expect(find.text('At least one preference is required.'), findsOneWidget);
+    await _unmount(tester);
+  });
+
   testWidgets('without a route of today "Hoy" says so and saves only the '
-      'customer with its preference', (tester) async {
+      'customer, with no preference', (tester) async {
     await openAtVisitStep(tester);
 
     expect(find.text('No tenés una ruta de hoy para sumarlo.'), findsOneWidget);
@@ -220,13 +255,7 @@ void main() {
       findsOneWidget,
     );
     expect(await newStops(tester), isEmpty);
-    expect(
-      [
-        for (final p in await preferences(tester))
-          (p.dayOfWeek, p.timeWindowStart, p.timeWindowEnd),
-      ],
-      [(3, '10:30', '13:30')],
-    );
+    expect(await preferences(tester), isEmpty);
     await _unmount(tester);
   });
 

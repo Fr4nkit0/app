@@ -742,7 +742,7 @@ class DriftHistoryRepository implements HistoryRepository {
           customerId: r.customerId,
           amount: r.totalAmount,
           description: r.paymentMethod == PaymentMethod.credit.name
-              ? 'Venta a crédito'
+              ? 'Venta fiada'
               : null,
         ),
     };

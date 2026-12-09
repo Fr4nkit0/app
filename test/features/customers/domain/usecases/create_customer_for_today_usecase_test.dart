@@ -84,21 +84,21 @@ void main() {
     ),
     stops: routes,
     now: () => now,
-    newId: () => 'pref-today',
   );
 
-  Customer newCustomer() => Customer(
+  Customer newCustomer({bool withPreference = true}) => Customer(
     id: 'c-new',
     name: 'Almacén Sur',
     addresses: [CustomerAddress(id: 'a-new', street: 'Belgrano 1200')],
-    // The typed preference is replaced by today's.
+    // The typed preference is kept as typed.
     preferences: [
-      CustomerPreference(
-        id: 'pref-typed',
-        dayOfWeek: 1,
-        timeWindowStart: '09:00',
-        timeWindowEnd: '18:00',
-      ),
+      if (withPreference)
+        CustomerPreference(
+          id: 'pref-typed',
+          dayOfWeek: 1,
+          timeWindowStart: '09:00',
+          timeWindowEnd: '18:00',
+        ),
     ],
   );
 
@@ -152,7 +152,8 @@ void main() {
         for (final p in preferences)
           (p.dayOfWeek, p.timeWindowStart, p.timeWindowEnd),
       ],
-      [(3, '10:30', '13:30')],
+      // The typed preference, no window from the sign-up time.
+      [(1, '09:00', '18:00')],
     );
 
     // The stop and the whole route in its new order are queued once.
@@ -249,17 +250,20 @@ void main() {
       final preference = (await queued(
         PendingEntity.customerPreference,
       )).single;
-      expect(preference.entityId, 'pref-today');
+      expect(preference.entityId, 'pref-typed');
       expect(await routes.hasTodayRoute(), isFalse);
     }
 
-    test('no route today: only the customer and its preference', () async {
-      // Yesterday's route does not count.
-      await addRoute(date: '2026-12-01');
-      await addStops(2, closedAt: {1: 1});
+    test(
+      'no route today: only the customer and its typed preference',
+      () async {
+        // Yesterday's route does not count.
+        await addRoute(date: '2026-12-01');
+        await addStops(2, closedAt: {1: 1});
 
-      await expectOnlyCustomer(await useCase().execute(newCustomer()));
-    });
+        await expectOnlyCustomer(await useCase().execute(newCustomer()));
+      },
+    );
 
     test('a route of today the server does not have yet', () async {
       await addRoute(serverId: null);
@@ -274,33 +278,41 @@ void main() {
     expect(await routes.hasTodayRoute(), isTrue);
   });
 
-  test(
-    'a preference window that would pass midnight stays open-ended',
-    () async {
-      final late = DateTime(2026, 12, 2, 22, 15);
-      await CreateCustomerForTodayUseCase(
-        createCustomer: CreateCustomerUseCase(
-          customerRepository: DriftCustomerRepository(db),
-          transaction: driftTransactionRunner(db),
-          now: () => late,
-        ),
-        stops: DriftRouteRepository(db, now: () => late),
-        now: () => late,
-      ).execute(newCustomer());
+  test('the typed preference is stored as typed, with no preference for '
+      'today added', () async {
+    await addRoute();
 
-      final preference = await (db.select(
-        db.customerPreferenceTable,
-      )..where((t) => t.customerId.equals('c-new'))).getSingle();
-      expect(
-        (
-          preference.dayOfWeek,
-          preference.timeWindowStart,
-          preference.timeWindowEnd,
-        ),
-        (3, '22:15', null),
-      );
-    },
-  );
+    await useCase().execute(newCustomer());
+
+    final stored = await (db.select(
+      db.customerPreferenceTable,
+    )..where((t) => t.customerId.equals('c-new'))).get();
+    expect(
+      [
+        for (final p in stored)
+          (p.dayOfWeek, p.timeWindowStart, p.timeWindowEnd),
+      ],
+      [(1, '09:00', '18:00')],
+    );
+  });
+
+  test('without a typed preference the customer joins today\'s route with '
+      'no preference at all', () async {
+    await addRoute();
+    await addStops(2, closedAt: {1: 1});
+
+    final result = await useCase().execute(newCustomer(withPreference: false));
+
+    expect(result.stopId, isNotNull);
+    expect(result.customer.preferences, isEmpty);
+    final stored = await (db.select(
+      db.customerPreferenceTable,
+    )..where((t) => t.customerId.equals('c-new'))).get();
+    expect(stored, isEmpty);
+    expect(await queued(PendingEntity.customerPreference), isEmpty);
+    expect((await queued(PendingEntity.customer)).single.entityId, 'c-new');
+    expect((await queued(PendingEntity.routeStop)), hasLength(1));
+  });
 
   test('a failing stop leaves nothing behind: one unit of work', () async {
     await addRoute();
