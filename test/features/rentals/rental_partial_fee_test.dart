@@ -130,7 +130,7 @@ void main() {
     await payPartOfTheFee(tester);
 
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text(question), findsOneWidget);
+    expect(find.bySemanticsLabel(question), findsOneWidget);
     expect(fake.payments, isEmpty);
 
     await tester.tap(find.widgetWithText(TextButton, 'Cancelar'));
