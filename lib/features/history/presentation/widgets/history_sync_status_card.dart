@@ -50,7 +50,8 @@ class HistorySyncStatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = MarilinTokens.of(context);
     final failed = !isRunning && status.lastResult == SyncCycleResult.failure;
-    final upToDate = !isRunning &&
+    final upToDate =
+        !isRunning &&
         status.lastResult == SyncCycleResult.success &&
         status.pendingCount == 0 &&
         status.rejectedCount == 0;

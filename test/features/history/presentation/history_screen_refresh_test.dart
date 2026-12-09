@@ -9,6 +9,7 @@ import 'package:app/features/history/presentation/providers/history_repository_p
 import 'package:app/features/history/presentation/providers/paginated_history_provider.dart';
 import 'package:app/features/history/presentation/providers/today_cash_provider.dart';
 import 'package:app/features/history/presentation/screens/history_screen.dart';
+import 'package:app/features/history/presentation/widgets/history_type_filter_bar.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/sync/domain/models/sync_status.dart';
 import 'package:app/features/sync/presentation/providers/sync_providers.dart';
@@ -63,7 +64,7 @@ void main() {
           syncStatusProvider.overrideWith(
             (ref) => Stream.value(const SyncStatus()),
           ),
-          // The cash close shows always (S3): no real database here.
+          // The cash close shows under the Cobros filter: no real database.
           cashCollectedTodayProvider.overrideWith((ref) => Stream.value(0)),
           todayTransfersProvider.overrideWith((ref) => Stream.value(const [])),
           syncRunningProvider.overrideWith((ref) => Stream.value(false)),
@@ -126,5 +127,35 @@ void main() {
 
     expect(state.isLoading, isFalse);
     expect(state.entries, [_entry]);
+  });
+
+  testWidgets('the cash close shows only under the Cobros filter', (
+    tester,
+  ) async {
+    await pumpHistory(tester, SyncCycleResult.success);
+
+    expect(find.text('Efectivo a rendir'), findsNothing);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(HistoryTypeFilterBar),
+        matching: find.text('Cobros'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Efectivo a rendir'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(HistoryTypeFilterBar),
+        matching: find.text('Ventas'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Efectivo a rendir'), findsNothing);
   });
 }

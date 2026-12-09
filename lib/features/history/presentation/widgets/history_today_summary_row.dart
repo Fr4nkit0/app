@@ -3,6 +3,7 @@ import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/history/domain/models/day_cash.dart';
 import 'package:app/features/history/domain/models/day_transfer.dart';
+import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/history/presentation/providers/paginated_history_provider.dart';
 import 'package:app/features/history/presentation/widgets/day_transfers_sheet.dart';
 
@@ -12,12 +13,17 @@ class HistoryTodaySummaryRow extends StatelessWidget {
     required this.summary,
     this.cash,
     this.transfers = const [],
+    this.filter,
   });
 
   final HistoryTodaySummary summary;
 
+  /// The history's type filter: a filtered list counts only its own kind;
+  /// all kinds without one.
+  final HistoryEntryType? filter;
+
   /// The day's cash to hand in (S2, #16; S6, #7; S3); null while it is
-  /// read, which shows only the counts.
+  /// read or outside the Cobros filter, which shows only the counts.
   final DayCash? cash;
 
   /// The day's transfers (S3), shown with the cash but never counted in it.
@@ -61,34 +67,44 @@ class HistoryTodaySummaryRow extends StatelessWidget {
       );
     }
 
+    final sales = _SummaryChip(
+      icon: Icons.shopping_cart_outlined,
+      label: 'Ventas',
+      value: summary.sales,
+      accent: tokens.brandBlue,
+    );
+    final visits = _SummaryChip(
+      icon: Icons.place_outlined,
+      label: 'Visitas',
+      value: summary.visits,
+      accent: tokens.brandBlue,
+    );
+    final payments = _SummaryChip(
+      icon: Icons.payments_outlined,
+      label: 'Cobros',
+      value: summary.payments,
+      accent: tokens.destructive,
+    );
+    final deliveries = _SummaryChip(
+      icon: Icons.water_drop_outlined,
+      label: 'Entregas',
+      value: summary.deliveries,
+      accent: tokens.brandBlue,
+    );
+    final chips = switch (filter) {
+      HistoryEntryType.sale => [sales],
+      HistoryEntryType.visit => [visits],
+      HistoryEntryType.payment => [payments],
+      HistoryEntryType.delivery => [deliveries],
+      _ => [sales, visits, payments],
+    };
+
     return Row(
       children: [
-        Expanded(
-          child: _SummaryChip(
-            icon: Icons.shopping_cart_outlined,
-            label: 'Ventas',
-            value: summary.sales,
-            accent: tokens.brandBlue,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _SummaryChip(
-            icon: Icons.place_outlined,
-            label: 'Visitas',
-            value: summary.visits,
-            accent: tokens.brandBlue,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _SummaryChip(
-            icon: Icons.payments_outlined,
-            label: 'Cobros',
-            value: summary.payments,
-            accent: tokens.destructive,
-          ),
-        ),
+        for (final (index, chip) in chips.indexed) ...[
+          if (index > 0) const SizedBox(width: 8),
+          Expanded(child: chip),
+        ],
       ],
     );
   }
