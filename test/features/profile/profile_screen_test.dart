@@ -304,6 +304,46 @@ void main() {
 
   const rentalRowKey = ValueKey('truck-load-rental-FRIO_Y_CALOR');
 
+  testWidgets('the rental product row shows the rentals still available and '
+      'the dispenser gets no row of its own', (tester) async {
+    await pumpProfile(
+      tester,
+      products: const [
+        Product(
+          id: 'p-rent',
+          name: 'Alquiler',
+          unitLabel: 'Alquiler mensual del dispenser',
+          price: 9000,
+          available: 0,
+        ),
+      ],
+      rentals: [
+        TruckRentalStock(
+          containerType: 'FRIO_Y_CALOR',
+          label: 'Dispenser Frío y Calor',
+          productIds: const {'p-rent'},
+          truck: const TruckContainers(
+            loaded: 2,
+            remaining: 2,
+            hasActivity: true,
+          ),
+        ),
+      ],
+    );
+
+    expect(find.byKey(rentalRowKey), findsNothing);
+    expect(find.text('Dispenser Frío y Calor'), findsNothing);
+    final row = find.byKey(const ValueKey('truck-load-p-rent'));
+    expect(
+      find.descendant(of: row, matching: find.text('2')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('0')),
+      findsNothing,
+    );
+  });
+
   testWidgets('shows the dispensers loaded and the rentals still available '
       '(S16)', (tester) async {
     await pumpProfile(

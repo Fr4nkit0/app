@@ -154,6 +154,7 @@ void main() {
         containerType: dispenser,
         label: 'Dispenser Frío y Calor',
         truck: TruckContainers(loaded: 1, remaining: 1, hasActivity: true),
+        productIds: {'rental'},
       ),
     ];
     expect(await stock(expected: expected), expected);
@@ -173,6 +174,7 @@ void main() {
         containerType: dispenser,
         label: 'Dispenser Frío y Calor',
         truck: TruckContainers(loaded: 1, remaining: 0, hasActivity: true),
+        productIds: {'rental'},
       ),
     ];
     expect(await stock(expected: expected), expected);
@@ -188,6 +190,7 @@ void main() {
         containerType: dispenser,
         label: 'Alquiler Dispenser',
         truck: TruckContainers(loaded: 2, remaining: 2, hasActivity: true),
+        productIds: {'rental'},
       ),
     ];
     expect(await stock(expected: expected), expected);
@@ -203,6 +206,7 @@ void main() {
         containerType: dispenser,
         label: 'Dispenser Frío y Calor',
         truck: TruckContainers(loaded: 0, remaining: 0, hasActivity: false),
+        productIds: {'rental'},
       ),
     ]);
   });

@@ -20,11 +20,13 @@ final truckRentalStockProvider = FutureProvider<List<TruckRentalStock>>((
 
   // Rental product names by the dispenser they lend, in catalog order.
   final namesByCode = <String, List<String>>{};
+  final productIdsByCode = <String, Set<String>>{};
   for (final offer in offers) {
     final code = offer.containerType;
     // The skeletons already have their own row.
     if (code == null || code == ContainerType.skeletonCode) continue;
     namesByCode.putIfAbsent(code, () => []).add(offer.productName);
+    productIdsByCode.putIfAbsent(code, () => {}).add(offer.productId);
   }
   if (namesByCode.isEmpty) return const [];
 
@@ -42,6 +44,7 @@ final truckRentalStockProvider = FutureProvider<List<TruckRentalStock>>((
           containerType: code,
           label: _labelOf(code, catalogLabels[code], namesByCode[code]!),
           truck: truck,
+          productIds: productIdsByCode[code]!,
         ),
   ];
 });

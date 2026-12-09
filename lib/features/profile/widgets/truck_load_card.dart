@@ -30,15 +30,25 @@ class TruckLoadCard extends StatelessWidget {
     final tokens = context.marilin;
     final skeletons = this.skeletons;
     final showsSkeletons = skeletons != null && skeletons.hasActivity;
+    // A rental product never has truck stock: its row counts the rentals
+    // still available, and its dispenser gets no row of its own.
+    final rentalByProduct = <String, TruckRentalStock>{
+      for (final rental in rentals)
+        for (final productId in rental.productIds) productId: rental,
+    };
+    final listedProductIds = {for (final product in products) product.id};
     final shownRentals = [
       for (final rental in rentals)
-        if (rental.truck.hasActivity) rental,
+        if (rental.truck.hasActivity &&
+            !rental.productIds.any(listedProductIds.contains))
+          rental,
     ];
     final rows = <Widget>[
       for (final product in products)
         _TruckLoadRow(
           key: ValueKey('truck-load-${product.id}'),
           product: product,
+          available: rentalByProduct[product.id]?.truck.remaining,
         ),
       if (showsSkeletons)
         _ContainerRow(
@@ -83,14 +93,17 @@ class TruckLoadCard extends StatelessWidget {
 }
 
 class _TruckLoadRow extends StatelessWidget {
-  const _TruckLoadRow({super.key, required this.product});
+  const _TruckLoadRow({super.key, required this.product, this.available});
 
   final Product product;
+
+  /// Overrides the product's stock: the rentals left for a rental product.
+  final int? available;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.marilin;
-    final available = product.available ?? 0;
+    final available = this.available ?? product.available ?? 0;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -136,7 +149,11 @@ class _TruckLoadRow extends StatelessWidget {
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w900,
-              color: available > 0 ? tokens.ink : tokens.textMuted,
+              color: available < 0
+                  ? tokens.destructive
+                  : available > 0
+                  ? tokens.ink
+                  : tokens.textMuted,
             ),
           ),
         ],
