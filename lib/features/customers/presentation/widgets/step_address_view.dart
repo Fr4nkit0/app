@@ -156,7 +156,7 @@ class _StepAddressViewState extends State<StepAddressView> {
                       fontSize: 16,
                       color: widget.neighborhood.isEmpty
                           ? context.marilin.inkHint
-                          : Colors.black,
+                          : context.marilin.ink,
                     ),
                   ),
                 ),
