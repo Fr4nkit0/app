@@ -43,8 +43,9 @@ class CreateCustomerUseCase {
   /// Stores [customer] with its addresses, preferences and pending changes
   /// in one unit of work and returns it as stored: address fields trimmed
   /// (blank ones as null) and, when none is marked, the first address as the
-  /// primary. Throws [ValidationFailure] without a name, an address or a
-  /// preference, and for preferences the server would refuse: a window
+  /// primary. Throws [ValidationFailure] without a name, an address or
+  /// (when [preferenceRequired]) a preference, and for preferences the
+  /// server would refuse: a window
   /// ending before it starts, or two on the same day and start.
   ///
   /// The [opening] debt and containers on loan above zero are recorded in
@@ -60,6 +61,7 @@ class CreateCustomerUseCase {
     Customer customer, {
     OpeningBalance opening = OpeningBalance.none,
     Future<void> Function(Customer stored)? alongside,
+    bool preferenceRequired = true,
   }) async {
     if (customer.name.isEmpty) {
       throw const ValidationFailure('El nombre es requerido');
@@ -67,7 +69,7 @@ class CreateCustomerUseCase {
     if (customer.addresses.isEmpty) {
       throw const ValidationFailure('Debe existir al menos una dirección');
     }
-    if (customer.preferences.isEmpty) {
+    if (preferenceRequired && customer.preferences.isEmpty) {
       throw const ValidationFailure('Debe existir al menos una preferencia');
     }
     final windows = <PreferenceDetails>[];
