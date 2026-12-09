@@ -47,6 +47,7 @@ import 'package:app/features/rentals/presentation/providers/rental_providers.dar
 /// The tabs under the profile header, in order.
 enum _ProfileTab {
   history('Historial'),
+  visit('Visita'),
   preferences('Preferencias'),
   agreements('Acuerdos'),
   rental('Alquiler'),
@@ -258,9 +259,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     );
   }
 
-  /// The customer's previous visit (S5), leaving out today's open stop of
-  /// the customer, the visit under way; nothing without a previous visit.
-  Widget _buildLastVisit(String customerId) {
+  /// The Visita tab: the customer's previous visit (S5), leaving out
+  /// today's open stop of the customer, the visit under way.
+  Widget _buildVisitTab(String customerId) {
     // Until today's stops load the open stop is unknown, so nothing shows.
     final stops = ref.watch(routeAllStopsProvider).value;
     if (stops == null) return const SizedBox.shrink();
@@ -278,12 +279,26 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
           )),
         )
         .value;
-    if (lastVisit == null) return const SizedBox.shrink();
+    final tokens = context.marilin;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-      child: LastVisitLine(
-        lastVisit: lastVisit,
-        now: ref.watch(clockProvider)(),
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: tokens.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: tokens.border),
+        ),
+        child: lastVisit == null
+            ? Text(
+                'Todavía no tiene visitas registradas.',
+                style: tokens.subtitle.copyWith(fontSize: 14),
+              )
+            : LastVisitLine(
+                lastVisit: lastVisit,
+                now: ref.watch(clockProvider)(),
+              ),
       ),
     );
   }
@@ -385,7 +400,6 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                 ],
               ),
             ),
-          _buildLastVisit(customer.id),
           const SizedBox(height: 24),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -664,12 +678,13 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                       ),
                     ),
                   ),
-                  // Five tabs leave a narrow phone ~76dp each: a long label shrinks
+                  // Six tabs leave a narrow phone ~62dp each: a long label shrinks
                   // to one line instead of breaking mid-word.
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       tab.label,
+                      key: ValueKey('profile-tab-${tab.name}'),
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       style: TextStyle(
@@ -695,6 +710,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   Widget _buildTabContent(Customer customer) {
     return switch (_selectedTab) {
       _ProfileTab.history => _buildHistoryTab(customer),
+      _ProfileTab.visit => _buildVisitTab(customer.id),
       _ProfileTab.preferences => _buildPreferencesTab(customer),
       _ProfileTab.agreements => CustomerAgreementsTab(customerId: customer.id),
       // The rental subscription and units in favor (S12, S13).

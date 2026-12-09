@@ -154,10 +154,35 @@ void main() {
     await tester.pump(Duration.zero);
   }
 
+  Future<void> openVisitTab(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('profile-tab-visit')));
+    await settle(tester);
+  }
+
+  testWidgets('the last visit is not under the name: it lives in the Visita '
+      'tab, right after Historial', (tester) async {
+    await pumpProfile(tester, 'cust-1');
+
+    expect(find.text('Última visita'), findsNothing);
+    final history = tester.getTopLeft(
+      find.byKey(const ValueKey('profile-tab-history')),
+    );
+    final visit = tester.getTopLeft(
+      find.byKey(const ValueKey('profile-tab-visit')),
+    );
+    final preferences = tester.getTopLeft(
+      find.byKey(const ValueKey('profile-tab-preferences')),
+    );
+    expect(visit.dx, greaterThan(history.dx));
+    expect(visit.dx, lessThan(preferences.dx));
+    await unmount(tester);
+  });
+
   testWidgets(
-    'the profile shows the previous visit, leaving out today\'s open stop',
+    'the Visita tab shows the previous visit, leaving out today\'s open stop',
     (tester) async {
       await pumpProfile(tester, 'cust-1');
+      await openVisitTab(tester);
 
       expect(find.text('Última visita'), findsOneWidget);
       expect(
@@ -168,11 +193,15 @@ void main() {
     },
   );
 
-  testWidgets('a customer never visited shows no last visit', (tester) async {
+  testWidgets('a customer never visited says so in the Visita tab', (
+    tester,
+  ) async {
     await pumpProfile(tester, 'cust-2');
+    await openVisitTab(tester);
 
     expect(find.text('Última visita'), findsNothing);
     expect(find.byType(LastVisitLine), findsNothing);
+    expect(find.text('Todavía no tiene visitas registradas.'), findsOneWidget);
     await unmount(tester);
   });
 }
