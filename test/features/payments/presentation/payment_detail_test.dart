@@ -19,7 +19,7 @@ void main() {
 
   test('cash and credit read as their method', () {
     expect(paymentDetail(payment(PaymentType.cash)), 'Efectivo');
-    expect(paymentDetail(payment(PaymentType.credit)), 'Crédito');
+    expect(paymentDetail(payment(PaymentType.credit)), 'Fiado');
   });
 
   test('a transfer of the same day, or without a date, reads as before', () {

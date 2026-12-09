@@ -1122,7 +1122,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         );
         break;
       case PaymentMethod.credit:
-        methodText = 'A CRÉDITO';
+        methodText = 'FIADO';
         badgeColor = context.marilin.vivid(MarilinColors.accent);
         badgeBg = context.marilin.soft(
           MarilinColors.accent.withValues(alpha: 0.12),
