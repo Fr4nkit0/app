@@ -95,6 +95,20 @@ void main() {
             ),
           );
     }
+    // Dispensers on today's truck: a start or raise that delivers one needs
+    // it there (field test 5, S12).
+    await db
+        .into(db.routeContainerLoadTable)
+        .insert(
+          RouteContainerLoadTableCompanion.insert(
+            id: const drift.Value(1),
+            routeId: 'r-today',
+            containerType: dispenser,
+            quantity: 5,
+            type: 'load',
+            loadedAt: now,
+          ),
+        );
   });
   tearDown(() => db.close());
 

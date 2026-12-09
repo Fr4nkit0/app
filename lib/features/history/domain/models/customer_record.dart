@@ -37,12 +37,14 @@ class CustomerRecord {
     this.isRejected = false,
     this.cancelledByAdmin = false,
     this.visitId,
+    this.stopId,
     this.saleId,
     this.outcomeName,
     this.observations,
     this.saleMethod,
     this.saleItems = const [],
     this.paymentType,
+    this.transferDate,
     this.containerType,
     this.deliveredQuantity = 0,
     this.returnedQuantity = 0,
@@ -71,6 +73,9 @@ class CustomerRecord {
   /// off-route one, made from the customer profile.
   final String? visitId;
 
+  /// The route stop a visit was recorded at; null for other records.
+  final String? stopId;
+
   /// The sale a payment settled.
   final String? saleId;
 
@@ -84,6 +89,10 @@ class CustomerRecord {
   final List<CustomerRecordItem> saleItems;
 
   final PaymentType? paymentType;
+
+  /// The day a transfer payment was made or notified (S1, #15); null for
+  /// any other record or when not recorded.
+  final DateTime? transferDate;
 
   /// Catalog code of the moved container.
   final String? containerType;

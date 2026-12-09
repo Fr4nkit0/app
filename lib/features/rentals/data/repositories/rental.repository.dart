@@ -11,6 +11,10 @@ abstract class RentalRepository {
   /// The units in favor of [customerId], one per product.
   Stream<List<UnitsInFavor>> watchUnitsInFavor(String customerId);
 
+  /// The products the active rentals of [customerId] include (the
+  /// bidones), by local id; empty without one (S6 D5).
+  Stream<Set<String>> watchIncludedProducts(String customerId);
+
   /// Every customer with an active rental, by id, with the units in favor
   /// they hold (all products added up; below zero when they owe units).
   Stream<Map<String, int>> watchActiveRentalUnits();

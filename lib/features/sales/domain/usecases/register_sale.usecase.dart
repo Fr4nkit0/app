@@ -8,9 +8,11 @@ import 'package:app/features/payments/data/repositories/payment.repository.dart'
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/domain/models/payment_split.dart';
 import 'package:app/features/payments/domain/models/sale_debt_allocation.dart';
+import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/sales/data/repositories/sale.repository.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/models/sale.dart';
+import 'package:app/features/visits/domain/usecases/reopen_visit_outcome.usecase.dart';
 
 class RegisterSaleUseCase {
   const RegisterSaleUseCase({
@@ -18,15 +20,21 @@ class RegisterSaleUseCase {
     required PaymentRepository paymentRepo,
     required InventoryRepository inventoryRepo,
     required TransactionRunner transaction,
+    ReopenVisitOutcome? reopenVisit,
   }) : _saleRepo = saleRepo,
        _paymentRepo = paymentRepo,
        _inventoryRepo = inventoryRepo,
-       _transaction = transaction;
+       _transaction = transaction,
+       _reopenVisit = reopenVisit;
 
   final SaleRepository _saleRepo;
   final PaymentRepository _paymentRepo;
   final InventoryRepository _inventoryRepo;
   final TransactionRunner _transaction;
+
+  /// Turns a visit closed today as Ausente or Sin pedido into a delivered
+  /// one (S3, #11); null leaves the visit as it is.
+  final ReopenVisitOutcome? _reopenVisit;
 
   /// Records [sale], its settling payments and [containerMovements] (linked
   /// to the sale) in one unit of work. Throws [ValidationFailure] for a sale
@@ -60,6 +68,15 @@ class RegisterSaleUseCase {
   /// collected, so the account consumes the credit by itself. Throws
   /// [ValidationFailure] for a negative credit applied, one above the total
   /// or one above the customer's credit before the sale.
+  ///
+  /// [Sale.transferDate] goes to the transfer payments only, those of the
+  /// sale and of the debt paid with it (S1, #15); a cash or credit sale
+  /// ignores it. Throws [ValidationFailure] when it is after the sale's day
+  /// or more than [TransferDate.maxDaysBefore] days before it.
+  ///
+  /// A sale on a stop whose visit was closed today without a sale (Ausente,
+  /// Sin pedido) first turns that visit into a delivered one, in the same
+  /// unit of work and queued before the sale ([ReopenVisitOutcome]).
   Future<void> execute(
     Sale sale, {
     Payment? payment,
@@ -87,6 +104,7 @@ class RegisterSaleUseCase {
     if (debtAmount < 0) {
       throw const ValidationFailure('La deuda a cobrar no puede ser negativa.');
     }
+    _checkTransferDate(sale);
     await _checkCreditApplied(sale);
     if (debtAmount == 0) _checkCollected(sale);
     final (saved, operationPayments) = debtAmount == 0
@@ -94,6 +112,8 @@ class RegisterSaleUseCase {
         : _withDebt(sale, debtAmount);
 
     await _transaction(() async {
+      // The visit edit goes first, so it is pushed before the sale.
+      await _reopenVisit?.call(sale.visitId);
       await _saleRepo.saveSale(saved);
 
       final payments = [?payment, ...operationPayments];
@@ -108,6 +128,15 @@ class RegisterSaleUseCase {
         }
       }
     });
+  }
+
+  /// A transfer sale's day of the transfer is within the rules of
+  /// [TransferDate.problem]; any other sale carries none to its payments.
+  static void _checkTransferDate(Sale sale) {
+    final day = sale.settlement.transferDate;
+    if (day == null) return;
+    final problem = TransferDate.problem(day, paidAt: sale.date);
+    if (problem != null) throw ValidationFailure(problem);
   }
 
   /// The credit applied goes from 0 to the sale total and never beyond the
@@ -180,7 +209,10 @@ class RegisterSaleUseCase {
     final operationTotal = sale.amountDue + debtAmount;
     final received = switch (sale.paymentMethod) {
       PaymentMethod.cash => PaymentSplit(cash: operationTotal),
-      PaymentMethod.transfer => PaymentSplit(transfer: operationTotal),
+      PaymentMethod.transfer => PaymentSplit(
+        transfer: operationTotal,
+        transferDate: sale.transferDate,
+      ),
       PaymentMethod.mixed => sale.settlement,
       PaymentMethod.credit ||
       PaymentMethod.route => throw const ValidationFailure(
@@ -218,6 +250,7 @@ class RegisterSaleUseCase {
             visitId: sale.visitId,
             creditApplied: sale.creditApplied,
             isCancelled: sale.isCancelled,
+            transferDate: sale.transferDate,
           )
         : sale;
     return (saved, [...payments.sale, ...payments.debt]);

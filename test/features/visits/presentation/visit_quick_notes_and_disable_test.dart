@@ -9,13 +9,18 @@ import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/inventory/domain/models/container_movement.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
+import 'package:app/features/payments/data/repositories/payment.repository.dart';
+import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
+import 'package:app/features/sales/domain/models/payment_method.dart';
+import 'package:app/features/sales/domain/models/sale.dart';
 import 'package:app/features/sales/presentation/providers/sale_repository_provider.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/visits/domain/models/visit_outcome.dart';
@@ -103,9 +108,13 @@ Future<_FakeCompleteVisit> _pumpVisit(
   WidgetTester tester, {
   List<Override> extra = const [],
   bool usesDatabase = false,
+  List<Payment> payments = const [],
+  List<ContainerMovement> movements = const [],
+  List<Sale> sales = const [],
+  double width = 400,
 }) async {
   final fake = _FakeCompleteVisit();
-  tester.view.physicalSize = const Size(400, 1600);
+  tester.view.physicalSize = Size(width, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -115,9 +124,11 @@ Future<_FakeCompleteVisit> _pumpVisit(
         completeVisitUseCaseProvider.overrideWithValue(fake),
         routeStopByIdProvider('s-1').overrideWithValue(_stop),
         customerBalanceProvider('c-1').overrideWith((_) => Stream.value(0)),
-        stopSalesProvider('s-1').overrideWith((_) => Stream.value([])),
-        visitPaymentsProvider('s-1').overrideWith((_) => Stream.value([])),
-        visitMovementsProvider('s-1').overrideWith((_) async => []),
+        stopSalesProvider('s-1').overrideWith((_) => Stream.value(sales)),
+        visitPaymentsProvider(
+          's-1',
+        ).overrideWith((_) => Stream.value(payments)),
+        visitMovementsProvider('s-1').overrideWith((_) async => movements),
         visitOutcomesProvider.overrideWith(
           (_) => Stream.value(const [_absent, _refused, _reschedule]),
         ),
@@ -270,6 +281,10 @@ void main() {
       WidgetTester tester, {
       bool reuseDatabase = false,
       List<Override> extra = const [],
+      List<Payment> payments = const [],
+      List<ContainerMovement> movements = const [],
+      List<Sale> sales = const [],
+      double width = 400,
     }) async {
       if (!reuseDatabase) db = AppDatabase(NativeDatabase.memory());
       await tester.runAsync(
@@ -285,6 +300,10 @@ void main() {
       return _pumpVisit(
         tester,
         usesDatabase: true,
+        payments: payments,
+        movements: movements,
+        sales: sales,
+        width: width,
         extra: [databaseProvider.overrideWithValue(db), ...extra],
       );
     }
@@ -463,6 +482,195 @@ void main() {
       await dispose(tester);
     });
 
+    group('T6 S5 debt blocks the disable (L8)', () {
+      Future<void> giveDebt(int balance) => db
+          .into(db.customerBalanceTable)
+          .insert(
+            CustomerBalanceTableCompanion.insert(
+              customerId: 'c-1',
+              currentBalance: drift.Value(balance),
+            ),
+          );
+
+      Payment debtPayment(int amount) => Payment(
+        id: 'pay-1',
+        customerId: 'c-1',
+        amount: amount,
+        type: PaymentType.cash,
+        createdAt: _now,
+        visitId: 's-1',
+      );
+
+      // A recorded payment shows its "Sin enviar" badge next to "Anular
+      // cobro", which the wide test font only fits on a wider screen.
+      const paymentWidth = 600.0;
+
+      Future<void> recordInDatabase(Payment payment) =>
+          DriftPaymentRepository(db).recordPayment(payment);
+
+      String debtReason(String amount) =>
+          'No se puede dar de baja: tiene una deuda pendiente de $amount. '
+          'Cobrala primero.';
+
+      Future<void> expectNothingDisabled(
+        WidgetTester tester,
+        _FakeCompleteVisit fake,
+      ) async {
+        expect(find.text('¿Dar de baja a $_name?'), findsNothing);
+        expect(fake.calls, isEmpty);
+        expect((await tester.runAsync(customerRow))!.enabled, isTrue);
+        final customerChanges = [
+          for (final c in (await tester.runAsync(
+            () => db.select(db.pendingChangeTable).get(),
+          ))!)
+            if (c.entity == PendingEntity.customer.wireName) c,
+        ];
+        expect(customerChanges, isEmpty);
+        expect(find.byType(VisitScreen), findsOneWidget);
+      }
+
+      Future<void> confirmAndExpectDisabled(
+        WidgetTester tester,
+        _FakeCompleteVisit fake,
+      ) async {
+        expect(find.text('¿Dar de baja a $_name?'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, 'Dar de baja'));
+        await _settle(tester);
+        expect(fake.calls, [
+          (outcomeId: null, observations: null, status: StopStatus.done),
+        ]);
+        expect((await tester.runAsync(customerRow))!.enabled, isFalse);
+        expect(find.byType(VisitScreen), findsNothing);
+        expect(find.text('$_name dado de baja'), findsOneWidget);
+      }
+
+      testWidgets('a customer who owes money is not offered the confirmation: '
+          'the reason shows and nothing is closed, disabled or queued', (
+        tester,
+      ) async {
+        db = AppDatabase(NativeDatabase.memory());
+        await tester.runAsync(() => giveDebt(1500));
+        final fake = await pumpWithDatabase(tester, reuseDatabase: true);
+
+        await openDisable(tester);
+
+        expect(find.text(debtReason('\$1.500')), findsOneWidget);
+        await expectNothingDisabled(tester, fake);
+
+        await dispose(tester);
+      });
+
+      testWidgets('a customer with credit can be disabled', (tester) async {
+        db = AppDatabase(NativeDatabase.memory());
+        await tester.runAsync(() => giveDebt(-300));
+        final fake = await pumpWithDatabase(tester, reuseDatabase: true);
+
+        await openDisable(tester);
+        await confirmAndExpectDisabled(tester, fake);
+
+        await dispose(tester);
+      });
+
+      testWidgets('after collecting the whole debt in the visit (Cobrar) the '
+          'customer can be disabled and the visit closes without an outcome', (
+        tester,
+      ) async {
+        db = AppDatabase(NativeDatabase.memory());
+        final payment = debtPayment(1500);
+        await tester.runAsync(() async {
+          await giveDebt(1500);
+          await recordInDatabase(payment);
+        });
+        final fake = await pumpWithDatabase(
+          tester,
+          reuseDatabase: true,
+          payments: [payment],
+          width: paymentWidth,
+        );
+
+        await openDisable(tester);
+        await confirmAndExpectDisabled(tester, fake);
+
+        await dispose(tester);
+      });
+
+      testWidgets('after a partial payment the rest still blocks it', (
+        tester,
+      ) async {
+        db = AppDatabase(NativeDatabase.memory());
+        final payment = debtPayment(500);
+        await tester.runAsync(() async {
+          await giveDebt(1500);
+          await recordInDatabase(payment);
+        });
+        final fake = await pumpWithDatabase(
+          tester,
+          reuseDatabase: true,
+          payments: [payment],
+          width: paymentWidth,
+        );
+
+        await openDisable(tester);
+
+        expect(find.text(debtReason('\$1.000')), findsOneWidget);
+        await expectNothingDisabled(tester, fake);
+
+        await dispose(tester);
+      });
+
+      testWidgets('after a container return without debt the customer can be '
+          'disabled', (tester) async {
+        final fake = await pumpWithDatabase(
+          tester,
+          movements: [
+            ContainerMovement(
+              id: 'm-1',
+              customerId: 'c-1',
+              containerType: 'BIDON_20L',
+              deliveredQuantity: 0,
+              returnedQuantity: 2,
+              createdAt: _now,
+              visitId: 's-1',
+            ),
+          ],
+        );
+
+        await openDisable(tester);
+        await confirmAndExpectDisabled(tester, fake);
+
+        await dispose(tester);
+      });
+
+      testWidgets('a sale in the visit still blocks it', (tester) async {
+        final fake = await pumpWithDatabase(
+          tester,
+          sales: [
+            Sale(
+              id: 'sale-1',
+              customer: _stop.customer,
+              items: const [],
+              total: 1500,
+              paymentMethod: PaymentMethod.cash,
+              date: _now,
+              visitId: 's-1',
+            ),
+          ],
+        );
+
+        await openDisable(tester);
+
+        expect(
+          find.text(
+            'Dar de baja solo se puede en una visita sin venta ni entrega.',
+          ),
+          findsOneWidget,
+        );
+        await expectNothingDisabled(tester, fake);
+
+        await dispose(tester);
+      });
+    });
+
     testWidgets('with Reprogramar chosen it says why and asks nothing', (
       tester,
     ) async {
@@ -488,7 +696,9 @@ void main() {
         const VisitSessionState(isSaleSelected: true).disableBlocker,
         isNull,
       );
-      // Payments and returns do not block it.
+      // Payments and returns do not block it (T6 S5: the customer pays
+      // and returns containers, then leaves; the debt rule is the use
+      // case's).
       expect(
         const VisitSessionState(
           hasPayments: true,

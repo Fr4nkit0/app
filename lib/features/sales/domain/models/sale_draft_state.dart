@@ -22,6 +22,10 @@ class SaleDraftState {
   /// on a transfer sale; null on a transfer sale means its whole
   /// [amountDue].
   final int? transferAmount;
+
+  /// The day the transfer part was made or notified, chosen by the driver
+  /// (S1, #15); null means the sale's day.
+  final DateTime? transferDate;
   final Map<String, int> returnedContainers;
 
   /// Skeletons ([ContainerType.skeletonCode]) lent with this sale. No sale
@@ -44,6 +48,12 @@ class SaleDraftState {
   /// it off for the sale.
   final bool useUnitsInFavor;
 
+  /// The products the [customer]'s active rentals include (the bidones), by
+  /// local id: every unit of them goes on the rental, beyond the
+  /// [unitsInFavor], which then go below zero (S6 D5). Empty without a
+  /// customer or with RENTAL_PREPAYMENTS off.
+  final Set<String> rentalProducts;
+
   const SaleDraftState({
     this.customer,
     this.visitId,
@@ -51,12 +61,14 @@ class SaleDraftState {
     this.paymentMethod,
     this.cashAmount,
     this.transferAmount,
+    this.transferDate,
     this.returnedContainers = const {},
     this.skeletonDelivered = 0,
     this.skeletonReturned = 0,
     this.customerBalance = 0,
     this.unitsInFavor = const {},
     this.useUnitsInFavor = true,
+    this.rentalProducts = const {},
   });
 
   /// The methods paid on the spot: the money handed over pays the sale and,
@@ -74,12 +86,14 @@ class SaleDraftState {
     PaymentMethod? paymentMethod,
     int? cashAmount,
     int? transferAmount,
+    DateTime? transferDate,
     Map<String, int>? returnedContainers,
     int? skeletonDelivered,
     int? skeletonReturned,
     int? customerBalance,
     Map<String, int>? unitsInFavor,
     bool? useUnitsInFavor,
+    Set<String>? rentalProducts,
     bool clearCustomer = false,
     bool clearRouteStopId = false,
     bool clearPaymentMethod = false,
@@ -97,12 +111,14 @@ class SaleDraftState {
       transferAmount: clearTransferAmount
           ? null
           : (transferAmount ?? this.transferAmount),
+      transferDate: transferDate ?? this.transferDate,
       returnedContainers: returnedContainers ?? this.returnedContainers,
       skeletonDelivered: skeletonDelivered ?? this.skeletonDelivered,
       skeletonReturned: skeletonReturned ?? this.skeletonReturned,
       customerBalance: customerBalance ?? this.customerBalance,
       unitsInFavor: unitsInFavor ?? this.unitsInFavor,
       useUnitsInFavor: useUnitsInFavor ?? this.useUnitsInFavor,
+      rentalProducts: rentalProducts ?? this.rentalProducts,
     );
   }
 
@@ -114,14 +130,16 @@ class SaleDraftState {
   bool get needsDiscardConfirmation => items.isNotEmpty;
 
   /// The [items] with the units each one takes from the [unitsInFavor]
-  /// (S4, S13): all it can up to its quantity, unless the driver turned
-  /// them off. What the sale records and charges.
+  /// (S4, S13): all it can up to its quantity, or every unit of a
+  /// [rentalProducts] line (S6 D5), unless the driver turned them off.
+  /// What the sale records and charges.
   List<SaleItem> get lines => [
     for (final item in items) item.withPrepaid(_prepaidFor(item)),
   ];
 
   int _prepaidFor(SaleItem item) {
     if (!useUnitsInFavor) return 0;
+    if (rentalProducts.contains(item.product.id)) return item.quantity;
     final units = unitsInFavor[item.product.id] ?? 0;
     if (units <= 0) return 0;
     return units < item.quantity ? units : item.quantity;
@@ -139,8 +157,21 @@ class SaleDraftState {
 
   /// Whether any line could take units in favor, so the driver is offered
   /// to turn them off (or on again).
-  bool get hasUnitsInFavorToApply =>
-      items.any((item) => (unitsInFavor[item.product.id] ?? 0) > 0);
+  bool get hasUnitsInFavorToApply => items.any(
+    (item) =>
+        (unitsInFavor[item.product.id] ?? 0) > 0 ||
+        rentalProducts.contains(item.product.id),
+  );
+
+  /// The units in favor each product with prepaid units is left with after
+  /// this sale, by local id; below zero when a [rentalProducts] line takes
+  /// more than the customer holds ("Debe N bidones", S6 D5).
+  Map<String, int> get unitsInFavorAfter => {
+    for (final line in lines)
+      if (line.prepaidQuantity > 0)
+        line.product.id:
+            (unitsInFavor[line.product.id] ?? 0) - line.prepaidQuantity,
+  };
 
   /// What the sale charges: the units not prepaid at their unit price.
   int get total => lines.fold(0, (sum, line) => sum + line.subtotal);

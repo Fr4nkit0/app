@@ -72,4 +72,7 @@ class ReturnLockedInventoryRepository implements InventoryRepository {
     DateTime today,
     String containerType,
   ) => _inner.watchTruckContainers(today, containerType);
+
+  @override
+  Future<String?> todayRouteId(DateTime today) => _inner.todayRouteId(today);
 }

@@ -6,10 +6,11 @@ import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/rental_summary.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/start_rental.dart';
+import 'package:app/features/rentals/presentation/widgets/rental_prepayment_section.dart';
 import 'package:app/features/rentals/presentation/widgets/rental_summary_label.dart';
 
 /// The rental of the visited customer: the summary when they hold an active
-/// rental (S16 a), otherwise the action to start one while the visit is open
+/// rental (S16 a) with its prepayments (S6, #7), otherwise the action to start one while the visit is open
 /// (S17 a).
 class VisitRentalSection extends ConsumerWidget {
   const VisitRentalSection({
@@ -61,9 +62,22 @@ class VisitRentalSection extends ConsumerWidget {
         0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: RentalSummaryLabel(
-        text: rentalSummaryText(units: units, debt: debt),
-        fontSize: 14,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          RentalSummaryLabel(
+            text: rentalSummaryText(units: units, debt: debt),
+            fontSize: 14,
+          ),
+          // Its prepayments (S6, #7), only with RENTAL_PREPAYMENTS; a closed
+          // visit takes no new one.
+          for (final rental in rentals)
+            RentalPrepaymentSection(
+              rental: rental,
+              visitId: () async => visitId,
+              canPrepay: !isDone,
+            ),
+        ],
       ),
     );
   }

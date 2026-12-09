@@ -473,7 +473,7 @@ void main() {
 
     final entry = (await sut.watchHistory().first).single;
 
-    expect(entry.description, 'Venta a crédito');
+    expect(entry.description, 'Venta fiada');
     expect(entry.amount, 1900);
   });
 

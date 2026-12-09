@@ -16,6 +16,7 @@ import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/widgets/end_rental_sheet.dart';
 import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dart';
+import 'package:app/features/inventory/domain/models/truck_containers.dart';
 
 class _RecordingReturn implements RegisterContainerReturnUseCase {
   final calls = <Map<String, int>>[];
@@ -74,6 +75,14 @@ void main() {
                   containerTypes: types,
                   custody: custody,
                   fees: const {},
+                  // Dispensers loaded on today's truck (S12, L8).
+                  truck: const {
+                    'FRIO_Y_CALOR': TruckContainers(
+                      loaded: 20,
+                      remaining: 20,
+                      hasActivity: true,
+                    ),
+                  },
                 ),
                 child: const Text('open'),
               ),

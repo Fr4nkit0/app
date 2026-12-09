@@ -30,6 +30,8 @@ import 'package:app/features/rentals/data/database/customer_rental.table.dart';
 import 'package:app/features/rentals/data/database/customer_rental_quantity_change.table.dart';
 import 'package:app/features/rentals/data/database/product_inclusion.table.dart';
 import 'package:app/features/rentals/data/database/rental_delivery.table.dart';
+import 'package:app/features/expenses/data/database/driver_expense.table.dart';
+import 'package:app/features/rentals/data/database/rental_prepayment.table.dart';
 
 import 'database_mixins.dart';
 
@@ -69,6 +71,8 @@ part 'database.helper.g.dart';
     RentalDeliveryTable,
     RentalDeliveryLineTable,
     CustomerRentalQuantityChangeTable,
+    DriverExpenseTable,
+    RentalPrepaymentTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -86,12 +90,15 @@ class AppDatabase extends _$AppDatabase {
   /// `customer_rentals.quantity` (1 for the existing ones) and `unit_fee`,
   /// `customer_rental_quantity_changes` and
   /// `container_movements.rental_quantity_change_id`; 31 adds
-  /// `balance_corrections.product_id`.
+  /// `balance_corrections.product_id`; 32 adds `payments.transfer_date`;
+  /// 33 adds `driver_expenses`; 34 adds `rental_prepayments` and
+  /// `customer_rentals.prepaid_periods`, `paid_until` and `next_due_on`;
+  /// 35 adds `pending_changes.reference_retries` (0 for the existing ones).
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 31;
+  int get schemaVersion => 35;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -100,62 +107,121 @@ class AppDatabase extends _$AppDatabase {
     },
     // Any schema older than 27 is rebuilt empty; unsent local data is lost,
     // the same as reinstalling the app.
-    onUpgrade: (m, from, to) async {
-      if (from >= 27) {
-        // 27 -> 28: rental deliveries (S1).
-        if (from < 28) {
-          await m.createTable(rentalDeliveryTable);
-          await m.createTable(rentalDeliveryLineTable);
-          await m.addColumn(
-            containerMovementTable,
-            containerMovementTable.rentalDeliveryId,
-          );
-        }
-        // 28 -> 29: the dispenser movement a rental start or ending
-        // carries (S13).
-        if (from < 29) {
-          await m.addColumn(
-            containerMovementTable,
-            containerMovementTable.rentalStartId,
-          );
-          await m.addColumn(
-            containerMovementTable,
-            containerMovementTable.rentalEndingId,
-          );
-        }
-        // 29 -> 30: a rental covers N dispensers (S14, S15); the existing
-        // ones cover 1.
-        if (from < 30) {
-          await m.addColumn(customerRentalTable, customerRentalTable.quantity);
-          await m.addColumn(customerRentalTable, customerRentalTable.unitFee);
-          await m.createTable(customerRentalQuantityChangeTable);
-          await m.addColumn(
-            containerMovementTable,
-            containerMovementTable.rentalQuantityChangeId,
-          );
-        }
-        // 30 -> 31: a balance correction of a product's units in favor.
-        if (from < 31) {
-          await m.addColumn(
-            balanceCorrectionTable,
-            balanceCorrectionTable.productId,
-          );
-        }
-        return;
-      }
-      // Reverse declaration order drops dependents before what they reference.
-      for (final entity in allSchemaEntities.toList().reversed) {
-        await m.drop(entity);
-      }
-      await m.createAll();
-    },
+    //
+    // The whole upgrade, including the new user_version, runs in one
+    // transaction (SQLite DDL is transactional): a failure midway (a lock
+    // held by another isolate, a crash) rolls every step back, leaving the
+    // previous version intact so the next launch migrates again instead of
+    // failing forever on a half-applied schema (S4).
+    onUpgrade: (m, from, to) => transaction(() async {
+      await _upgrade(m, from);
+      await customStatement('PRAGMA user_version = $to');
+    }),
   );
+
+  Future<void> _upgrade(Migrator m, int from) async {
+    if (from >= 27) {
+      // 27 -> 28: rental deliveries (S1).
+      if (from < 28) {
+        await m.createTable(rentalDeliveryTable);
+        await m.createTable(rentalDeliveryLineTable);
+        await m.addColumn(
+          containerMovementTable,
+          containerMovementTable.rentalDeliveryId,
+        );
+      }
+      // 28 -> 29: the dispenser movement a rental start or ending
+      // carries (S13).
+      if (from < 29) {
+        await m.addColumn(
+          containerMovementTable,
+          containerMovementTable.rentalStartId,
+        );
+        await m.addColumn(
+          containerMovementTable,
+          containerMovementTable.rentalEndingId,
+        );
+      }
+      // 29 -> 30: a rental covers N dispensers (S14, S15); the existing
+      // ones cover 1.
+      if (from < 30) {
+        await m.addColumn(customerRentalTable, customerRentalTable.quantity);
+        await m.addColumn(customerRentalTable, customerRentalTable.unitFee);
+        await m.createTable(customerRentalQuantityChangeTable);
+        await m.addColumn(
+          containerMovementTable,
+          containerMovementTable.rentalQuantityChangeId,
+        );
+      }
+      // 30 -> 31: a balance correction of a product's units in favor.
+      if (from < 31) {
+        await m.addColumn(
+          balanceCorrectionTable,
+          balanceCorrectionTable.productId,
+        );
+      }
+      // 31 -> 32: the day of a transfer payment (S1, #15); existing
+      // payments keep it null.
+      if (from < 32) {
+        await m.addColumn(paymentTable, paymentTable.transferDate);
+      }
+      // 32 -> 33: the driver's expenses (S2, #16), with their
+      // cancellation on the row.
+      if (from < 33) {
+        await m.createTable(driverExpenseTable);
+      }
+      // 33 -> 34: rental prepayments (S6, #7) and what the server says
+      // of them on the rental; existing rentals keep them null.
+      if (from < 34) {
+        await m.createTable(rentalPrepaymentTable);
+        await m.addColumn(
+          customerRentalTable,
+          customerRentalTable.prepaidPeriods,
+        );
+        await m.addColumn(customerRentalTable, customerRentalTable.paidUntil);
+        await m.addColumn(customerRentalTable, customerRentalTable.nextDueOn);
+      }
+      // 34 -> 35: the consecutive reference_not_found answers of a pending
+      // change (S5); existing changes start at 0.
+      if (from < 35) {
+        await m.addColumn(
+          pendingChangeTable,
+          pendingChangeTable.referenceRetries,
+        );
+      }
+      return;
+    }
+    // Reverse declaration order drops dependents before what they reference.
+    for (final entity in allSchemaEntities.toList().reversed) {
+      await m.drop(entity);
+    }
+    await m.createAll();
+  }
+
+  /// How long a connection may wait for another connection's lock (the
+  /// background sync isolate, for instance) before failing with
+  /// "database is locked". SQLite does not wait when a transaction that
+  /// already read tries to write, so a migration can still meet that error;
+  /// it then rolls back whole (see [migration]) and runs again on next open.
+  static const busyTimeoutMs = 5000;
+
+  /// Configures every raw connection when it opens. Static so it can be sent
+  /// to the background isolate that opens the connection.
+  ///
+  /// [database] is sqlite3's `CommonDatabase`, which drift does not
+  /// re-export; it is typed dynamically so the app does not depend on
+  /// `sqlite3` directly.
+  static void configureConnection(dynamic database) {
+    // ignore: avoid_dynamic_calls
+    database.execute('PRAGMA busy_timeout = $busyTimeoutMs');
+  }
 
   static QueryExecutor _openConnection() {
     return driftDatabase(
       name: 'employee_marilin_db',
       native: const DriftNativeOptions(
         databaseDirectory: getApplicationSupportDirectory,
+        setup: configureConnection,
       ),
     );
   }

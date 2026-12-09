@@ -32,4 +32,17 @@ abstract class VisitRepository {
     String? observations,
     required DateTime modifiedAt,
   });
+
+  /// The latest visit recorded at [routeStopId] (by arrival), the one that
+  /// decides how the stop ended; null when none is recorded.
+  Future<Visit?> latestVisitForStop(String routeStopId);
+
+  /// Turns the visit into a delivered one (S3, #11): no outcome, a delivery
+  /// visit type and [observations] as its notes, stamps [modifiedAt] and
+  /// queues the edit for push.
+  Future<void> markVisitDelivered(
+    String visitId, {
+    String? observations,
+    required DateTime modifiedAt,
+  });
 }

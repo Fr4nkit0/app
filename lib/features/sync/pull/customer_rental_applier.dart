@@ -15,10 +15,17 @@ import 'pull_applier.dart';
 /// older server) and the fee of one (`unit_fee`); `fee` is the whole
 /// monthly fee. One whose quantity change waits to be sent keeps its local
 /// quantity and fee.
+///
+/// With [prepayments] (RENTAL_PREPAYMENTS, S6, #7) each also brings its
+/// `prepaid_periods`, `paid_until` and `next_due_on`, left as they are when
+/// absent; off, they are ignored even when the server sends them.
 class CustomerRentalApplier implements PullApplier {
-  CustomerRentalApplier(this._db);
+  CustomerRentalApplier(this._db, {this.prepayments = false});
 
   final AppDatabase _db;
+
+  /// Whether the rental's prepaid periods and dates are stored.
+  final bool prepayments;
 
   @override
   Future<void> applyChanges(
@@ -111,6 +118,15 @@ class CustomerRentalApplier implements PullApplier {
           ? const Value.absent()
           : Value(r['end_reason'] as String?),
       enabled: keepsEnding ? const Value.absent() : enabledOf(r),
+      prepaidPeriods: prepayments && r.containsKey('prepaid_periods')
+          ? Value(r['prepaid_periods'] as int?)
+          : const Value.absent(),
+      paidUntil: prepayments && r.containsKey('paid_until')
+          ? Value(_day(r['paid_until']))
+          : const Value.absent(),
+      nextDueOn: prepayments && r.containsKey('next_due_on')
+          ? Value(_day(r['next_due_on']))
+          : const Value.absent(),
       serverId: Value(serverId),
     );
     if (existing == null) {

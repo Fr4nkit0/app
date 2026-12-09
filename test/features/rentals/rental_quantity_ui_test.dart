@@ -21,6 +21,7 @@ import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dar
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 
 /// What the driver sees of a rental of N dispensers (S14, S15): the start
 /// asks how many, the ending how many come back, and "Cambiar cantidad"
@@ -87,7 +88,14 @@ void main() {
       WidgetTester tester, {
       Map<String, int> custody = const {},
       bool quantityEnabled = true,
-      Map<String, TruckContainers> truck = const {},
+      // Dispensers loaded on today's truck (S12, L8).
+      Map<String, TruckContainers> truck = const {
+        'FRIO_Y_CALOR': TruckContainers(
+          loaded: 20,
+          remaining: 20,
+          hasActivity: true,
+        ),
+      },
     }) => openSheet(
       tester,
       (context) => showStartRentalSheet(
@@ -311,6 +319,12 @@ void main() {
         currentQuantity: current,
         feePerDispenser: feePerDispenser,
         held: held,
+        // Dispensers loaded on today's truck (S12, L8).
+        truck: const TruckContainers(
+          loaded: 20,
+          remaining: 20,
+          hasActivity: true,
+        ),
       ),
     );
 
@@ -458,6 +472,17 @@ void main() {
           overrides: [
             databaseProvider.overrideWithValue(db),
             rentalDeliveriesEnabledProvider.overrideWithValue(rentalDeliveries),
+            // Dispensers loaded on today's truck: a start or raise that
+            // delivers one needs them (field test 5, S12, L8).
+            truckContainersProvider.overrideWith(
+              (ref, code) => Stream.value(
+                const TruckContainers(
+                  loaded: 20,
+                  remaining: 20,
+                  hasActivity: true,
+                ),
+              ),
+            ),
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,

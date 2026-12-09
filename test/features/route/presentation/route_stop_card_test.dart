@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/widgets/product_chip.dart';
+import 'package:app/features/customers/domain/models/customer.address.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
@@ -16,8 +17,11 @@ import 'package:app/features/visits/domain/models/visit_summary.dart';
 
 void main() {
   group('lighter content', () {
-    RouteStop stopWith({int debt = 0, List<String> products = const []}) =>
-        RouteStop(
+    RouteStop stopWith({
+      int debt = 0,
+      List<String> products = const [],
+      List<CustomerAddress> addresses = const [],
+    }) => RouteStop(
           id: 's-1',
           customer: Customer(
             id: 'c-1',
@@ -25,7 +29,7 @@ void main() {
             phone: '3874000000',
             debtAmount: debt,
             productLabels: products,
-            addresses: const [],
+            addresses: addresses,
             preferences: const [],
           ),
           status: StopStatus.pending,
@@ -84,6 +88,35 @@ void main() {
       final address = tester.widget<Text>(find.text('Sin dirección'));
       expect(address.maxLines, 1);
       expect(address.overflow, TextOverflow.ellipsis);
+    });
+
+    testWidgets('the address reference has its own line, so a long address '
+        'never hides it (S2)', (tester) async {
+      await pump(
+        tester,
+        stopWith(
+          addresses: [
+            CustomerAddress(
+              id: 'a-1',
+              street: 'Avenida Presidente Doctor Hipólito Yrigoyen 1234',
+              neighborhood: 'Barrio Parque General San Martín Sector Norte',
+              visualReference: 'Portón verde, frente a la plaza',
+            ),
+          ],
+        ),
+      );
+
+      expect(
+        find.text(
+          'Av. Presidente Doctor Hipólito Yrigoyen 1234, '
+          'Barrio Parque General San Martín Sector Norte',
+        ),
+        findsOneWidget,
+      );
+      final reference = tester.widget<Text>(
+        find.text('Portón verde, frente a la plaza'),
+      );
+      expect(reference.maxLines, 2);
     });
   });
 

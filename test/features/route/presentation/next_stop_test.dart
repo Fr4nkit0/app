@@ -1,3 +1,4 @@
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -219,6 +220,16 @@ void main() {
     expect(inHero(find.text('3 envases en custodia')), findsOneWidget);
     expect(inHero(find.text('Llamar')), findsOneWidget);
     expect(inHero(find.text('WhatsApp')), findsOneWidget);
+    expect(
+      inHero(
+        find.byWidgetPredicate(
+          (w) => w is FaIcon && w.icon?.codePoint == FontAwesomeIcons.whatsapp.codePoint,
+        ),
+      ),
+      findsOneWidget,
+      reason: 'the WhatsApp icon replaces the generic message icon (S4)',
+    );
+    expect(inHero(find.byIcon(Icons.chat_rounded)), findsNothing);
     expect(inHero(find.text('Navegar')), findsNothing);
     expect(tester.takeException(), isNull);
   });

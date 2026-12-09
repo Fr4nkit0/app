@@ -23,6 +23,8 @@ import 'package:app/features/sync/sync_service.dart';
 import 'package:app/features/visits/data/repositories/drift_visit.repository.dart';
 import 'package:app/features/visits/domain/models/visit.dart';
 import 'package:app/features/visits/domain/models/visit_type.dart';
+import 'package:app/features/visits/domain/usecases/complete_visit.usecase.dart';
+import 'package:app/features/route/domain/models/stop_status.dart';
 
 import '../../support/fake_http_adapter.dart';
 
@@ -742,6 +744,75 @@ void main() {
 
       expect(sent('payments').single['uuid'], 'pay-old');
       expect(sent('payments').single.containsKey('visit_uuid'), isFalse);
+    });
+
+    /// Every `visit_uuid` a request carries names a visit of that same
+    /// request: the server resolves it only within the request (S1).
+    void expectVisitsTravelWithTheirRecords() {
+      for (final body in server.pushBodies) {
+        final visits = {
+          for (final v in (body['visits'] as List? ?? const []))
+            (v as Map)['uuid'],
+        };
+        for (final entity in ['sales', 'payments', 'container_movements']) {
+          for (final r in (body[entity] as List? ?? const [])) {
+            final visit = (r as Map)['visit_uuid'];
+            if (visit != null) {
+              expect(visits, contains(visit), reason: '$entity ${r['uuid']}');
+            }
+          }
+        }
+      }
+    }
+
+    test('S1: a visit closed while a push is being planned does not let its '
+        'records outrun it', () async {
+      await sell(method: PaymentMethod.cash, visitId: 's-1');
+      await pay(id: 'pay-debt', visitId: 's-1');
+      await returnContainers(visitId: 's-1');
+
+      // The driver closes the visit while the cycle reads the queue.
+      final pushing = engine.push();
+      final closing = recordVisit();
+      await Future.wait([pushing, closing]);
+      await engine.push();
+
+      expectVisitsTravelWithTheirRecords();
+      expect(sent('sales').single['visit_uuid'], 'v-1');
+      expect(sent('payments'), hasLength(2));
+      expect(sent('container_movements'), hasLength(1));
+      expect(await queue.getRejected(), isEmpty);
+      expect(await queue.countPending(), 0);
+    });
+
+    test('S2: a push that starts while the driver closes the visit sees the '
+        'visit and its queued change together', () async {
+      await sell(method: PaymentMethod.cash, visitId: 's-1');
+      await pay(id: 'pay-debt', visitId: 's-1');
+      await returnContainers(visitId: 's-1');
+      final completeVisit = CompleteVisitUseCase(
+        routeRepo: DriftRouteRepository(db),
+        visitRepo: DriftVisitRepository(db),
+        transaction: driftTransactionRunner(db),
+      );
+
+      // The visit is being closed (its unit of work) when the cycle starts.
+      final closing = completeVisit.execute(
+        stopId: 's-1',
+        customerId: 'c-1',
+        visitType: VisitType.sale,
+        nextStatus: StopStatus.done,
+      );
+      final pushing = engine.push();
+      await Future.wait([closing, pushing]);
+      await engine.push();
+
+      expectVisitsTravelWithTheirRecords();
+      expect(sent('sales').single['visit_uuid'], sent('visits').single['uuid']);
+      expect(sent('payments'), hasLength(2));
+      expect(sent('container_movements'), hasLength(1));
+      expect(await queue.getRejected(), isEmpty);
+      expect(await queue.countPending(), 0);
     });
   });
 }

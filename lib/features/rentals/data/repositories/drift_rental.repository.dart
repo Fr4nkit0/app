@@ -84,6 +84,10 @@ class DriftRentalRepository implements RentalRepository {
         lastCharges: decodeCharges(r.lastCharges),
         quantity: r.quantity,
         unitFee: r.unitFee,
+        active: r.enabled && r.endedAt == null,
+        prepaidPeriods: r.prepaidPeriods,
+        paidUntil: r.paidUntil,
+        nextDueOn: r.nextDueOn,
       );
 
   /// The stored last charges; an empty list when absent or unreadable.
@@ -114,6 +118,32 @@ class DriftRentalRepository implements RentalRepository {
   @override
   Stream<List<UnitsInFavor>> watchUnitsInFavor(String customerId) =>
       _credits.watch(customerId);
+
+  @override
+  Stream<Set<String>> watchIncludedProducts(String customerId) {
+    final rentals = _db.customerRentalTable;
+    final inclusions = _db.productInclusionTable;
+    final query =
+        _db.selectOnly(rentals).join([
+            innerJoin(
+              inclusions,
+              inclusions.productId.equalsExp(rentals.productId),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([inclusions.includedProductId])
+          ..where(
+            rentals.customerId.equals(customerId) &
+                rentals.enabled.equals(true) &
+                rentals.endedAt.isNull() &
+                inclusions.enabled.equals(true),
+          );
+    return query.watch().map(
+      (rows) => {
+        for (final row in rows) row.read(inclusions.includedProductId)!,
+      },
+    );
+  }
 
   @override
   Stream<Map<String, int>> watchActiveRentalUnits() => _db

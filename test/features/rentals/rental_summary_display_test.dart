@@ -21,6 +21,7 @@ import 'package:app/features/route/presentation/widgets/route_stop_card.dart';
 import 'package:app/features/sales/presentation/providers/sale_repository_provider.dart';
 import 'package:app/features/sync/domain/models/sync_status.dart';
 import 'package:app/features/sync/presentation/providers/sync_providers.dart';
+import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
 import 'package:app/features/visits/presentation/providers/visit_repository_provider.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 
@@ -131,6 +132,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            lastVisitProvider.overrideWith((_, _) => Stream.value(null)),
             customerActiveRentalsProvider('c-s-1').overrideWith(
               (_) => Stream.value(const [
                 CustomerRental(

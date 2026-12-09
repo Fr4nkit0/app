@@ -38,3 +38,45 @@ final rentalDeliveriesEnabledProvider = Provider<bool>(
 /// process environment (and never runs `flutter test` this way).
 bool _runningUnderFlutterTest() =>
     !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+/// `--dart-define=TRANSFER_DATE=true` turns on [transferDateEnabledProvider].
+const bool transferDateEnabled = bool.fromEnvironment('TRANSFER_DATE');
+
+/// Whether the driver records the day of a transfer and the push sends it
+/// as `payments.transfer_date` (S1, #15). Off by default in every build
+/// until the server that accepts the field is in production; only
+/// `--dart-define=TRANSFER_DATE=true` turns it on. Tests override it.
+final transferDateEnabledProvider = Provider<bool>(
+  (ref) => transferDateEnabled,
+);
+
+/// `--dart-define=DRIVER_EXPENSES=true` turns on
+/// [driverExpensesEnabledProvider].
+const bool driverExpensesEnabled = bool.fromEnvironment('DRIVER_EXPENSES');
+
+/// Whether the driver records the day's expenses (S2, #16): the "Gastos"
+/// screen, the cash to hand in on the day summary, the push of
+/// `driver_expenses` and `driver_expense_cancellations` and their download.
+/// Off by default in every build until the server that accepts them is in
+/// production; only `--dart-define=DRIVER_EXPENSES=true` turns it on. Off,
+/// nothing is queued, pushed or stored. Tests override it.
+final driverExpensesEnabledProvider = Provider<bool>(
+  (ref) => driverExpensesEnabled,
+);
+
+/// `--dart-define=RENTAL_PREPAYMENTS=true` turns on
+/// [rentalPrepaymentsEnabledProvider].
+const bool rentalPrepaymentsEnabled = bool.fromEnvironment(
+  'RENTAL_PREPAYMENTS',
+);
+
+/// Whether the driver records rental prepayments (S6, #7): "Adelantar
+/// cuotas" and "Pagado hasta" on the rental, the "Alquileres adelantados"
+/// line of the day's cash, the push of `rental_prepayments` and
+/// `rental_prepayment_cancellations` and their download. Off by default in
+/// every build until the server that accepts them is in production; only
+/// `--dart-define=RENTAL_PREPAYMENTS=true` turns it on. Off, nothing is
+/// queued, pushed or stored. Tests override it.
+final rentalPrepaymentsEnabledProvider = Provider<bool>(
+  (ref) => rentalPrepaymentsEnabled,
+);

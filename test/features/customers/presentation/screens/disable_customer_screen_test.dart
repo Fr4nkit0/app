@@ -264,4 +264,55 @@ void main() {
 
     await dispose(tester);
   });
+
+  group('T6 S5 a customer who owes money cannot be disabled (L8)', () {
+    Future<void> giveBalance(int balance) => db
+        .into(db.customerBalanceTable)
+        .insert(
+          CustomerBalanceTableCompanion.insert(
+            customerId: 'cust-1',
+            currentBalance: drift.Value(balance),
+          ),
+        );
+
+    testWidgets('the reason shows instead of the confirmation and nothing is '
+        'disabled nor queued', (tester) async {
+      await giveBalance(2500);
+
+      await openProfileFromList(tester);
+
+      expect(
+        find.text(
+          'No se puede dar de baja: tiene una deuda pendiente de \$2.500. '
+          'Cobrala primero.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('¿Dar de baja a Kiosco Norte?'), findsNothing);
+      expect((await tester.runAsync(customer))!.enabled, isTrue);
+      expect(
+        await tester.runAsync(() => db.select(db.pendingChangeTable).get()),
+        isEmpty,
+      );
+      expect(find.text('Perfil de Cliente'), findsOneWidget);
+
+      await dispose(tester);
+    });
+
+    testWidgets('a customer with credit is asked to confirm and is disabled', (
+      tester,
+    ) async {
+      await giveBalance(-400);
+
+      await openProfileFromList(tester);
+
+      expect(find.text('¿Dar de baja a Kiosco Norte?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Dar de baja'));
+      await settle(tester);
+
+      expect((await tester.runAsync(customer))!.enabled, isFalse);
+
+      await dispose(tester);
+    });
+  });
 }

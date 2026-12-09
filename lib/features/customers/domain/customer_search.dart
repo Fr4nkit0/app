@@ -7,12 +7,17 @@ enum CustomerMatch {
   /// The query is the customer's number (`128` or `#128`).
   number,
 
+  /// The query is a phone: at least [CustomerSearch.minPhoneDigits] digits
+  /// that the customer's phone holds (`387 587-4823`, `5874823`). Fewer
+  /// digits are read as the customer number only, so a phone with the same
+  /// digits never gets in its way.
+  phone,
+
   /// Every query word begins a word of the name.
   name,
 
-  /// Every query word begins a word of the name, an address or a
-  /// neighborhood. The phone is never searched: digits are the customer
-  /// number, and a phone with the same digits would get in its way.
+  /// Every query word begins a word of the name, or of the street,
+  /// neighborhood or visual reference of an address.
   details,
 
   /// Loose: every query word's letters appear in order inside a single
@@ -22,6 +27,9 @@ enum CustomerMatch {
 
 /// Ranks customers against a search query. Case and accents are ignored.
 abstract final class CustomerSearch {
+  /// The fewest digits read as a phone instead of a customer number.
+  static const minPhoneDigits = 6;
+
   /// How [customer] matches [query]; null when it does not.
   static CustomerMatch? match(String query, Customer customer) {
     final words = _words(query);
@@ -30,6 +38,7 @@ abstract final class CustomerSearch {
       return CustomerMatch.number;
     }
     if (CustomerNumber.isExplicit(query)) return null;
+    if (matchesPhone(query, customer.phone)) return CustomerMatch.phone;
 
     final nameWords = _words(customer.name);
     if (_allBeginWords(words, nameWords)) return CustomerMatch.name;
@@ -39,6 +48,7 @@ abstract final class CustomerSearch {
       for (final a in customer.addresses) ...[
         ..._words(a.street ?? ''),
         ..._words(a.neighborhood ?? ''),
+        ..._words(a.visualReference ?? ''),
       ],
     ];
     if (_allBeginWords(words, detailWords)) return CustomerMatch.details;
@@ -72,15 +82,50 @@ abstract final class CustomerSearch {
   /// How [name] matches [query] on its own: [CustomerMatch.name] when
   /// every query word begins a word of it, [CustomerMatch.loose] when each
   /// query word's letters appear in order inside one of its words.
-  static CustomerMatch? matchName(String query, String name) {
+  static CustomerMatch? matchName(String query, String name) =>
+      matchTexts(query, [name]);
+
+  /// [matchName] over the words of every text in [texts] together, so
+  /// "porton plaza" matches a name plus a reference ("Portón verde,
+  /// frente a la plaza").
+  static CustomerMatch? matchTexts(String query, Iterable<String> texts) {
     final words = _words(query);
     if (words.isEmpty) return null;
-    final nameWords = _words(name);
-    if (_allBeginWords(words, nameWords)) return CustomerMatch.name;
+    final textWords = [for (final t in texts) ..._words(t)];
+    if (_allBeginWords(words, textWords)) return CustomerMatch.name;
     final loose = words.every(
-      (w) => nameWords.any((t) => StringUtils.isSubsequence(w, t)),
+      (w) => textWords.any((t) => StringUtils.isSubsequence(w, t)),
     );
     return loose ? CustomerMatch.loose : null;
+  }
+
+  /// The digits [query] asks a phone to hold, or null when it is not a
+  /// phone: it has letters or fewer than [minPhoneDigits] digits. A
+  /// leading country code (`54`, `549`) or trunk `0` is dropped, since the
+  /// stored phone may lack it.
+  static String? phoneDigits(String query) {
+    final trimmed = query.trim();
+    if (!RegExp(r'^[\d\s+().-]+$').hasMatch(trimmed)) return null;
+    final digits = _localDigits(trimmed.replaceAll(RegExp(r'\D'), ''));
+    return digits.length < minPhoneDigits ? null : digits;
+  }
+
+  /// Whether [phone] holds the digits [query] asks for ([phoneDigits]),
+  /// ignoring spaces, dashes and the country code.
+  static bool matchesPhone(String query, String? phone) {
+    final wanted = phoneDigits(query);
+    if (wanted == null || phone == null) return false;
+    return _localDigits(phone.replaceAll(RegExp(r'\D'), '')).contains(wanted);
+  }
+
+  /// [digits] without a leading Argentine country code (`54`, then the
+  /// mobile `9`) or trunk `0`, so both sides compare as local numbers.
+  static String _localDigits(String digits) {
+    var d = digits;
+    if (d.startsWith('54') && d.length > 10) d = d.substring(2);
+    if (d.startsWith('9') && d.length > 10) d = d.substring(1);
+    if (d.startsWith('0')) d = d.substring(1);
+    return d;
   }
 
   static List<String> _words(String text) => StringUtils.removeDiacritics(

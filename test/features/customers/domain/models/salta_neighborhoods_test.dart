@@ -18,8 +18,11 @@ void main() {
         'San Lorenzo',
       ];
       for (final neighborhood in requiredNeighborhoods) {
-        expect(saltaNeighborhoods.contains(neighborhood), isTrue,
-            reason: '$neighborhood should be in the list of neighborhoods');
+        expect(
+          saltaNeighborhoods.contains(neighborhood),
+          isTrue,
+          reason: '$neighborhood should be in the list of neighborhoods',
+        );
       }
     });
   });

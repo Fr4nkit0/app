@@ -30,9 +30,10 @@ String? endingVisitOf(
     ? (queued.last.payload?[DriftRentalRepository.visitIdKey] as String?)
     : null;
 
-/// The records of one rental (its start, quantity changes and ending) reach
-/// the server in the order they were made: the server applies them as they
-/// come, so one that overtook an earlier one would leave the rental wrong.
+/// The records of one rental (its start, quantity changes, prepayments and
+/// ending) reach the server in the order they were made: the server applies
+/// them as they come, so one that overtook an earlier one would leave the
+/// rental wrong.
 ///
 /// Read once per plan from the pending queue (`pending_changes`, in queue
 /// order): a record waits in this cycle while an earlier record of its
@@ -81,13 +82,27 @@ class RentalRecordOrder {
         )..where((t) => t.changeId.isIn(changeIds))).get())
           row.changeId: row.rentalId,
     };
+    final prepaymentIds = {
+      for (final c in pending)
+        if (c.entity == PendingEntity.rentalPrepayment) c.entityId,
+    };
+    final rentalOfPrepayment = <String, String>{
+      if (prepaymentIds.isNotEmpty)
+        for (final row in await (db.select(
+          db.rentalPrepaymentTable,
+        )..where((t) => t.prepaymentId.isIn(prepaymentIds))).get())
+          row.prepaymentId: row.rentalId,
+    };
 
     final byKey = <(PendingEntity, String), _Unit>{};
     final units = <String, List<_Unit>>{};
     for (final c in pending) {
-      final rentalId = c.entity == PendingEntity.customerRentalQuantityChange
-          ? rentalOfChange[c.entityId]
-          : c.entityId;
+      final rentalId = switch (c.entity) {
+        PendingEntity.customerRentalQuantityChange =>
+          rentalOfChange[c.entityId],
+        PendingEntity.rentalPrepayment => rentalOfPrepayment[c.entityId],
+        _ => c.entityId,
+      };
       if (rentalId == null) continue;
       final unit = byKey.putIfAbsent((c.entity, c.entityId), () {
         final created = _Unit(c.entity, c.entityId);
@@ -100,7 +115,8 @@ class RentalRecordOrder {
   }
 
   /// Whether the record of [entity] for [entityId] (the rental's id for a
-  /// start or ending, the change's id for a quantity change) of
+  /// start or ending, the change's id for a quantity change, the
+  /// prepayment's id for a prepayment) of
   /// [rentalId] waits for an earlier record of the same rental.
   Future<bool> waitsForEarlier(
     PendingEntity entity,
@@ -153,6 +169,12 @@ class RentalRecordOrder {
           change,
           await quantityChangeMoved(_db, unit.entityId),
         );
+      case PendingEntity.rentalPrepayment:
+        final prepayment =
+            await (_db.select(_db.rentalPrepaymentTable)
+                  ..where((t) => t.prepaymentId.equals(unit.entityId)))
+                .getSingleOrNull();
+        return prepayment?.visitId;
       default:
         return null;
     }
@@ -162,7 +184,9 @@ class RentalRecordOrder {
   static const _rank = {
     PendingEntity.customerRentalStart: 0,
     PendingEntity.customerRentalQuantityChange: 1,
-    PendingEntity.customerRentalEnding: 2,
+    // Only queued with RENTAL_PREPAYMENTS (S6, #7).
+    PendingEntity.rentalPrepayment: 2,
+    PendingEntity.customerRentalEnding: 3,
   };
 }
 

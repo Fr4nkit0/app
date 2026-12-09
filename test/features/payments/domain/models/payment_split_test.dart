@@ -87,9 +87,6 @@ void main() {
       const PaymentSplit(cash: 1, transfer: 2).hashCode,
       const PaymentSplit(cash: 1, transfer: 2).hashCode,
     );
-    expect(
-      const PaymentSplit(cash: 1),
-      isNot(const PaymentSplit(transfer: 1)),
-    );
+    expect(const PaymentSplit(cash: 1), isNot(const PaymentSplit(transfer: 1)));
   });
 }

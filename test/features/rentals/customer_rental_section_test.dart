@@ -11,6 +11,8 @@ import 'package:app/features/rentals/presentation/widgets/end_rental_sheet.dart'
 import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/inventory/domain/models/truck_containers.dart';
+import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 
 /// Lets the in-memory database answer; its queries run outside fake time.
 Future<void> settle(WidgetTester tester) async {
@@ -86,7 +88,20 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          // Dispensers loaded on today's truck: a start or raise that
+          // delivers one needs them (field test 5, S12, L8).
+          truckContainersProvider.overrideWith(
+            (ref, code) => Stream.value(
+              const TruckContainers(
+                loaded: 20,
+                remaining: 20,
+                hasActivity: true,
+              ),
+            ),
+          ),
+        ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
           home: const CustomerProfileScreen(customerId: 'cust-1'),

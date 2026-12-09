@@ -139,6 +139,26 @@ class DriftPendingChangeRepository implements PendingChangeRepository {
         .write(_transition(PendingStatus.rejected, reason: reason));
   }
 
+  /// Counts one more consecutive `reference_not_found` answer on each
+  /// pending change of [ids] and returns its new count, by change id.
+  /// Changes in any other state are left untouched and absent from the
+  /// result. Not part of [PendingChangeRepository]: only the sync engine
+  /// tracks it (S5).
+  Future<Map<int, int>> addReferenceRetry(List<int> ids) async {
+    if (ids.isEmpty) return const {};
+    final t = _db.pendingChangeTable;
+    final isPending =
+        t.pendingChangeId.isIn(ids) &
+        t.status.equals(PendingStatus.pending.wireName);
+    await (_db.update(t)..where((_) => isPending)).write(
+      PendingChangeTableCompanion.custom(
+        referenceRetries: t.referenceRetries + const Constant(1),
+      ),
+    );
+    final rows = await (_db.select(t)..where((_) => isPending)).get();
+    return {for (final r in rows) r.pendingChangeId: r.referenceRetries};
+  }
+
   @override
   Future<void> markOutdated(List<int> ids) async {
     if (ids.isEmpty) return;

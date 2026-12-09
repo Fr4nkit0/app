@@ -3,15 +3,25 @@ import 'package:drift/drift.dart';
 import '../../../core/services/database.helper.dart';
 import '../../payments/data/repositories/customer_account.dart';
 import '../../payments/data/repositories/payment.repository.dart';
+import '../../payments/domain/models/payment.dart';
+import '../../payments/domain/transfer_date.dart';
 import '../domain/models/pending_change.dart';
 import 'entity_pusher.dart';
 import 'references.dart';
 
 /// Payments, with or without a visit or a sale.
+///
+/// With [transferDate] on (S1, #15) a transfer also sends
+/// `transfer_date` "YYYY-MM-DD": the day recorded with it, or its payment's
+/// day when none was. Off, or on any other payment, the record is the same
+/// as before.
 class PaymentPusher implements EntityPusher, RejectionAware {
-  PaymentPusher(this._db, {DateTime Function()? today})
-    : _account = CustomerAccount(_db),
-      _today = today ?? DateTime.now;
+  PaymentPusher(
+    this._db, {
+    DateTime Function()? today,
+    this.transferDate = false,
+  }) : _account = CustomerAccount(_db),
+       _today = today ?? DateTime.now;
 
   static const missing = 'El pago ya no existe en el dispositivo.';
   static String unknownMethod(String method) =>
@@ -26,6 +36,10 @@ class PaymentPusher implements EntityPusher, RejectionAware {
   final AppDatabase _db;
   final DateTime Function() _today;
   final CustomerAccount _account;
+
+  /// Whether transfers send `transfer_date`; only once the server accepts
+  /// it (L2).
+  final bool transferDate;
 
   @override
   PendingEntity get entity => PendingEntity.payment;
@@ -101,6 +115,11 @@ class PaymentPusher implements EntityPusher, RejectionAware {
             'paid_at': payment.createdAt.toUtc().toIso8601String(),
             // Only a payment that shares its money movement with others.
             'transaction_uuid': ?transactionByPayment[paymentId],
+            if (transferDate &&
+                payment.paymentMethod == PaymentType.transfer.dbValue)
+              'transfer_date': TransferDate.toWire(
+                payment.transferDate ?? payment.createdAt,
+              ),
           },
         ),
       );

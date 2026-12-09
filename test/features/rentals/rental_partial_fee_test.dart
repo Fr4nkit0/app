@@ -11,6 +11,7 @@ import 'package:app/features/rentals/presentation/providers/rental_providers.dar
 import 'package:app/features/rentals/presentation/start_rental.dart';
 import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
+import 'package:app/features/inventory/domain/models/truck_containers.dart';
 
 class _FakeStartRental implements StartRentalUseCase {
   final payments = <PaymentSplit?>[];
@@ -46,6 +47,7 @@ void main() {
   const offer = RentalOffer(
     productId: 'rental',
     productName: 'Alquiler dispenser',
+    containerType: 'FRIO_Y_CALOR',
     includedProductId: 'water',
     includedProductName: 'Bidón 20L',
     includedQuantity: 4,
@@ -61,6 +63,17 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          // Dispensers loaded on today's truck: a start or raise that
+          // delivers one needs them (field test 5, S12, L8).
+          truckContainersProvider.overrideWith(
+            (ref, code) => Stream.value(
+              const TruckContainers(
+                loaded: 20,
+                remaining: 20,
+                hasActivity: true,
+              ),
+            ),
+          ),
           containerTypesProvider.overrideWith((ref) => Stream.value(const [])),
           customerContainerBalancesProvider.overrideWith(
             (ref, id) => Stream.value(const []),
@@ -117,7 +130,7 @@ void main() {
     await payPartOfTheFee(tester);
 
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text(question), findsOneWidget);
+    expect(find.bySemanticsLabel(question), findsOneWidget);
     expect(fake.payments, isEmpty);
 
     await tester.tap(find.widgetWithText(TextButton, 'Cancelar'));

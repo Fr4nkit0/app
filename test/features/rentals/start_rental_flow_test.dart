@@ -13,6 +13,7 @@ import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/start_rental.dart';
 import 'package:app/features/rentals/presentation/widgets/start_rental_sheet.dart';
+import 'package:app/features/inventory/domain/models/truck_containers.dart';
 
 class _FakeStartRental implements StartRentalUseCase {
   _FakeStartRental(this.result);
@@ -104,6 +105,7 @@ void main() {
   const offer = RentalOffer(
     productId: 'rental',
     productName: 'Alquiler dispenser',
+    containerType: 'FRIO_Y_CALOR',
     includedProductId: 'water',
     includedProductName: 'Bidón 20L',
     includedQuantity: 4,
@@ -125,6 +127,17 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          // Dispensers loaded on today's truck: a start or raise that
+          // delivers one needs them (field test 5, S12, L8).
+          truckContainersProvider.overrideWith(
+            (ref, code) => Stream.value(
+              const TruckContainers(
+                loaded: 20,
+                remaining: 20,
+                hasActivity: true,
+              ),
+            ),
+          ),
           customerActiveRentalsProvider.overrideWith(
             (ref, id) => Stream.value(const []),
           ),

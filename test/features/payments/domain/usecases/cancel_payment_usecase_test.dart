@@ -19,21 +19,18 @@ void main() {
 
   final now = DateTime(2026, 10, 29, 11);
 
-  Future<void> pay({
-    String id = 'pay-1',
-    DateTime? at,
-    String? saleId,
-  }) => payments.recordPayment(
-    Payment(
-      id: id,
-      customerId: 'c-1',
-      amount: 500,
-      type: PaymentType.cash,
-      createdAt: at ?? DateTime(2026, 10, 29, 10),
-      visitId: 's-1',
-      saleId: saleId,
-    ),
-  );
+  Future<void> pay({String id = 'pay-1', DateTime? at, String? saleId}) =>
+      payments.recordPayment(
+        Payment(
+          id: id,
+          customerId: 'c-1',
+          amount: 500,
+          type: PaymentType.cash,
+          createdAt: at ?? DateTime(2026, 10, 29, 10),
+          visitId: 's-1',
+          saleId: saleId,
+        ),
+      );
 
   Future<int> balance() => payments.watchCustomerBalance('c-1').first;
 
@@ -81,9 +78,8 @@ void main() {
     expect(payment.cancelledAt, now);
     expect(payment.cancellationReason, 'Billete falso');
     expect(await balance(), 1000);
-    final adjustment = (await db.select(
-      db.customerAccountEntryTable,
-    ).get()).singleWhere((e) => e.entryType == 'ADJUSTMENT');
+    final adjustment = (await db.select(db.customerAccountEntryTable).get())
+        .singleWhere((e) => e.entryType == 'ADJUSTMENT');
     expect(adjustment.paymentId, 'pay-1');
     expect(adjustment.amount, 500);
     expect(adjustment.direction, 1);

@@ -1,3 +1,4 @@
+import 'package:app/core/utils/whatsapp_link.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/presentation/failure_message.dart';
@@ -27,6 +28,7 @@ import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
+import 'package:app/features/payments/presentation/payment_detail.dart';
 import 'package:app/features/payments/presentation/register_debt_payment.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
@@ -46,6 +48,9 @@ import 'package:app/features/visits/presentation/widgets/visit_reschedule_time_f
 import 'package:app/features/visits/presentation/providers/visit_session.dart';
 import 'package:app/features/visits/presentation/providers/edit_visit_usecase_provider.dart';
 import 'package:app/features/visits/presentation/widgets/visit_edit_sheet.dart';
+import 'package:app/features/visits/presentation/widgets/visit_reopen_panel.dart';
+import 'package:app/features/visits/domain/usecases/reopen_visit_outcome.usecase.dart';
+import 'package:app/features/inventory/presentation/widgets/register_container_return_dialog.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
@@ -53,6 +58,8 @@ import 'package:app/features/customers/presentation/screens/edit_customer_screen
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/customers/presentation/providers/customer_usecase_providers.dart';
 import 'package:app/features/customers/presentation/widgets/disable_customer_dialog.dart';
+import 'package:app/features/customers/presentation/widgets/last_visit_line.dart';
+import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
@@ -71,6 +78,12 @@ class VisitScreen extends ConsumerStatefulWidget {
 
 class _VisitScreenState extends ConsumerState<VisitScreen> {
   final TextEditingController _noteController = TextEditingController();
+
+  /// The outcome a closed visit had when the driver reopened it (S3, #11);
+  /// null until then. It outlives the outcome, which the first operation
+  /// clears, so the operations stay available and the note keeps saying
+  /// how the visit was.
+  String? _reopenedFrom;
 
   VisitSession get _session =>
       ref.read(visitSessionProvider(widget.stopId).notifier);
@@ -121,9 +134,25 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         ref.watch(visitRentalDeliveriesProvider(widget.stopId)).value ??
         const <RentalDeliveryRecord>[];
     final now = ref.watch(clockProvider)();
+    final lastVisit = ref
+        .watch(
+          lastVisitProvider((
+            customerId: stop.customer.id,
+            currentStopId: stop.id,
+          )),
+        )
+        .value;
     final canEditVisit =
         stop.status != StopStatus.rescheduled &&
         (stop.visit?.isEditableOn(now) ?? false);
+    // A stop closed today as Ausente or Sin pedido can turn into an
+    // operation (S3, #11); a reschedule cannot.
+    final reopenFrom =
+        _reopenedFrom ??
+        (stop.status != StopStatus.rescheduled &&
+                ReopenVisitOutcome.canReopen(stop.visit, now)
+            ? stop.visit!.outcome!.name
+            : null);
     // A reschedule adds a stop, so it is not an outcome an edit can pick.
     final editOutcomes = canEditVisit
         ? [
@@ -286,9 +315,16 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                             final customer? => () => _editCustomer(customer),
                             null => null,
                           },
-                          onWhatsAppLongPress: stop.customer.phone != null
+                          onWhatsAppTap: stop.customer.phone != null
                               ? () => _openWhatsApp(stop.customer.phone!)
                               : null,
+                          lastVisit: switch (lastVisit) {
+                            final visit? => LastVisitLine(
+                              lastVisit: visit,
+                              now: now,
+                            ),
+                            null => null,
+                          },
                         ),
                         if (StopCoverLabel.textFor(stop) != null)
                           Padding(
@@ -388,6 +424,33 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                                     _editVisit(stop.visit!, editOutcomes),
                               ),
                             ),
+                          if (reopenFrom != null) ...[
+                            const SizedBox(height: 12),
+                            VisitReopenPanel(
+                              previousOutcome: reopenFrom,
+                              isReopened: _reopenedFrom != null,
+                              onReopen: () =>
+                                  setState(() => _reopenedFrom = reopenFrom),
+                              onSell: () => _sellOnReopened(stop),
+                              onCollect: balance > 0
+                                  ? () => registerDebtPayment(
+                                      context,
+                                      ref,
+                                      customer: stop.customer,
+                                      debt: balance,
+                                      visitId: stop.id,
+                                    )
+                                  : null,
+                              onReturn: () => showDialog<void>(
+                                context: context,
+                                barrierDismissible: false,
+                                builder: (_) => RegisterContainerReturnDialog(
+                                  customerId: stop.customer.id,
+                                  visitId: stop.id,
+                                ),
+                              ),
+                            ),
+                          ],
                           if (records.isNotEmpty) ...[
                             const SizedBox(height: 24),
                             recordsHeader,
@@ -460,14 +523,17 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
   }
 
   Future<void> _openWhatsApp(String phone) async {
-    final digits = phone.replaceAll(RegExp(r'[^\d]'), '');
-    final uri = Uri.parse('https://wa.me/$digits');
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      if (context.mounted) {
-        TopToast.showError(context, 'No se pudo abrir WhatsApp');
+    final uri = whatsAppUri(phone);
+    var opened = false;
+    if (uri != null) {
+      try {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        opened = false;
       }
+    }
+    if (!opened && context.mounted) {
+      TopToast.showError(context, 'No se pudo abrir WhatsApp');
     }
   }
 
@@ -562,8 +628,10 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
 
   /// Closes the visit without an outcome and disables its customer (S6,
   /// L7), after the same confirmation as the profile. Only a visit where
-  /// nothing was chosen nor delivered can; otherwise it says why and
-  /// nothing is saved.
+  /// nothing was chosen nor delivered can, payments and container returns
+  /// included (T6 S5), and only for a customer who owes nothing once this
+  /// visit's payments count (L8); otherwise it says why and nothing is
+  /// saved.
   Future<void> _disableFromVisit(RouteStop stop) async {
     final blocker = ref
         .read(visitSessionProvider(widget.stopId))
@@ -579,6 +647,16 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     }
 
     final customer = stop.customer;
+    final disableCustomer = ref.read(disableCustomerUseCaseProvider);
+    if (!await ensureCustomerCanBeDisabled(
+          context,
+          disableCustomer,
+          customer.id,
+        ) ||
+        !mounted) {
+      return;
+    }
+
     // This stop stays on the route once closed; only another pending stop
     // of the customer today leaves it.
     final hasOtherStopToday =
@@ -602,7 +680,6 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     );
     if (!confirmed || !mounted) return;
 
-    final disableCustomer = ref.read(disableCustomerUseCaseProvider);
     final result = await _session.close(
       observations: _noteController.text,
       toDisable: true,
@@ -656,6 +733,17 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         );
       }
     });
+  }
+
+  /// Opens the sale flow on a reopened visit (S3, #11); the sale turns the
+  /// visit into a delivered one.
+  Future<void> _sellOnReopened(RouteStop stop) async {
+    ref
+        .read(saleDraftProvider.notifier)
+        .selectCustomer(stop.customer, visitId: stop.id);
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const SaleStep1Screen()));
   }
 
   /// Lets the driver change the outcome and notes of the closed visit.
@@ -949,11 +1037,8 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
           : null,
       icon: Icons.payments_outlined,
       title: payment.saleId == null ? 'Cobro registrado' : 'Cobro de la venta',
-      detail: switch (payment.type) {
-        PaymentType.cash => 'Efectivo',
-        PaymentType.transfer => 'Transferencia',
-        PaymentType.credit => 'Crédito',
-      },
+      // With the day of a transfer made on another day (S1, #15).
+      detail: paymentDetail(payment),
       amount: formatMoney(payment.amount),
     );
   }
@@ -1037,7 +1122,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         );
         break;
       case PaymentMethod.credit:
-        methodText = 'A CRÉDITO';
+        methodText = 'FIADO';
         badgeColor = context.marilin.vivid(MarilinColors.accent);
         badgeBg = context.marilin.soft(
           MarilinColors.accent.withValues(alpha: 0.12),

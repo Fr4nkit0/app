@@ -2,6 +2,7 @@ import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/presentation/failure_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/features/rentals/domain/rental_summary.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/core/theme/sales_tokens.dart';
 import 'package:app/core/widgets/top_toast.dart';
@@ -20,8 +21,12 @@ import 'package:app/features/inventory/presentation/widgets/container_return_dia
 import 'package:app/features/inventory/presentation/widgets/skeleton_exchange.dart';
 
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/providers/clock_provider.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
+import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/payments/presentation/widgets/amount_field.dart';
+import 'package:app/features/payments/presentation/widgets/transfer_date_field.dart';
 import 'package:app/features/sales/presentation/widgets/partial_payment.dart';
 import 'package:app/features/sales/presentation/widgets/received_breakdown_note.dart';
 
@@ -121,6 +126,7 @@ class SaleStep3Screen extends ConsumerWidget {
                                       draft: draft,
                                       balance: balance,
                                     ),
+                                  _TransferDateSection(draft: draft),
                                   const SizedBox(height: 28),
                                 ],
                                 const _SectionLabel('Pedido'),
@@ -296,6 +302,8 @@ class _TotalBlock extends StatelessWidget {
                 text: unitsInFavorAppliedText(line),
                 color: tokens.primary,
               ),
+          for (final owed in unitsOwedTexts(draft))
+            _CreditLine(icon: Icons.inventory_2_outlined, text: owed),
           if (draft.creditApplied > 0) ...[
             _CreditLine(
               icon: Icons.receipt_long_rounded,
@@ -364,6 +372,8 @@ class _RentalDeliveryBlock extends StatelessWidget {
               icon: Icons.inventory_2_outlined,
               text: unitsInFavorAppliedText(line),
             ),
+          for (final owed in unitsOwedTexts(draft))
+            _CreditLine(icon: Icons.inventory_2_outlined, text: owed),
         ],
       ),
     );
@@ -447,12 +457,48 @@ class _CollectedAmountSection extends ConsumerWidget {
   }
 }
 
+// ─── "Fecha de la transferencia" (S1, #15) ────────────────────────────────────
+
+/// The day the transfer part was made or notified, set to today; only with
+/// [transferDateEnabledProvider] on and a transfer or mixed payment.
+class _TransferDateSection extends ConsumerWidget {
+  const _TransferDateSection({required this.draft});
+
+  final SaleDraftState draft;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final method = draft.paymentMethod;
+    final hasTransfer =
+        method == PaymentMethod.transfer || method == PaymentMethod.mixed;
+    if (!ref.watch(transferDateEnabledProvider) || !hasTransfer) {
+      return const SizedBox.shrink();
+    }
+    final today = ref.watch(clockProvider)();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: TransferDateField(
+        value: draft.transferDate ?? TransferDate.dayOf(today),
+        today: today,
+        onChanged: ref.read(saleDraftProvider.notifier).setTransferDate,
+      ),
+    );
+  }
+}
+
 // ─── Client + order summary card ──────────────────────────────────────────────
 
 /// "2 Bidón 20L a favor": the units a line takes from the customer's units
 /// in favor, not charged.
 String unitsInFavorAppliedText(SaleItem line) =>
     '${line.prepaidQuantity} ${line.product.name} a favor';
+
+/// "Debe 3 bidones": one per product the sale leaves below zero, when a
+/// rental line takes more than the customer holds in favor (S6 D5).
+List<String> unitsOwedTexts(SaleDraftState draft) => [
+  for (final units in draft.unitsInFavorAfter.values)
+    if (units < 0) bidonesPhrase(units)!,
+];
 
 class SaleStep3ClientCard extends StatelessWidget {
   const SaleStep3ClientCard({
@@ -921,16 +967,19 @@ class _FooterState extends ConsumerState<_Footer> {
       if (!confirmed || !mounted) return false;
     }
     final custody = custodyByContainerType(balances);
+    // The rental's dispenser (Frío y Calor) is not offered: it only comes
+    // back with the rental ending, never with a sale (S6).
     final returnable = [
       for (final type in containerTypes)
         if (type.code != ContainerType.skeletonCode &&
+            !lockedTypes.contains(type.code) &&
             (custody[type.code] ?? 0) > 0)
           type,
     ];
     final visitId = draft.visitId;
 
     // Holding only the rental's dispenser, nothing can come back here.
-    if (returnable.any((type) => !lockedTypes.contains(type.code))) {
+    if (returnable.isNotEmpty) {
       final returns = await showDialog<Map<String, int>>(
         context: context,
         barrierDismissible: false,

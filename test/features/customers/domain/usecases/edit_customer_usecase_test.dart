@@ -31,35 +31,41 @@ void main() {
   // A customer already synced: it and its address carry server ids.
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
-    await db.into(db.customerTable).insert(
-      CustomerTableCompanion.insert(
-        customerId: const Value('cust-1'),
-        name: 'Kiosco Norte',
-        phone: const Value('3874001122'),
-        serverId: const Value(501),
-        lastModifiedDate: Value(longAgo),
-      ),
-    );
-    await db.into(db.customerAddressTable).insert(
-      CustomerAddressTableCompanion.insert(
-        addressId: const Value('addr-1'),
-        customerId: const Value('cust-1'),
-        street: const Value('Belgrano 1200'),
-        neighborhood: const Value('Centro'),
-        isPrimary: const Value(true),
-        latitude: const Value(-24.78),
-        longitude: const Value(-65.41),
-        serverId: const Value(601),
-        lastModifiedDate: Value(longAgo),
-      ),
-    );
-    await db.into(db.customerPreferenceTable).insert(
-      CustomerPreferenceTableCompanion.insert(
-        customerPreferenceId: const Value('pref-1'),
-        customerId: const Value('cust-1'),
-        timeWindowStart: '09:00',
-      ),
-    );
+    await db
+        .into(db.customerTable)
+        .insert(
+          CustomerTableCompanion.insert(
+            customerId: const Value('cust-1'),
+            name: 'Kiosco Norte',
+            phone: const Value('3874001122'),
+            serverId: const Value(501),
+            lastModifiedDate: Value(longAgo),
+          ),
+        );
+    await db
+        .into(db.customerAddressTable)
+        .insert(
+          CustomerAddressTableCompanion.insert(
+            addressId: const Value('addr-1'),
+            customerId: const Value('cust-1'),
+            street: const Value('Belgrano 1200'),
+            neighborhood: const Value('Centro'),
+            isPrimary: const Value(true),
+            latitude: const Value(-24.78),
+            longitude: const Value(-65.41),
+            serverId: const Value(601),
+            lastModifiedDate: Value(longAgo),
+          ),
+        );
+    await db
+        .into(db.customerPreferenceTable)
+        .insert(
+          CustomerPreferenceTableCompanion.insert(
+            customerPreferenceId: const Value('pref-1'),
+            customerId: const Value('cust-1'),
+            timeWindowStart: '09:00',
+          ),
+        );
   });
   tearDown(() => db.close());
 
@@ -69,17 +75,19 @@ void main() {
         transaction: driftTransactionRunner(db),
       );
 
-  CustomerEdit edit({String customerId = 'cust-1', String name = 'Kiosco Sur'}) =>
-      CustomerEdit(
-        customerId: customerId,
-        name: name,
-        phone: '3874009988',
-        street: 'Mitre 50',
-        neighborhood: 'Tres Cerritos',
-        apartment: 'B',
-        floor: 'PB',
-        visualReference: 'Portón verde',
-      );
+  CustomerEdit edit({
+    String customerId = 'cust-1',
+    String name = 'Kiosco Sur',
+  }) => CustomerEdit(
+    customerId: customerId,
+    name: name,
+    phone: '3874009988',
+    street: 'Mitre 50',
+    neighborhood: 'Tres Cerritos',
+    apartment: 'B',
+    floor: 'PB',
+    visualReference: 'Portón verde',
+  );
 
   Future<void> expectUnchanged() async {
     final customer = await db.select(db.customerTable).getSingle();
@@ -151,33 +159,42 @@ void main() {
     expect(address.isPrimary, isTrue);
   });
 
-  test('an empty name throws a ValidationFailure and changes nothing', () async {
-    await expectLater(
-      useCase().execute(edit(name: '  ')),
-      throwsA(
-        isA<ValidationFailure>().having(
-          (f) => f.message,
-          'message',
-          'El nombre es requerido',
+  test(
+    'an empty name throws a ValidationFailure and changes nothing',
+    () async {
+      await expectLater(
+        useCase().execute(edit(name: '  ')),
+        throwsA(
+          isA<ValidationFailure>().having(
+            (f) => f.message,
+            'message',
+            'El nombre es requerido',
+          ),
         ),
-      ),
-    );
-    await expectUnchanged();
-  });
+      );
+      await expectUnchanged();
+    },
+  );
 
-  test('a missing customer throws a NotFoundFailure and queues nothing', () async {
-    await expectLater(
-      useCase().execute(edit(customerId: 'ghost')),
-      throwsA(isA<NotFoundFailure>()),
-    );
-    await expectUnchanged();
-  });
+  test(
+    'a missing customer throws a NotFoundFailure and queues nothing',
+    () async {
+      await expectLater(
+        useCase().execute(edit(customerId: 'ghost')),
+        throwsA(isA<NotFoundFailure>()),
+      );
+      await expectUnchanged();
+    },
+  );
 
-  test('a failure mid-way leaves the customer, address and queue unchanged', () async {
-    await expectLater(
-      useCase(_FailingAfterWriteRepository(db)).execute(edit()),
-      throwsA(isA<StorageFailure>()),
-    );
-    await expectUnchanged();
-  });
+  test(
+    'a failure mid-way leaves the customer, address and queue unchanged',
+    () async {
+      await expectLater(
+        useCase(_FailingAfterWriteRepository(db)).execute(edit()),
+        throwsA(isA<StorageFailure>()),
+      );
+      await expectUnchanged();
+    },
+  );
 }

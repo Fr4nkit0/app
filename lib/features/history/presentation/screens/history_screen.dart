@@ -7,7 +7,10 @@ import 'package:app/core/widgets/core_search_bar.dart';
 import 'package:app/core/widgets/empty_state.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/features/history/domain/models/history_entry.dart';
+import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/history/presentation/providers/paginated_history_provider.dart';
+import 'package:app/features/history/presentation/providers/today_activity_provider.dart';
+import 'package:app/features/history/presentation/providers/today_cash_provider.dart';
 import 'package:app/features/history/presentation/widgets/history_date_utils.dart';
 import 'package:app/features/history/presentation/widgets/history_entry_tile.dart';
 import 'package:app/features/history/presentation/widgets/history_issue.dart';
@@ -104,6 +107,22 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         ref.watch(syncStatusProvider).value ?? const SyncStatus();
     final isSyncRunning = ref.watch(syncRunningProvider).value ?? false;
     final tokens = MarilinTokens.of(context);
+    // The cash close summarizes the payments, so it shows only under the
+    // Cobros filter; its transfers are read only while it shows (S3).
+    final showsCash = paginatedState.typeFilter == HistoryEntryType.payment;
+    final todayCash = showsCash ? ref.watch(todayCashProvider) : null;
+    // Every other filter summarizes its own kind (S8), read only while it
+    // is selected.
+    final filter = paginatedState.typeFilter;
+    final todaySales = filter == HistoryEntryType.sale
+        ? ref.watch(todaySalesProvider).value
+        : null;
+    final todayVisits = filter == HistoryEntryType.visit
+        ? ref.watch(todayVisitsProvider).value
+        : null;
+    final todayContainers = filter == HistoryEntryType.delivery
+        ? ref.watch(todayContainerFlowsProvider)
+        : null;
     final listItems = _buildListItems(paginatedState.entries);
     final hasActiveFilters =
         paginatedState.searchQuery.trim().isNotEmpty ||
@@ -136,6 +155,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: HistoryTodaySummaryRow(
                 summary: paginatedState.todaySummary,
+                filter: paginatedState.typeFilter,
+                cash: todayCash,
+                transfers: todayCash == null
+                    ? const []
+                    : ref.watch(todayTransfersProvider).value ?? const [],
+                daySales: todaySales,
+                dayVisits: todayVisits,
+                dayContainers: todayContainers,
               ),
             ),
             const SizedBox(height: 12),

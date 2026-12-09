@@ -228,6 +228,49 @@ class DriftVisitRepository implements VisitRepository {
     );
   }
 
+  @override
+  Future<Visit?> latestVisitForStop(String routeStopId) async {
+    final row =
+        await (_db.select(_db.visitTable)
+              ..where((t) => t.routeStopId.equals(routeStopId))
+              ..orderBy([(t) => OrderingTerm.desc(t.arrived_at)])
+              ..limit(1))
+            .getSingleOrNull();
+    return row == null ? null : _rowToVisit(row);
+  }
+
+  @override
+  Future<void> markVisitDelivered(
+    String visitId, {
+    String? observations,
+    required DateTime modifiedAt,
+  }) async {
+    await (_db.update(
+      _db.visitTable,
+    )..where((t) => t.visitId.equals(visitId))).write(
+      VisitTableCompanion(
+        outcomeId: const Value(null),
+        visitType: Value(VisitType.sale.name),
+        observations: Value(observations),
+        lastModifiedDate: Value(modifiedAt),
+      ),
+    );
+
+    // Like an edit: the push rebuilds the visit from its row and sends it
+    // with modified_at, ahead of the records of the same operation.
+    await _queue.enqueue(
+      entity: PendingEntity.visit,
+      entityId: visitId,
+      action: PendingAction.update,
+      payload: {
+        'visitId': visitId,
+        'outcomeId': null,
+        'observations': observations,
+        'modifiedAt': modifiedAt.toIso8601String(),
+      },
+    );
+  }
+
   Visit _rowToVisit(VisitTableData row) => Visit(
     visitId: row.visitId,
     routeStopId: row.routeStopId,

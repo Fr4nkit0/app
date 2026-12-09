@@ -14,6 +14,7 @@ import 'pull/catalogs_applier.dart';
 import 'pull/container_movement_applier.dart';
 import 'pull/customer_applier.dart';
 import 'pull/customer_rental_applier.dart';
+import 'pull/driver_expense_applier.dart';
 import 'pull/payment_applier.dart';
 import 'pull/preference_applier.dart';
 import 'pull/product_applier.dart';
@@ -21,6 +22,7 @@ import 'pull/product_credit_applier.dart';
 import 'pull/product_inclusion_applier.dart';
 import 'pull/pull_applier.dart';
 import 'pull/rental_delivery_applier.dart';
+import 'pull/rental_prepayment_applier.dart';
 import 'pull/route_applier.dart';
 import 'pull/sale_applier.dart';
 import 'pull/server_ids.dart';
@@ -44,12 +46,14 @@ class SyncService {
     this._db, {
     DateTime Function()? today,
     this.rentalDeliveries = rentalDeliveriesEnabled,
+    this.driverExpenses = false,
+    this.rentalPrepayments = false,
   }) : _today = today ?? DateTime.now,
        _catalogs = CatalogsApplier(_db),
        _products = ProductApplier(_db),
        _inclusions = ProductInclusionApplier(_db),
        _productCredits = ProductCreditApplier(_db),
-       _rentals = CustomerRentalApplier(_db),
+       _rentals = CustomerRentalApplier(_db, prepayments: rentalPrepayments),
        _customers = CustomerApplier(_db),
        _addresses = AddressApplier(_db),
        _preferences = PreferenceApplier(_db),
@@ -70,7 +74,9 @@ class SyncService {
          _db,
          today: today ?? DateTime.now,
        ),
-       _containerLoads = TruckContainerLoadApplier(_db);
+       _containerLoads = TruckContainerLoadApplier(_db),
+       _driverExpenses = DriverExpenseApplier(_db),
+       _rentalPrepayments = RentalPrepaymentApplier(_db);
 
   static const pullCursorKey = 'pull_cursor';
 
@@ -79,6 +85,19 @@ class SyncService {
   /// movements and the pull's `rental_delivery_cancellations`. Off, they
   /// are ignored even when the server sends them.
   final bool rentalDeliveries;
+
+  /// Whether the driver's expenses are downloaded (S2, #16): the
+  /// bootstrap's `driver_expenses` and the pull's `driver_expenses` and
+  /// `driver_expense_cancellations`. Off, they are ignored even when the
+  /// server sends them.
+  final bool driverExpenses;
+
+  /// Whether rental prepayments are downloaded (S6, #7): the rentals'
+  /// `prepaid_periods`, `paid_until` and `next_due_on`, the bootstrap's and
+  /// the pull's `rental_prepayments` and the pull's
+  /// `rental_prepayment_cancellations`. Off, they are ignored even when the
+  /// server sends them.
+  final bool rentalPrepayments;
 
   final Dio _dio;
   final AppDatabase _db;
@@ -103,6 +122,8 @@ class SyncService {
   final ContainerMovementApplier _movements;
   final TruckInventoryApplier _truckInventory;
   final TruckContainerLoadApplier _containerLoads;
+  final DriverExpenseApplier _driverExpenses;
+  final RentalPrepaymentApplier _rentalPrepayments;
 
   /// Appliers of the incremental pull in dependency order: a row is applied
   /// after the rows it references. Cancellations go before the balances and
@@ -120,10 +141,13 @@ class SyncService {
     _inclusions,
     _productCredits,
     _rentals,
+    // After the rentals they belong to (S6, #7).
+    if (rentalPrepayments) _rentalPrepayments,
     _routes,
     _stops,
     _truckInventory,
     _containerLoads,
+    if (driverExpenses) _driverExpenses,
   ];
 
   /// True on the first run (no cursor) or when no stored route is today's.
@@ -190,6 +214,10 @@ class SyncService {
         );
       }
       await _inclusions.store(jsonList(data['product_inclusions']), context);
+      // After the customers' rentals they belong to (S6, #7).
+      if (rentalPrepayments) {
+        await _rentalPrepayments.storeAll(jsonList(data['rental_prepayments']));
+      }
       final route = data['route'] as Json?;
       if (route != null) {
         final routeId = await _routes.upsert(route, context);
@@ -227,6 +255,9 @@ class SyncService {
         jsonList(data['container_movements']),
         context,
       );
+      if (driverExpenses) {
+        await _driverExpenses.storeToday(jsonList(data['driver_expenses']));
+      }
       await _saveCursor(data['server_time'] as String);
     });
   }
@@ -291,5 +322,7 @@ final syncServiceProvider = Provider<SyncService>((ref) {
     ref.watch(databaseProvider),
     today: ref.watch(clockProvider),
     rentalDeliveries: ref.watch(rentalDeliveriesEnabledProvider),
+    driverExpenses: ref.watch(driverExpensesEnabledProvider),
+    rentalPrepayments: ref.watch(rentalPrepaymentsEnabledProvider),
   );
 });

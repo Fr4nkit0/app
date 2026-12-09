@@ -1,4 +1,5 @@
 import 'package:app/features/customers/presentation/widgets/customer_name_text.dart';
+import 'package:app/core/utils/whatsapp_link.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,9 @@ import 'package:app/features/customers/presentation/widgets/customer_addresses_s
 import 'package:app/features/customers/presentation/widgets/customer_agreements_tab.dart';
 import 'package:app/features/customers/presentation/widgets/customer_preferences_section.dart';
 import 'package:app/features/customers/presentation/widgets/customer_history_list.dart';
+import 'package:app/features/customers/presentation/widgets/last_visit_line.dart';
+import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
+import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/history/presentation/providers/customer_history_provider.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/sales/presentation/providers/cancel_sale_usecase_provider.dart';
@@ -43,6 +47,7 @@ import 'package:app/features/rentals/presentation/providers/rental_providers.dar
 /// The tabs under the profile header, in order.
 enum _ProfileTab {
   history('Historial'),
+  visit('Visita'),
   preferences('Preferencias'),
   agreements('Acuerdos'),
   rental('Alquiler'),
@@ -89,7 +94,15 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   /// Disabling is allowed with a stop today; the dialog only warns about it.
+  /// A customer who owes money is not asked about: the reason shows instead
+  /// (T6 S5, L8).
   Future<void> _disable(Customer customer) async {
+    final canDisable = await ensureCustomerCanBeDisabled(
+      context,
+      ref.read(disableCustomerUseCaseProvider),
+      customer.id,
+    );
+    if (!canDisable || !mounted) return;
     final hasStopToday =
         ref
             .read(routeAllStopsProvider)
@@ -246,6 +259,50 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     );
   }
 
+  /// The Visita tab: the customer's previous visit (S5), leaving out
+  /// today's open stop of the customer, the visit under way.
+  Widget _buildVisitTab(String customerId) {
+    // Until today's stops load the open stop is unknown, so nothing shows.
+    final stops = ref.watch(routeAllStopsProvider).value;
+    if (stops == null) return const SizedBox.shrink();
+    final currentStopId = stops
+        .where(
+          (s) => s.customer.id == customerId && s.status == StopStatus.pending,
+        )
+        .firstOrNull
+        ?.id;
+    final lastVisit = ref
+        .watch(
+          lastVisitProvider((
+            customerId: customerId,
+            currentStopId: currentStopId,
+          )),
+        )
+        .value;
+    final tokens = context.marilin;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: tokens.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: tokens.border),
+        ),
+        child: lastVisit == null
+            ? Text(
+                'Todavía no tiene visitas registradas.',
+                style: tokens.subtitle.copyWith(fontSize: 14),
+              )
+            : LastVisitLine(
+                lastVisit: lastVisit,
+                now: ref.watch(clockProvider)(),
+              ),
+      ),
+    );
+  }
+
   Widget _buildProfileHeader(dynamic customer) {
     return Container(
       color: context.marilin.surface,
@@ -317,14 +374,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                   const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () async {
-                      final phone = customer.phone!.replaceAll(
-                        RegExp(r'[^\d]'),
-                        '',
-                      );
-                      final uri = Uri.parse('https://wa.me/$phone');
                       try {
                         await launchUrl(
-                          uri,
+                          whatsAppUri(customer.phone)!,
                           mode: LaunchMode.externalApplication,
                         );
                       } catch (_) {
@@ -626,12 +678,13 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                       ),
                     ),
                   ),
-                  // Five tabs leave a narrow phone ~76dp each: a long label shrinks
+                  // Six tabs leave a narrow phone ~62dp each: a long label shrinks
                   // to one line instead of breaking mid-word.
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       tab.label,
+                      key: ValueKey('profile-tab-${tab.name}'),
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       style: TextStyle(
@@ -657,6 +710,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   Widget _buildTabContent(Customer customer) {
     return switch (_selectedTab) {
       _ProfileTab.history => _buildHistoryTab(customer),
+      _ProfileTab.visit => _buildVisitTab(customer.id),
       _ProfileTab.preferences => _buildPreferencesTab(customer),
       _ProfileTab.agreements => CustomerAgreementsTab(customerId: customer.id),
       // The rental subscription and units in favor (S12, S13).

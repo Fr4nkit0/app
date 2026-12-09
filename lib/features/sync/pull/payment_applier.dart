@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/services/database.helper.dart';
 import '../../payments/data/repositories/payment.repository.dart';
 import '../../payments/domain/models/payment.dart';
+import '../../payments/domain/transfer_date.dart';
 import '../../sales/data/database/record_status.dart';
 import 'pull_applier.dart';
 
@@ -78,6 +79,12 @@ class PaymentApplier {
                 cancelled ? RecordStatus.cancelled : RecordStatus.confirmed,
               ),
               cancelledAt: Value(cancelledAt),
+              // Optional "YYYY-MM-DD" (S1); only a transfer keeps it.
+              transferDate: Value(
+                method == PaymentType.transfer.dbValue
+                    ? TransferDate.fromWire(p['transfer_date'])
+                    : null,
+              ),
             ),
           );
       // The ledger lines only; the downloaded balance already counts them.

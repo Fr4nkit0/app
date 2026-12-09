@@ -59,6 +59,12 @@ abstract class InventoryRepository {
     DateTime today,
     String containerType,
   );
+
+  /// The id of the enabled route of [today]'s date, the one whose truck a
+  /// movement made today belongs to; null while there is no route that day.
+  /// A movement stamped with it counts on the truck even without a visit
+  /// (field test 5, S17).
+  Future<String?> todayRouteId(DateTime today);
 }
 
 class DriftInventoryRepository implements InventoryRepository {
@@ -324,13 +330,30 @@ class DriftInventoryRepository implements InventoryRepository {
   }
 
   @override
+  Future<String?> todayRouteId(DateTime today) async {
+    final route =
+        await (_db.select(_db.routeTable)
+              ..where(
+                (t) =>
+                    t.route_date.equals(_dateOnly(today)) &
+                    t.enabled.equals(true),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.routeId)])
+              ..limit(1))
+            .getSingleOrNull();
+    return route?.routeId;
+  }
+
+  @override
   Stream<TruckSkeletons?> watchTruckSkeletons(DateTime today) =>
       watchTruckContainers(today, ContainerType.skeletonCode);
 
   /// Loads count as they come (a correction may be negative); every
-  /// movement of [containerType] of a visit of the route takes out what it
-  /// delivered and puts back what it took back, so a cancelled sale's
-  /// reversal nets out its delivery.
+  /// movement of [containerType] of a visit of the route, or stamped with
+  /// the route itself (a rental made from the profile, S17), takes out what
+  /// it delivered and puts back what it took back, so a cancelled sale's
+  /// reversal nets out its delivery. One query matches either link, so a
+  /// movement with both counts once.
   @override
   Stream<TruckContainers?> watchTruckContainers(
     DateTime today,

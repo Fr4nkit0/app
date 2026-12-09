@@ -65,7 +65,7 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: CoreSearchBar(
                 controller: _searchController,
-                hintText: 'Buscar clientes...',
+                hintText: 'Nombre, teléfono o dirección',
                 onChanged: (q) {
                   _debounceTimer?.cancel();
                   _debounceTimer = Timer(const Duration(milliseconds: 400), () {

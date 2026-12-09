@@ -7,7 +7,13 @@ import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/history/presentation/providers/history_repository_provider.dart';
 import 'package:app/features/history/presentation/providers/paginated_history_provider.dart';
+import 'package:app/features/history/domain/models/day_activity.dart';
+import 'package:app/features/history/presentation/providers/today_activity_provider.dart';
+import 'package:app/features/history/presentation/providers/today_cash_provider.dart';
 import 'package:app/features/history/presentation/screens/history_screen.dart';
+import 'package:app/features/history/presentation/widgets/history_type_filter_bar.dart';
+import 'package:app/features/inventory/domain/models/container_type.dart';
+import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/sync/domain/models/sync_status.dart';
 import 'package:app/features/sync/presentation/providers/sync_providers.dart';
@@ -61,6 +67,38 @@ void main() {
           ),
           syncStatusProvider.overrideWith(
             (ref) => Stream.value(const SyncStatus()),
+          ),
+          // The cash close shows under the Cobros filter: no real database.
+          cashCollectedTodayProvider.overrideWith((ref) => Stream.value(0)),
+          todayTransfersProvider.overrideWith((ref) => Stream.value(const [])),
+          // Each other filter's summary (S8): no real database either.
+          todaySalesProvider.overrideWith(
+            (ref) => Stream.value(
+              const DaySales(
+                count: 3,
+                total: 15000,
+                collected: 10000,
+                owed: 5000,
+              ),
+            ),
+          ),
+          todayVisitsProvider.overrideWith(
+            (ref) => Stream.value(const DayVisits(total: 4, withSale: 3)),
+          ),
+          todayContainerMovementsProvider.overrideWith(
+            (ref) => Stream.value(const [
+              DayContainerFlow(
+                code: 'B20',
+                label: 'B20',
+                delivered: 6,
+                returned: 2,
+              ),
+            ]),
+          ),
+          containerTypesProvider.overrideWith(
+            (ref) => Stream.value(const [
+              ContainerType(id: 1, code: 'B20', label: 'Bidón 20L'),
+            ]),
           ),
           syncRunningProvider.overrideWith((ref) => Stream.value(false)),
           syncEngineProvider.overrideWithValue(engine),
@@ -122,5 +160,85 @@ void main() {
 
     expect(state.isLoading, isFalse);
     expect(state.entries, [_entry]);
+  });
+
+  testWidgets('the cash close shows only under the Cobros filter', (
+    tester,
+  ) async {
+    await pumpHistory(tester, SyncCycleResult.success);
+
+    expect(find.text('Efectivo a rendir'), findsNothing);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(HistoryTypeFilterBar),
+        matching: find.text('Cobros'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Efectivo a rendir'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(HistoryTypeFilterBar),
+        matching: find.text('Ventas'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Efectivo a rendir'), findsNothing);
+  });
+
+  testWidgets('Ventas, Visitas and Entregas each show their own summary', (
+    tester,
+  ) async {
+    await pumpHistory(tester, SyncCycleResult.success);
+
+    Future<void> select(String filter) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(HistoryTypeFilterBar),
+          matching: find.text(filter),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    const sales = ['Total vendido', 'Cobrado en el momento', 'Fiado'];
+    const visits = ['Con venta', 'Sin venta'];
+    const containers = ['Bidón 20L', 'Entregados', 'Devueltos'];
+    void expectOnly(List<String> shown) {
+      for (final label in [...sales, ...visits, ...containers]) {
+        expect(
+          find.text(label),
+          shown.contains(label) ? findsOneWidget : findsNothing,
+          reason: label,
+        );
+      }
+    }
+
+    expectOnly(const []);
+
+    await select('Ventas');
+    expectOnly(sales);
+    expect(find.text('\$15.000'), findsOneWidget);
+    expect(find.text('\$5.000'), findsOneWidget);
+
+    await select('Visitas');
+    expectOnly(visits);
+
+    await select('Entregas');
+    // The catalog labels arrive through one more provider.
+    await tester.pump();
+    expectOnly(containers);
+    expect(find.text('6'), findsOneWidget);
+
+    await select('Cobros');
+    expectOnly(const []);
+    expect(find.text('Efectivo a rendir'), findsOneWidget);
   });
 }

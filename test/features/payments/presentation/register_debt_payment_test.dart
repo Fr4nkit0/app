@@ -140,7 +140,7 @@ void main() {
     await tester.tap(find.text('Registrar monto ingresado'));
     await tester.pumpAndSettle();
     expect(
-      find.text(
+      find.bySemanticsLabel(
         '¿Registrar cobro de \$1.000 (\$600 en efectivo y \$400 por '
         'transferencia)? Salda la deuda.',
       ),
@@ -173,7 +173,7 @@ void main() {
 
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(
-        find.text(
+        find.bySemanticsLabel(
           '¿Registrar cobro de \$400 en efectivo? Queda debiendo \$600.',
         ),
         findsOneWidget,
@@ -213,11 +213,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text(
+        find.bySemanticsLabel(
           '¿Registrar cobro de \$1.000 por transferencia? Salda la deuda.',
         ),
         findsOneWidget,
       );
+      final dialog = find.byType(AlertDialog);
+      for (final text in [
+        'Confirmar cobro',
+        '\$1.000',
+        'Por transferencia',
+        'Salda la deuda',
+      ]) {
+        expect(
+          find.descendant(of: dialog, matching: find.text(text)),
+          findsOneWidget,
+        );
+      }
       expect(fake.recorded, isEmpty);
       await _confirm(tester);
       expect(fake.recorded.single.split, const PaymentSplit(transfer: 1000));
