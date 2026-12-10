@@ -12,12 +12,12 @@ import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 import 'package:app/features/route/presentation/widgets/next_stop_card.dart';
 import 'package:app/features/route/presentation/widgets/route_downloading_state.dart';
 import 'package:app/features/route/domain/models/route_stop_filter.dart';
+import 'package:app/features/route/domain/rescheduled_stop_groups.dart';
 import 'package:app/features/route/presentation/widgets/neighborhood_picker_sheet.dart';
-import 'package:app/features/route/presentation/widgets/low_stock_banner.dart';
 import 'package:app/features/route/presentation/widgets/route_filter_bar.dart';
 import 'package:app/features/route/presentation/widgets/route_progress_line.dart';
+import 'package:app/features/route/presentation/widgets/route_section_header.dart';
 import 'package:app/features/route/presentation/widgets/route_stop_card.dart';
-import 'package:app/features/products/presentation/providers/product_list_provider.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/rentals/domain/rental_summary.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
@@ -27,6 +27,7 @@ import 'package:app/features/profile/widgets/profile_avatar.dart';
 import 'package:app/features/sync/domain/models/sync_status.dart';
 import 'package:app/features/sync/presentation/providers/sync_providers.dart';
 import 'package:app/features/sync/presentation/widgets/sync_status_button_container.dart';
+import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 
 class RouteDayScreen extends ConsumerStatefulWidget {
   const RouteDayScreen({super.key});
@@ -130,7 +131,6 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
     final lastSyncResult = syncStatus?.lastResult;
     final heldStopIds = syncStatus?.heldStopIds ?? const <String>{};
     final rentalSummary = _rentalSummaryOf(ref);
-    final lowStockJugs = ref.watch(lowStockJugsProvider);
     final routeNotDownloaded =
         lastSyncResult == null || lastSyncResult == SyncCycleResult.offline;
     // A running sync is downloading it right now (e.g. the first sync).
@@ -233,14 +233,6 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                         ),
                       ),
                     ),
-                  // Like the progress, the truck stock concerns the whole day.
-                  if (!filtering && lowStockJugs.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                        child: LowStockBanner(products: lowStockJugs),
-                      ),
-                    ),
                   if (!filtering)
                     SliverToBoxAdapter(
                       child: Padding(
@@ -340,28 +332,44 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                       ),
                     )
                   else ...[
-                    SliverPadding(
-                      padding: const EdgeInsets.only(top: 8, bottom: 8),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, i) => RouteStopCard(
-                            stop: visible[i],
-                            isFirst: i == 0,
-                            isLast: i == visible.length - 1 && isFullyLoaded,
-                            isNext: visible[i].id == nextStop?.id,
-                            holdsRecords: heldStopIds.contains(visible[i].id),
-                            rentalSummary: rentalSummary(visible[i]),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    VisitScreen(stopId: visible[i].id),
-                              ),
+                    // «Reprogramadas» splits today's reschedules from the
+                    // ones for another day, one section per day (S5).
+                    if (filter.status == StopStatus.rescheduled)
+                      for (final group in groupRescheduledStops(visible)) ...[
+                        SliverToBoxAdapter(
+                          child: RouteSectionHeader(
+                            key: ValueKey(
+                              'route-section-${group.day ?? 'today'}',
                             ),
+                            title: switch (group.day) {
+                              final day? => formatTitleWeekdayDate(day),
+                              null => 'Para hoy',
+                            },
+                            count: group.stops.length,
                           ),
-                          childCount: visible.length,
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          sliver: _stopList(
+                            group.stops,
+                            isComplete: true,
+                            nextStopId: nextStop?.id,
+                            heldStopIds: heldStopIds,
+                            rentalSummary: rentalSummary,
+                          ),
+                        ),
+                      ]
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 8),
+                        sliver: _stopList(
+                          visible,
+                          isComplete: isFullyLoaded,
+                          nextStopId: nextStop?.id,
+                          heldStopIds: heldStopIds,
+                          rentalSummary: rentalSummary,
                         ),
                       ),
-                    ),
                     if (!isFullyLoaded)
                       SliverToBoxAdapter(
                         child: Padding(
@@ -417,6 +425,31 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
     );
   }
 }
+
+/// The timeline of [stops]: the line closes at the last one only when
+/// [isComplete], i.e. no more stops load below it.
+SliverList _stopList(
+  List<RouteStop> stops, {
+  required bool isComplete,
+  required String? nextStopId,
+  required Set<String> heldStopIds,
+  required String? Function(RouteStop) rentalSummary,
+}) => SliverList(
+  delegate: SliverChildBuilderDelegate(
+    (context, i) => RouteStopCard(
+      stop: stops[i],
+      isFirst: i == 0,
+      isLast: i == stops.length - 1 && isComplete,
+      isNext: stops[i].id == nextStopId,
+      holdsRecords: heldStopIds.contains(stops[i].id),
+      rentalSummary: rentalSummary(stops[i]),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => VisitScreen(stopId: stops[i].id)),
+      ),
+    ),
+    childCount: stops.length,
+  ),
+);
 
 // ─── Header con saludo + fecha ────────────────────────────────────────────────
 
