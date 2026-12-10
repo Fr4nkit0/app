@@ -1,5 +1,6 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'package:app/core/notifications/phone_notification_details.dart';
 import 'package:app/core/notifications/phone_notifications.dart';
 
 /// [PhoneNotifications] on top of flutter_local_notifications.
@@ -16,8 +17,7 @@ class LocalPhoneNotifications implements PhoneNotifications {
   Future<void> initialize() => _initialized ??= _plugin
       .initialize(
         settings: const InitializationSettings(
-          // The launcher icon, so the notification is recognisable as Marilin.
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: androidInitializationSettings,
           // Permission is asked in requestPermission(), after sign-in.
           iOS: DarwinInitializationSettings(
             requestAlertPermission: false,
@@ -60,11 +60,10 @@ class LocalPhoneNotifications implements PhoneNotifications {
       title: title,
       body: body,
       notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          channel.id,
-          channel.name,
-          importance: Importance.high,
-          priority: Priority.high,
+        android: androidNotificationDetails(
+          channel: channel,
+          title: title,
+          body: body,
         ),
         iOS: const DarwinNotificationDetails(),
       ),

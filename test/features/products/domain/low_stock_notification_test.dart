@@ -88,6 +88,11 @@ void main() {
     expect(lowStockChannel.name, 'Stock bajo');
   });
 
+  test('the channel shows "Camión" and a restock hint', () {
+    expect(lowStockChannel.subText, 'Camión');
+    expect(lowStockChannel.hint, 'Reponé antes de la próxima parada.');
+  });
+
   test('each jug keeps one stable notification id', () {
     expect(lowStockNotificationId('a'), lowStockNotificationId('a'));
     expect(lowStockNotificationId('a'), isNot(lowStockNotificationId('b')));

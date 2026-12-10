@@ -5,6 +5,8 @@ import 'package:app/features/products/domain/models/product.dart';
 const lowStockChannel = PhoneNotificationChannel(
   id: 'low_stock',
   name: 'Stock bajo',
+  subText: 'Camión',
+  hint: 'Reponé antes de la próxima parada.',
 );
 
 const lowStockNotificationTitle = 'Stock bajo en el camión';
