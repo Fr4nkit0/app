@@ -97,6 +97,8 @@ PreviousVisit? previousVisitOf(
         CustomerRecord(saleId: final saleId?) => keyOfSale[saleId],
         _ => null,
       },
+      // A correction is not something the customer took or paid.
+      CustomerRecordType.balanceCorrection => null,
     };
     if (key == null || key == currentStopId) continue;
     groups.putIfAbsent(key, _VisitGroup.new).add(record);
@@ -135,6 +137,8 @@ class _VisitGroup {
         if (record.returnedQuantity > 0) returns.add(record);
       case CustomerRecordType.rentalDelivery:
         rentalDeliveries.add(record);
+      case CustomerRecordType.balanceCorrection:
+        break;
     }
   }
 
