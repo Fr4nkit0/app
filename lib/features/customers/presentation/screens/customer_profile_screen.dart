@@ -18,8 +18,7 @@ import 'package:app/features/customers/presentation/widgets/customer_addresses_s
 import 'package:app/features/customers/presentation/widgets/customer_agreements_tab.dart';
 import 'package:app/features/customers/presentation/widgets/customer_preferences_section.dart';
 import 'package:app/features/customers/presentation/widgets/customer_history_list.dart';
-import 'package:app/features/customers/presentation/widgets/last_visit_line.dart';
-import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
+import 'package:app/features/visits/presentation/widgets/previous_visit_panel.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/history/presentation/providers/customer_history_provider.dart';
 import 'package:app/features/history/presentation/providers/customer_history_download_provider.dart';
@@ -277,8 +276,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     );
   }
 
-  /// The Visita tab: the customer's previous visit (S5), leaving out
-  /// today's open stop of the customer, the visit under way.
+  /// The Visita tab: the customer's previous visit with what was recorded
+  /// at it, like the visit screen's VISITA ANTERIOR but expanded (S10),
+  /// leaving out today's open stop of the customer, the visit under way.
   Widget _buildVisitTab(String customerId) {
     // Until today's stops load the open stop is unknown, so nothing shows.
     final stops = ref.watch(routeAllStopsProvider).value;
@@ -289,34 +289,19 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
         )
         .firstOrNull
         ?.id;
-    final lastVisit = ref
-        .watch(
-          lastVisitProvider((
-            customerId: customerId,
-            currentStopId: currentStopId,
-          )),
-        )
-        .value;
-    final tokens = context.marilin;
+    final containerLabels = <String, String>{
+      for (final type
+          in ref.watch(containerTypesProvider).value ?? const <ContainerType>[])
+        type.code: type.label,
+    };
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: tokens.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: tokens.border),
-        ),
-        child: lastVisit == null
-            ? Text(
-                'Todavía no tiene visitas registradas.',
-                style: tokens.subtitle.copyWith(fontSize: 14),
-              )
-            : LastVisitLine(
-                lastVisit: lastVisit,
-                now: ref.watch(clockProvider)(),
-              ),
+      child: PreviousVisitPanel(
+        customerId: customerId,
+        currentStopId: currentStopId,
+        now: ref.watch(clockProvider)(),
+        containerLabels: containerLabels,
+        initiallyExpanded: true,
       ),
     );
   }

@@ -14,8 +14,10 @@ import 'package:app/features/route/presentation/providers/route_repository_provi
 import 'package:app/features/sales/presentation/providers/sale_repository_provider.dart';
 import 'package:app/features/visits/presentation/providers/visit_repository_provider.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
+import 'package:app/features/visits/presentation/widgets/visit_credit_banner.dart';
 import 'package:app/features/visits/presentation/widgets/visit_debt_banner.dart';
 import '../../../support/customer_balances.dart';
+import 'no_history_download.dart';
 
 /// The stop carries a debt cached when the route was loaded; the visit must
 /// ignore it and read the customer account only (S29).
@@ -40,6 +42,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          noHistoryDownload,
           noActiveRentals,
           routeStopByIdProvider('s-1').overrideWithValue(_stop),
           customerBalanceProvider('c-1').overrideWith((_) => balance),
@@ -68,12 +71,33 @@ void main() {
 
     final banner = tester.widget<VisitDebtBanner>(find.byType(VisitDebtBanner));
     expect(banner.debtAmount, 1500);
+    expect(find.text('Debe \$1.500'), findsOneWidget);
+    expect(find.byType(VisitCreditBanner), findsNothing);
   });
 
   testWidgets('an account of 0 hides the stop debt', (tester) async {
     await pumpVisit(tester, Stream.value(0));
 
     expect(find.byType(VisitDebtBanner), findsNothing);
+    // Nothing either for an account in balance (S9).
+    expect(find.byType(VisitCreditBanner), findsNothing);
+    expect(find.textContaining('Saldo a favor'), findsNothing);
+  });
+
+  testWidgets('a credit in favor shows "Saldo a favor" in CUENTA Y ENVASES, '
+      'no debt (S9)', (tester) async {
+    await pumpVisit(tester, Stream.value(-2300));
+
+    expect(find.byType(VisitDebtBanner), findsNothing);
+    final banner = tester.widget<VisitCreditBanner>(
+      find.byType(VisitCreditBanner),
+    );
+    expect(banner.creditAmount, 2300);
+    expect(find.text('Saldo a favor \$2.300'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(VisitCreditBanner)).dy,
+      greaterThan(tester.getTopLeft(find.text('CUENTA Y ENVASES')).dy),
+    );
   });
 
   testWidgets('while the account loads the stop debt is not shown', (

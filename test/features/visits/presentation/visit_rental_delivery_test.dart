@@ -39,6 +39,7 @@ import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart'
 
 import '../../../support/container_types.dart';
 import '../../../support/real_fonts.dart';
+import 'no_history_download.dart';
 
 final _now = DateTime(2026, 11, 29, 12);
 final _deliveredAt = DateTime(2026, 11, 29, 10);
@@ -169,6 +170,7 @@ void main() {
     StopStatus status, {
     bool deliveriesEnabled = true,
   }) => [
+    noHistoryDownload,
     databaseProvider.overrideWithValue(db),
     rentalDeliveriesEnabledProvider.overrideWithValue(deliveriesEnabled),
     clockProvider.overrideWithValue(() => _now),

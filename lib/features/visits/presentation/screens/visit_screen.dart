@@ -38,6 +38,7 @@ import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 import 'package:app/features/visits/presentation/widgets/visit_sticky_footer.dart';
 import 'package:app/features/visits/presentation/widgets/visit_mode_selector.dart';
 import 'package:app/features/visits/presentation/widgets/visit_customer_card.dart';
+import 'package:app/features/visits/presentation/widgets/visit_credit_banner.dart';
 import 'package:app/features/visits/presentation/widgets/visit_debt_banner.dart';
 import 'package:app/features/visits/presentation/widgets/visit_custody_banner.dart';
 import 'package:app/features/visits/presentation/widgets/visit_outcome_banner.dart';
@@ -58,7 +59,7 @@ import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/customers/presentation/providers/customer_usecase_providers.dart';
 import 'package:app/features/customers/presentation/widgets/disable_customer_dialog.dart';
 import 'package:app/features/history/presentation/providers/previous_visit_provider.dart';
-import 'package:app/features/visits/presentation/widgets/previous_visit_section.dart';
+import 'package:app/features/visits/presentation/widgets/previous_visit_panel.dart';
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
@@ -133,9 +134,9 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         ref.watch(visitRentalDeliveriesProvider(widget.stopId)).value ??
         const <RentalDeliveryRecord>[];
     final now = ref.watch(clockProvider)();
-    // The visit before this stop (S6); shown once it has loaded, and not
-    // at all when it cannot be read.
-    final previousVisit = ref.watch(
+    // Read from the first frame, with the rest of the visit, so VISITA
+    // ANTERIOR does not show up a frame after the screen (S6).
+    ref.watch(
       previousVisitProvider((
         customerId: stop.customer.id,
         currentStopId: stop.id,
@@ -328,14 +329,15 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                             padding: const EdgeInsets.only(top: 8),
                             child: StopRequestedLabel(stop: stop, fontSize: 14),
                           ),
-                        if (previousVisit.hasValue) ...[
-                          const SizedBox(height: 24),
-                          PreviousVisitSection(
-                            visit: previousVisit.value,
-                            now: now,
-                            containerLabels: containerLabels,
-                          ),
-                        ],
+                        // The visit before this stop (S6), with the data
+                        // strategy of Historial (S10).
+                        const SizedBox(height: 24),
+                        PreviousVisitPanel(
+                          customerId: stop.customer.id,
+                          currentStopId: stop.id,
+                          now: now,
+                          containerLabels: containerLabels,
+                        ),
                         const SizedBox(height: 24),
                         const VisitSectionHeader(
                           title: 'Cuenta y envases',
@@ -360,6 +362,13 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                                     visitId: stop.id,
                                   ),
                           ),
+                          const SizedBox(height: 12),
+                        ],
+                        // Credit in favor (S9). An account in balance shows
+                        // nothing: the balance reads 0 while it loads, so
+                        // an "Al día" would flash before a debt or credit.
+                        if (balance < 0) ...[
+                          VisitCreditBanner(creditAmount: -balance),
                           const SizedBox(height: 12),
                         ],
                         VisitCustodyBanner(stop: stop),

@@ -24,6 +24,7 @@ import 'package:app/features/visits/presentation/providers/complete_visit_usecas
 import 'package:app/features/visits/presentation/providers/visit_repository_provider.dart';
 import 'package:app/features/sales/presentation/providers/sale_repository_provider.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
+import 'no_history_download.dart';
 
 class _FakeCompleteVisit implements CompleteVisitUseCase {
   final completer = Completer<void>();
@@ -108,6 +109,7 @@ Future<_FakeCompleteVisit> _pumpVisit(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        noHistoryDownload,
         clockProvider.overrideWithValue(() => _now),
         completeVisitUseCaseProvider.overrideWithValue(fake),
         routeStopByIdProvider('s-1').overrideWithValue(_stop),

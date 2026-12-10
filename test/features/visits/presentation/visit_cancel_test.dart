@@ -29,6 +29,7 @@ import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart'
 
 import '../../../support/container_types.dart';
 import '../../../support/real_fonts.dart';
+import 'no_history_download.dart';
 
 final _now = DateTime(2026, 10, 29, 12);
 final _customer = Customer(
@@ -166,6 +167,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          noHistoryDownload,
           clockProvider.overrideWithValue(() => _now),
           routeStopByIdProvider('s-1').overrideWith((ref) => _stop),
           cancelSaleUseCaseProvider.overrideWith((ref) {

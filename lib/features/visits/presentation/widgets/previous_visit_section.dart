@@ -21,10 +21,31 @@ class PreviousVisitSection extends StatelessWidget {
     required this.visit,
     required this.now,
     this.containerLabels = const {},
+    this.initiallyExpanded = false,
+    this.isLoading = false,
+    this.isEmptyConfirmed = true,
+    this.status,
   });
 
   /// Null when the device has no earlier visit of the customer.
   final PreviousVisit? visit;
+
+  /// Whether the visit opens showing its records (the profile's Visita
+  /// tab); the visit screen keeps it collapsed so its action stays close.
+  final bool initiallyExpanded;
+
+  /// Whether the customer's history is still being looked for (S10): with
+  /// no [visit] a loading line shows instead of "no visits".
+  final bool isLoading;
+
+  /// Whether, with no [visit] and not [isLoading], the customer is known to
+  /// have no earlier visit; false when the history could not be checked, so
+  /// only [status] says why.
+  final bool isEmptyConfirmed;
+
+  /// How the download of the customer's history went, under the visit
+  /// (e.g. offline), when there is something to say.
+  final Widget? status;
 
   /// Today, for "hace 7 días".
   final DateTime now;
@@ -39,18 +60,49 @@ class PreviousVisitSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const VisitSectionHeader(title: 'Visita anterior'),
-        if (visit == null)
-          Text(
-            'Sin visitas anteriores registradas.',
-            style: TextStyle(fontSize: 14, color: context.marilin.textMuted),
-          )
-        else
+        if (visit != null)
           _PreviousVisitCard(
             visit: visit,
             now: now,
             containerLabels: containerLabels,
+            initiallyExpanded: initiallyExpanded,
+          )
+        else if (isLoading)
+          const _SearchingLine()
+        else if (isEmptyConfirmed)
+          Text(
+            'Sin visitas anteriores registradas.',
+            style: TextStyle(fontSize: 14, color: context.marilin.textMuted),
           ),
+        ?status,
       ],
+    );
+  }
+}
+
+/// A compact line while the customer's history downloads (S10).
+class _SearchingLine extends StatelessWidget {
+  const _SearchingLine();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        children: [
+          const SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Buscando visitas anteriores…',
+              style: TextStyle(fontSize: 14, color: context.marilin.textMuted),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -60,11 +112,13 @@ class _PreviousVisitCard extends StatelessWidget {
     required this.visit,
     required this.now,
     required this.containerLabels,
+    required this.initiallyExpanded,
   });
 
   final PreviousVisit visit;
   final DateTime now;
   final Map<String, String> containerLabels;
+  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +141,7 @@ class _PreviousVisitCard extends StatelessWidget {
         border: Border.all(color: tokens.border),
       ),
       child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
         shape: shape,
         collapsedShape: shape,
         tilePadding: const EdgeInsets.symmetric(horizontal: 16),

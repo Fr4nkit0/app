@@ -19,6 +19,7 @@ import 'package:app/features/visits/presentation/providers/visit_repository_prov
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 import 'package:app/features/visits/presentation/widgets/previous_visit_section.dart';
 import '../../../support/customer_balances.dart';
+import 'no_history_download.dart';
 
 final _customer = Customer(
   id: 'c-1',
@@ -49,6 +50,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          noHistoryDownload,
           noActiveRentals,
           clockProvider.overrideWithValue(() => DateTime(2026, 12, 9, 11)),
           routeStopByIdProvider('s-9').overrideWithValue(_stop(status)),
