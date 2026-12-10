@@ -25,6 +25,7 @@ import 'package:app/features/visits/presentation/providers/visit_repository_prov
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 
 import '../../../support/container_types.dart';
+import 'no_history_download.dart';
 
 final _customer = Customer(
   id: 'c-1',
@@ -85,6 +86,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          noHistoryDownload,
           clockProvider.overrideWithValue(() => DateTime(2026, 10, 29, 10)),
           recordSyncStatusProvider((
             entity: PendingEntity.sale,

@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:app/core/notifications/local_phone_notifications.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/core/theme/theme_mode_controller.dart';
 import 'package:app/features/customers/presentation/screens/customer_list_screen.dart';
 import 'package:app/features/history/presentation/screens/history_screen.dart';
+import 'package:app/features/products/presentation/widgets/low_stock_notifications_host.dart';
 import 'package:app/features/route/presentation/screens/route_day_screen.dart';
 import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
 import 'package:app/features/sales/presentation/screens/sale_step1_screen.dart';
@@ -28,6 +30,10 @@ Future<void> main() async {
   // Best effort: a device that refuses background work still syncs while
   // the app is open.
   unawaited(scheduleBackgroundSync().catchError((Object _) {}));
+  // Best effort: without notifications the app still works.
+  unawaited(
+    LocalPhoneNotifications.instance.initialize().catchError((Object _) {}),
+  );
   runApp(
     ProviderScope(
       // The app and the background job share the cross-isolate cycle lease.
@@ -107,42 +113,45 @@ class _RootShellState extends ConsumerState<_RootShell> {
   Widget build(BuildContext context) {
     // The sync cycle (push, then bootstrap or pull) runs on open, on return
     // to the foreground, when connectivity comes back and periodically.
+    // Low truck stock raises a phone notification (S7).
     return SyncTriggersHost(
-      child: Scaffold(
-        body: IndexedStack(
-          index: _selectedIndex,
-          children: const [
-            RouteDayScreen(),
-            CustomerListScreen(),
-            SaleStep1Screen(),
-            HistoryScreen(),
-          ],
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: _onTabChanged,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.route_outlined),
-              selectedIcon: Icon(Icons.route),
-              label: 'Ruta',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.people_outline),
-              selectedIcon: Icon(Icons.people),
-              label: 'Clientes',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.point_of_sale_outlined),
-              selectedIcon: Icon(Icons.point_of_sale),
-              label: 'Venta',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.history_outlined),
-              selectedIcon: Icon(Icons.history),
-              label: 'Historial',
-            ),
-          ],
+      child: LowStockNotificationsHost(
+        child: Scaffold(
+          body: IndexedStack(
+            index: _selectedIndex,
+            children: const [
+              RouteDayScreen(),
+              CustomerListScreen(),
+              SaleStep1Screen(),
+              HistoryScreen(),
+            ],
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _selectedIndex,
+            onDestinationSelected: _onTabChanged,
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.route_outlined),
+                selectedIcon: Icon(Icons.route),
+                label: 'Ruta',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.people_outline),
+                selectedIcon: Icon(Icons.people),
+                label: 'Clientes',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.point_of_sale_outlined),
+                selectedIcon: Icon(Icons.point_of_sale),
+                label: 'Venta',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.history_outlined),
+                selectedIcon: Icon(Icons.history),
+                label: 'Historial',
+              ),
+            ],
+          ),
         ),
       ),
     );

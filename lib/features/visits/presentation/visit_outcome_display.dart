@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/features/history/domain/previous_visit.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/visits/domain/models/visit_outcome.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
@@ -87,3 +88,29 @@ String? visitSummaryLine(VisitSummary visit) {
 String formatClockTime(DateTime time) =>
     '${time.hour.toString().padLeft(2, '0')}:'
     '${time.minute.toString().padLeft(2, '0')}';
+
+/// How a previous visit ended, in a word (S6): "Con venta", "Entrega de
+/// alquiler", "Reprogramada", or the outcome as the catalog names it
+/// ("Ausente", "Sin pedido"); "Visitada" when it has none.
+String previousVisitOutcomeLabel(PreviousVisit visit) {
+  if (visit.hasSales) return 'Con venta';
+  if (visit.purchases.isNotEmpty) return 'Entrega de alquiler';
+  if (visit.outcomeTriggersReschedule || visit.outcomeCode == 'reschedule') {
+    return 'Reprogramada';
+  }
+  return visit.outcomeName ?? 'Visitada';
+}
+
+/// Icon for how a previous visit ended: a bag for a sale or rental
+/// delivery, otherwise the icon of its outcome.
+IconData previousVisitOutcomeIcon(PreviousVisit visit) {
+  if (visit.purchases.isNotEmpty) return Icons.shopping_bag_outlined;
+  return visitOutcomeIcon(
+    VisitOutcome(
+      id: 0,
+      code: visit.outcomeCode,
+      name: visit.outcomeName ?? '',
+      triggersReschedule: visit.outcomeTriggersReschedule,
+    ),
+  );
+}

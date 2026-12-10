@@ -216,5 +216,22 @@ void main() {
         isNull,
       );
     });
+
+    test(
+      'before a day, like VISITA ANTERIOR, today\'s visits are left out',
+      () {
+        final last = lastVisitOf([
+          _visit(
+            'visit-10',
+            stopId: 'stop-10',
+            date: DateTime(2026, 12, 10, 9),
+          ),
+          _visit('visit-5', stopId: 'stop-5', date: dec5, outcome: 'Ausente'),
+        ], beforeDay: DateTime(2026, 12, 10, 18));
+
+        expect(last!.date, dec5);
+        expect(last.outcomeName, 'Ausente');
+      },
+    );
   });
 }

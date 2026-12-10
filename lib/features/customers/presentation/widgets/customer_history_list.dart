@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/history/presentation/widgets/history_date_utils.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
@@ -20,6 +21,7 @@ class CustomerHistoryList extends StatelessWidget {
     required this.onCancelPayment,
     required this.onCancelRentalDelivery,
     this.onShowMore,
+    this.status,
   });
 
   final List<CustomerRecord> records;
@@ -37,6 +39,10 @@ class CustomerHistoryList extends StatelessWidget {
 
   /// Asks for older records; null when every record is shown.
   final VoidCallback? onShowMore;
+
+  /// How the download of the customer's server history goes (S3), under
+  /// the records.
+  final Widget? status;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +67,7 @@ class CustomerHistoryList extends StatelessWidget {
                   ? _cancelAction(record)
                   : null,
             ),
+          ?status,
           if (onShowMore != null)
             TextButton(onPressed: onShowMore, child: const Text('Ver más')),
         ],
@@ -102,6 +109,7 @@ class CustomerHistoryList extends StatelessWidget {
     CustomerRecordType.payment => Icons.payments_outlined,
     CustomerRecordType.containerMovement => Icons.inventory_2_outlined,
     CustomerRecordType.rentalDelivery => Icons.local_shipping_outlined,
+    CustomerRecordType.balanceCorrection => Icons.fact_check_outlined,
   };
 
   static String _title(CustomerRecordType type) => switch (type) {
@@ -110,6 +118,7 @@ class CustomerHistoryList extends StatelessWidget {
     CustomerRecordType.payment => 'Cobro',
     CustomerRecordType.containerMovement => 'Envases',
     CustomerRecordType.rentalDelivery => 'Entrega de alquiler',
+    CustomerRecordType.balanceCorrection => 'Corrección de saldo',
   };
 
   List<String> _details(CustomerRecord record) => switch (record.type) {
@@ -139,5 +148,26 @@ class CustomerHistoryList extends StatelessWidget {
         if (record.returnedQuantity > 0) 'Devolvió ${record.returnedQuantity}',
       ].join(' · '),
     ],
+    CustomerRecordType.balanceCorrection => [
+      ?_correctionChange(record),
+      ?record.observations,
+    ],
   };
+
+  /// What the correction changed, e.g. "Envases Bidón 20L: 3 → 5".
+  String? _correctionChange(CustomerRecord record) {
+    final seen = record.seenBalance;
+    final counted = record.countedBalance;
+    if (seen == null || counted == null) return null;
+    return switch (record.correctionTarget) {
+      BalanceTarget.debt =>
+        '${formatAccountBalance(seen)} → ${formatAccountBalance(counted)}',
+      BalanceTarget.containers =>
+        'Envases ${containerLabels[record.containerType] ?? record.containerType ?? ''}: '
+            '$seen → $counted',
+      BalanceTarget.units =>
+        'Bidones a favor ${record.productName ?? ''}: $seen → $counted',
+      null => '$seen → $counted',
+    };
+  }
 }

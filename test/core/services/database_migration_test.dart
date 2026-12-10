@@ -45,9 +45,17 @@ Future<void> _writeV16Database(File file) async {
   await legacy.close();
 }
 
+/// Takes a current database back to version 35: without the downloaded
+/// history cache (S3).
+Future<void> _dropV36(AppDatabase db) async {
+  await db.customStatement('DROP TABLE customer_history_records');
+  await db.customStatement('DROP TABLE customer_history_states');
+}
+
 /// Takes a current database back to version 34: without
 /// `pending_changes.reference_retries` (S5).
 Future<void> _dropV35(AppDatabase db) async {
+  await _dropV36(db);
   await db.customStatement(
     'ALTER TABLE pending_changes DROP COLUMN reference_retries',
   );
@@ -178,11 +186,11 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('the schema version is 35', () {
+  test('the schema version is 36', () {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 35);
+    expect(db.schemaVersion, 36);
   });
 
   test('a fresh install creates every table with the current columns and '
@@ -722,7 +730,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 35);
+    expect(await _userVersion(db), db.schemaVersion);
     await _expectCurrentSchema(db);
     final changes = await (db.select(
       db.pendingChangeTable,
@@ -744,6 +752,55 @@ void main() {
         ('sale', 'sale-1', null, 'rejected', 'Venta inválida.', 0),
       ],
     );
+  });
+
+  test('a version 35 database keeps its rows and gains the empty '
+      'downloaded history cache (S3)', () async {
+    final v35 = AppDatabase(NativeDatabase(file));
+    await _dropV36(v35);
+    await v35.customStatement(
+      "INSERT INTO customers (customer_id, name, server_id) "
+      "VALUES ('c-1', 'Ana', 10)",
+    );
+    await v35.customStatement(
+      'INSERT INTO payments (payment_id, customer_id, amount, payment_method) '
+      "VALUES ('pay-1', 'c-1', 4000, 'EFECTIVO')",
+    );
+    await v35.customStatement(
+      'INSERT INTO pending_changes (entity, entity_id, action) '
+      "VALUES ('payment', 'pay-1', 'insert')",
+    );
+    await v35.customStatement('PRAGMA user_version = 35');
+    await v35.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await _userVersion(db), 36);
+    await _expectCurrentSchema(db);
+    expect((await db.select(db.customerTable).getSingle()).serverId, 10);
+    expect((await db.select(db.paymentTable).getSingle()).amount, 4000);
+    expect(await db.select(db.pendingChangeTable).get(), hasLength(1));
+    expect(await db.select(db.customerHistoryRecordTable).get(), isEmpty);
+    expect(await db.select(db.customerHistoryStateTable).get(), isEmpty);
+    expect(await _columnTypes(db, 'customer_history_records'), {
+      'kind': 'TEXT',
+      'server_id': 'INTEGER',
+      'client_uuid': 'TEXT',
+      'customer_id': 'TEXT',
+      'occurred_at': 'INTEGER',
+      'payload': 'TEXT',
+      'server_visit_id': 'INTEGER',
+      'server_sale_id': 'INTEGER',
+      'reverses_server_id': 'INTEGER',
+      'listed': 'INTEGER',
+    });
+    expect(await _columnTypes(db, 'customer_history_states'), {
+      'customer_id': 'TEXT',
+      'next_before': 'TEXT',
+      'fully_downloaded': 'INTEGER',
+      'last_fetched_at': 'INTEGER',
+    });
   });
 
   test('an older development database is rebuilt empty with the current '

@@ -18,6 +18,7 @@ import 'package:app/features/visits/presentation/providers/visit_repository_prov
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 
 import '../../../support/container_types.dart';
+import 'no_history_download.dart';
 
 const _absent = VisitOutcome(
   id: 1,
@@ -77,6 +78,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          noHistoryDownload,
           clockProvider.overrideWithValue(() => _now),
           routeStopByIdProvider('s-1').overrideWithValue(stop),
           customerBalanceProvider(

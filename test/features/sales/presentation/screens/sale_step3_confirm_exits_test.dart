@@ -247,6 +247,7 @@ void main() {
   testWidgets('PROBE fiado (credit method) commits once', (tester) async {
     await pumpScreen(tester, method: PaymentMethod.credit);
     await tapConfirm(tester);
+    await tester.tap(find.text('Anotar fiado'));
     await tester.pumpAndSettle(const Duration(seconds: 4));
     expect(useCase.calls, hasLength(1));
   });

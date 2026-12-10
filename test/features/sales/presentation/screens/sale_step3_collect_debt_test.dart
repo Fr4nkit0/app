@@ -250,6 +250,8 @@ void main() {
       expect(receivedField, findsNothing);
       expect(find.textContaining('Recibido'), findsNothing);
       await tapConfirm(tester);
+      await tester.tap(find.text('Anotar fiado'));
+      await tester.pumpAndSettle();
       expect(useCase.calls.single.debtAmount, 0);
     });
   });

@@ -32,6 +32,7 @@ import 'package:app/features/rentals/data/database/product_inclusion.table.dart'
 import 'package:app/features/rentals/data/database/rental_delivery.table.dart';
 import 'package:app/features/expenses/data/database/driver_expense.table.dart';
 import 'package:app/features/rentals/data/database/rental_prepayment.table.dart';
+import 'package:app/features/history/data/database/customer_history.table.dart';
 
 import 'database_mixins.dart';
 
@@ -73,6 +74,8 @@ part 'database.helper.g.dart';
     CustomerRentalQuantityChangeTable,
     DriverExpenseTable,
     RentalPrepaymentTable,
+    CustomerHistoryRecordTable,
+    CustomerHistoryStateTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -93,12 +96,14 @@ class AppDatabase extends _$AppDatabase {
   /// `balance_corrections.product_id`; 32 adds `payments.transfer_date`;
   /// 33 adds `driver_expenses`; 34 adds `rental_prepayments` and
   /// `customer_rentals.prepaid_periods`, `paid_until` and `next_due_on`;
-  /// 35 adds `pending_changes.reference_retries` (0 for the existing ones).
+  /// 35 adds `pending_changes.reference_retries` (0 for the existing ones);
+  /// 36 adds the downloaded history cache (`customer_history_records`,
+  /// `customer_history_states`).
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 35;
+  int get schemaVersion => 36;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -188,6 +193,12 @@ class AppDatabase extends _$AppDatabase {
           pendingChangeTable,
           pendingChangeTable.referenceRetries,
         );
+      }
+      // 35 -> 36: the customer history downloaded from the server (S3),
+      // empty until a profile downloads it.
+      if (from < 36) {
+        await m.createTable(customerHistoryRecordTable);
+        await m.createTable(customerHistoryStateTable);
       }
       return;
     }

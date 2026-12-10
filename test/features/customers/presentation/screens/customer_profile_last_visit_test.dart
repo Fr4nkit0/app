@@ -7,8 +7,11 @@ import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
-import 'package:app/features/customers/presentation/widgets/last_visit_line.dart';
+import 'package:app/features/history/presentation/providers/customer_history_download_provider.dart';
+import 'package:app/features/visits/presentation/widgets/previous_visit_section.dart';
 import 'package:app/features/sync/pull/pull_applier.dart' show dateOnly;
+
+import '../../../history/data/fake_customer_history_remote.dart';
 
 /// Lets the in-memory database answer; its queries run outside fake time.
 Future<void> settle(WidgetTester tester) async {
@@ -138,6 +141,10 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => now),
+          // A server without more history: the device's records stand.
+          customerHistoryRemoteProvider.overrideWithValue(
+            FakeCustomerHistoryRemote.alwaysEmpty(),
+          ),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
@@ -184,11 +191,16 @@ void main() {
       await pumpProfile(tester, 'cust-1');
       await openVisitTab(tester);
 
-      expect(find.text('Última visita'), findsOneWidget);
+      // The list of visits (S13): the only one, expanded.
+      expect(find.byType(PreviousVisitCard), findsOneWidget);
       expect(
-        find.text('${earlier.day}/${earlier.month} · No compró (Ausente)'),
+        find.textContaining('${earlier.day}/${earlier.month} · hace 3 días'),
         findsOneWidget,
       );
+      expect(find.text('Ausente'), findsOneWidget);
+      expect(find.text('Sin ventas, cobros ni devoluciones.'), findsOneWidget);
+      // Today's sale belongs to the open stop, not to the previous visit.
+      expect(find.text('Venta'), findsNothing);
       await unmount(tester);
     },
   );
@@ -199,9 +211,7 @@ void main() {
     await pumpProfile(tester, 'cust-2');
     await openVisitTab(tester);
 
-    expect(find.text('Última visita'), findsNothing);
-    expect(find.byType(LastVisitLine), findsNothing);
-    expect(find.text('Todavía no tiene visitas registradas.'), findsOneWidget);
+    expect(find.text('Sin visitas registradas.'), findsOneWidget);
     await unmount(tester);
   });
 }

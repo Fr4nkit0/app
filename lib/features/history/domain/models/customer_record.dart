@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/same_day.dart';
@@ -12,6 +13,10 @@ enum CustomerRecordType {
 
   /// Units delivered fully paid with units in favor, with no sale (S1).
   rentalDelivery,
+
+  /// A balance the driver or the office counted and corrected: the debt,
+  /// the custody of a container type or the units in favor of a product.
+  balanceCorrection,
 }
 
 /// A product line of a sale or a rental delivery, e.g. 8 × Agua 20L.
@@ -24,8 +29,9 @@ class CustomerRecordItem {
 }
 
 /// One record of a customer stored on the device, whoever made it: a visit,
-/// a sale, a payment or a container movement, from this device or from the
-/// server.
+/// a sale, a payment, a container movement, a rental delivery or a balance
+/// correction, from this device, from the server's sync or from the
+/// customer's downloaded history (S3).
 @immutable
 class CustomerRecord {
   const CustomerRecord({
@@ -40,6 +46,8 @@ class CustomerRecord {
     this.stopId,
     this.saleId,
     this.outcomeName,
+    this.outcomeCode,
+    this.outcomeTriggersReschedule = false,
     this.observations,
     this.saleMethod,
     this.saleItems = const [],
@@ -48,9 +56,15 @@ class CustomerRecord {
     this.containerType,
     this.deliveredQuantity = 0,
     this.returnedQuantity = 0,
+    this.isDownloaded = false,
+    this.correctionTarget,
+    this.productName,
+    this.seenBalance,
+    this.countedBalance,
   });
 
-  /// Local id of the record in its own table.
+  /// Local id of the record in its own table; for a downloaded record, an
+  /// id built from its kind and server id.
   final String id;
   final CustomerRecordType type;
   final DateTime date;
@@ -69,18 +83,25 @@ class CustomerRecord {
   /// A sale or payment the office cancelled, not the driver.
   final bool cancelledByAdmin;
 
-  /// The visit (its stop's id) a sale or payment was made in; null for an
-  /// off-route one, made from the customer profile.
+  /// The visit (its stop's id) a sale, payment, rental delivery or
+  /// container movement was made in; null for an off-route one, made from
+  /// the customer profile.
   final String? visitId;
 
   /// The route stop a visit was recorded at; null for other records.
   final String? stopId;
 
-  /// The sale a payment settled.
+  /// The sale a payment settled or a container movement delivered with.
   final String? saleId;
 
   /// Visit outcome as the catalog names it.
   final String? outcomeName;
+
+  /// Server code of the visit outcome (e.g. "absent"), for its icon.
+  final String? outcomeCode;
+
+  /// Whether the visit outcome rescheduled the stop.
+  final bool outcomeTriggersReschedule;
   final String? observations;
 
   final PaymentMethod? saleMethod;
@@ -99,11 +120,29 @@ class CustomerRecord {
   final int deliveredQuantity;
   final int returnedQuantity;
 
+  /// A record of the customer's server history downloaded for reading
+  /// only (S3): it may be another driver's or the office's, so the device
+  /// never cancels it.
+  final bool isDownloaded;
+
+  /// What a balance correction corrected; null for other records.
+  final BalanceTarget? correctionTarget;
+
+  /// The product whose units in favor a balance correction corrected.
+  final String? productName;
+
+  /// The balance a correction saw and the one it counted: whole pesos for
+  /// the debt, a count for containers and units.
+  final int? seenBalance;
+  final int? countedBalance;
+
   /// An off-route sale or rental delivery, or an off-route payment that did
   /// not settle a sale, of [now]'s day that still counts: the driver can
   /// cancel it from the profile. A visit's records are cancelled from the
-  /// visit. A rental delivery the server refused is not.
+  /// visit. A rental delivery the server refused is not, nor a downloaded
+  /// record.
   bool isCancellableOn(DateTime now) =>
+      !isDownloaded &&
       !isCancelled &&
       !isRejected &&
       visitId == null &&
@@ -111,7 +150,8 @@ class CustomerRecord {
         CustomerRecordType.sale || CustomerRecordType.rentalDelivery => true,
         CustomerRecordType.payment => saleId == null,
         CustomerRecordType.visit ||
-        CustomerRecordType.containerMovement => false,
+        CustomerRecordType.containerMovement ||
+        CustomerRecordType.balanceCorrection => false,
       } &&
       isSameDay(date, now);
 }

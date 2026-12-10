@@ -310,7 +310,7 @@ class _FakeRouteRepository implements RouteRepository {
       throw UnimplementedError();
 
   @override
-  Future<String> rescheduleStop(String stopId, DateTime at) =>
+  Future<String> rescheduleStop(String stopId, DateTime? at) =>
       throw UnimplementedError();
 
   @override

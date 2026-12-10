@@ -72,12 +72,17 @@ class RouteStopFilter {
   /// it stands for the reschedule in place of its original, which is not
   /// listed (S2). So each reschedule counts once there. A pending
   /// replacement counts as visited, not pending (L10).
+  /// A stop rescheduled into today from another day is in the rescheduled
+  /// one too, pending or visited, besides its own status: it is still to
+  /// visit in «Pendientes» until visited, then in «Visitadas» (S11).
   static bool hasStatus(RouteStop stop, StopStatus status) => switch (status) {
     StopStatus.pending => stop.countsAsPending,
     StopStatus.done =>
       stop.status == StopStatus.done || stop.isPendingReplacement,
     StopStatus.rescheduled =>
-      stop.status == StopStatus.rescheduled || stop.isReplacement,
+      stop.status == StopStatus.rescheduled ||
+          stop.isReplacement ||
+          stop.isFromAnotherDay,
     StopStatus.absent => stop.status == StopStatus.absent,
   };
 

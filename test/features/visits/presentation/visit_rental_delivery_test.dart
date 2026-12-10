@@ -11,6 +11,7 @@ import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/history/presentation/providers/previous_visit_provider.dart';
 import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
@@ -38,6 +39,7 @@ import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart'
 
 import '../../../support/container_types.dart';
 import '../../../support/real_fonts.dart';
+import 'no_history_download.dart';
 
 final _now = DateTime(2026, 11, 29, 12);
 final _deliveredAt = DateTime(2026, 11, 29, 10);
@@ -82,6 +84,7 @@ class _FakeCompleteVisit implements CompleteVisitUseCase {
     String? observations,
     DateTime? rescheduleAt,
     DayReschedule? rescheduleToDay,
+    bool rescheduleToday = false,
   }) async {
     calls.add((type: visitType, status: nextStatus, outcomeId: outcomeId));
   }
@@ -167,6 +170,7 @@ void main() {
     StopStatus status, {
     bool deliveriesEnabled = true,
   }) => [
+    noHistoryDownload,
     databaseProvider.overrideWithValue(db),
     rentalDeliveriesEnabledProvider.overrideWithValue(deliveriesEnabled),
     clockProvider.overrideWithValue(() => _now),
@@ -184,6 +188,9 @@ void main() {
       (_) => Stream.value(catalogContainerTypes),
     ),
     visitOutcomesProvider.overrideWith((_) => Stream.value(const [])),
+    // The other visit's delivery would show in VISITA ANTERIOR; these tests
+    // look at this visit's REGISTRO only.
+    previousVisitProvider.overrideWith((_, _) => Stream.value(null)),
   ];
 
   Future<void> pumpVisit(

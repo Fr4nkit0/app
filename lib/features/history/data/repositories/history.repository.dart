@@ -4,7 +4,9 @@ import 'package:drift/drift.dart';
 
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/expenses/domain/models/driver_expense.dart';
+import 'package:app/features/history/data/repositories/downloaded_customer_records.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
@@ -31,9 +33,11 @@ abstract class HistoryRepository {
     required DateTime Function() since,
   });
 
-  /// The visits, sales, payments and container movements of [customerId]
-  /// stored on the device, newest first: the newest [limit] of them, or
-  /// every one when [limit] is null.
+  /// The visits, sales, payments, container movements, rental deliveries
+  /// and balance corrections of [customerId] stored on the device, merged
+  /// with the customer's downloaded server history (S3) where the device's
+  /// own copy of a record wins, newest first: the newest [limit] of them,
+  /// or every one when [limit] is null.
   Stream<List<CustomerRecord>> watchCustomerRecords(
     String customerId, {
     int? limit,
@@ -43,10 +47,13 @@ abstract class HistoryRepository {
 /// Builds the history from the sync queue: each queued change is one record
 /// of the driver, and its status is the one the sync engine left on it.
 class DriftHistoryRepository implements HistoryRepository {
-  DriftHistoryRepository(this._db) : _admin = AdminCancellations(_db);
+  DriftHistoryRepository(this._db)
+    : _admin = AdminCancellations(_db),
+      _downloaded = DownloadedCustomerRecords(_db);
 
   final AppDatabase _db;
   final AdminCancellations _admin;
+  final DownloadedCustomerRecords _downloaded;
 
   static const _unknownCustomer = 'Cliente desconocido';
   static const _dayRoute = 'Ruta del día';
@@ -190,9 +197,12 @@ class DriftHistoryRepository implements HistoryRepository {
         _db.containerMovementTable,
         _db.rentalDeliveryTable,
         _db.rentalDeliveryLineTable,
+        _db.balanceCorrectionTable,
         // A rejected rental delivery stops being cancellable.
         _db.pendingChangeTable,
         _admin.watchedTable,
+        // The downloaded server history (S3).
+        _db.customerHistoryRecordTable,
       ]),
     )) {
       yield await _customerRecords(customerId, limit);
@@ -200,7 +210,9 @@ class DriftHistoryRepository implements HistoryRepository {
   }
 
   /// The newest [limit] records of all kinds are among the newest [limit]
-  /// of each kind, so each table is read up to [limit] rows only.
+  /// of each kind, so each table is read up to [limit] rows only; the
+  /// downloaded history leaves out what the device stores, so its newest
+  /// [limit] are enough too.
   Future<List<CustomerRecord>> _customerRecords(
     String customerId,
     int? limit,
@@ -211,7 +223,18 @@ class DriftHistoryRepository implements HistoryRepository {
       ...await _customerPayments(customerId, limit),
       ...await _customerMovements(customerId, limit),
       ...await _customerRentalDeliveries(customerId, limit),
-    ]..sort((a, b) => b.date.compareTo(a.date));
+      ...await _customerCorrections(customerId, limit),
+      ...await _downloaded.newest(customerId, limit),
+    ];
+    // Records at the same instant keep the order they were read in.
+    final readOrder = Map<CustomerRecord, int>.identity()
+      ..addAll({for (final (i, r) in records.indexed) r: i});
+    records.sort(
+      (a, b) => switch (b.date.compareTo(a.date)) {
+        0 => readOrder[a]!.compareTo(readOrder[b]!),
+        final byDate => byDate,
+      },
+    );
     return limit == null ? records : records.take(limit).toList();
   }
 
@@ -232,12 +255,15 @@ class DriftHistoryRepository implements HistoryRepository {
     }
     return query.map((row) {
       final visit = row.readTable(_db.visitTable);
+      final outcome = row.readTableOrNull(_db.visitOutcomeTable);
       return CustomerRecord(
         id: visit.visitId,
         type: CustomerRecordType.visit,
         date: visit.arrived_at,
         stopId: visit.routeStopId,
-        outcomeName: row.readTableOrNull(_db.visitOutcomeTable)?.name,
+        outcomeName: outcome?.name,
+        outcomeCode: outcome?.code,
+        outcomeTriggersReschedule: outcome?.triggersReschedule ?? false,
         observations: _nonBlank(visit.observations),
       );
     }).get();
@@ -391,6 +417,43 @@ class DriftHistoryRepository implements HistoryRepository {
     ];
   }
 
+  Future<List<CustomerRecord>> _customerCorrections(
+    String customerId,
+    int? limit,
+  ) async {
+    final query = _db.select(_db.balanceCorrectionTable).join([
+      leftOuterJoin(
+        _db.productTable,
+        _db.productTable.productId.equalsExp(
+          _db.balanceCorrectionTable.productId,
+        ),
+      ),
+    ])..where(_db.balanceCorrectionTable.customerId.equals(customerId));
+    if (limit != null) {
+      query
+        ..orderBy([OrderingTerm.desc(_db.balanceCorrectionTable.correctedAt)])
+        ..limit(limit);
+    }
+    return query.map((row) {
+      final correction = row.readTable(_db.balanceCorrectionTable);
+      return CustomerRecord(
+        id: correction.correctionId,
+        type: CustomerRecordType.balanceCorrection,
+        date: correction.correctedAt,
+        visitId: correction.visitId,
+        correctionTarget: BalanceTarget.values
+            .where((t) => t.wireName == correction.target)
+            .firstOrNull,
+        containerType: correction.containerType,
+        productName:
+            row.readTableOrNull(_db.productTable)?.name ?? correction.productId,
+        seenBalance: correction.seenBalance,
+        countedBalance: correction.counted,
+        observations: _nonBlank(correction.reason),
+      );
+    }).get();
+  }
+
   /// A reversal only undoes another movement, so it is not listed; the
   /// movement of a cancelled sale or rental delivery is listed as cancelled
   /// instead.
@@ -429,6 +492,9 @@ class DriftHistoryRepository implements HistoryRepository {
             row.readTableOrNull(_db.saleTable)?.status ==
                 RecordStatus.cancelled ||
             row.readTableOrNull(_db.rentalDeliveryTable)?.cancelledAt != null,
+        // The visit or sale it was made with, to group it with that visit.
+        visitId: movement.visitId,
+        saleId: movement.saleId,
         containerType: movement.containerType,
         deliveredQuantity: movement.deliveredQuantity,
         returnedQuantity: movement.returnedQuantity,

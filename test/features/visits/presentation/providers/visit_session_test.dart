@@ -36,6 +36,7 @@ class _Call {
     required this.observations,
     required this.rescheduleAt,
     required this.rescheduleToDay,
+    required this.rescheduleToday,
   });
 
   final String stopId;
@@ -46,6 +47,7 @@ class _Call {
   final String? observations;
   final DateTime? rescheduleAt;
   final DayReschedule? rescheduleToDay;
+  final bool rescheduleToday;
 }
 
 class _FakeCompleteVisit implements CompleteVisitUseCase {
@@ -63,6 +65,7 @@ class _FakeCompleteVisit implements CompleteVisitUseCase {
     String? observations,
     DateTime? rescheduleAt,
     DayReschedule? rescheduleToDay,
+    bool rescheduleToday = false,
   }) async {
     calls.add(
       _Call(
@@ -74,6 +77,7 @@ class _FakeCompleteVisit implements CompleteVisitUseCase {
         observations: observations,
         rescheduleAt: rescheduleAt,
         rescheduleToDay: rescheduleToDay,
+        rescheduleToday: rescheduleToday,
       ),
     );
     await gate?.future;
@@ -502,16 +506,33 @@ void main() {
       );
     });
 
-    test('closing without a time is rejected as notLater and saves '
-        'nothing', () async {
+    test('closing today without a time reschedules for today without a '
+        'time (S4)', () async {
       final h = await _start();
       h.session.selectOutcome(_reschedule);
 
-      final result = await h.session.close();
+      final result = await h.session.close(observations: 'Volver más tarde');
 
-      expect(result, isA<VisitCloseRejected>());
-      expect(h.state.rescheduleError, RescheduleTimeError.notLater);
-      expect(h.useCase.calls, isEmpty);
+      expect(h.state.rescheduleError, isNull);
+      expect(result, isA<VisitRescheduled>().having((r) => r.at, 'at', null));
+      final call = h.useCase.calls.single;
+      expect(call.rescheduleToday, isTrue);
+      expect(call.rescheduleAt, isNull);
+      expect(call.rescheduleToDay, isNull);
+      expect(call.nextStatus, StopStatus.absent);
+      expect(call.outcomeId, 2);
+      expect(call.observations, 'Volver más tarde');
+    });
+
+    test('without a time the state shows no time error (S4)', () async {
+      final h = await _start();
+      h.session.selectOutcome(_reschedule);
+      h.session.selectRescheduleDay(DateTime(2026, 10, 30));
+
+      h.session.selectRescheduleDay(null);
+
+      expect(h.state.rescheduleTime, isNull);
+      expect(h.state.rescheduleError, isNull);
     });
 
     test('a time that became past before closing is rejected', () async {
@@ -759,6 +780,7 @@ void main() {
       final at = DateTime(2026, 10, 28, 11, 15);
       expect(result, isA<VisitRescheduled>().having((r) => r.at, 'at', at));
       expect(h.useCase.calls.single.rescheduleAt, at);
+      expect(h.useCase.calls.single.rescheduleToday, isTrue);
       expect(h.useCase.calls.single.nextStatus, StopStatus.absent);
       expect(h.useCase.calls.single.outcomeId, 2);
       expect(h.useCase.calls.single.rescheduleToDay, isNull);
