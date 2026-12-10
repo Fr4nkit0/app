@@ -18,7 +18,8 @@ class RescheduledStopGroup {
 }
 
 /// Splits the stops of the «Reprogramadas» filter into sections (S5): first
-/// today's (same-day reschedules and the stops that replace them), then one
+/// today's (same-day reschedules, the stops that replace them and the stops
+/// rescheduled into today from another day, S11), then one
 /// per other target day, in day order. A stop belongs to another day when
 /// it is rescheduled with a [RouteStop.rescheduledToDay]. Stops keep their
 /// order inside a section; empty sections are left out.

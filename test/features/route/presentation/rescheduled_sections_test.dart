@@ -28,6 +28,7 @@ RouteStop _stop(
   String name, {
   StopStatus status = StopStatus.pending,
   String? rescheduledFromStopId,
+  DateTime? rescheduledFromDate,
   DayReschedule? rescheduledToDay,
 }) => RouteStop(
   id: id,
@@ -40,6 +41,7 @@ RouteStop _stop(
   status: status,
   scheduledAt: DateTime(2026, 12, 9, 9),
   rescheduledFromStopId: rescheduledFromStopId,
+  rescheduledFromDate: rescheduledFromDate,
   rescheduledToDay: rescheduledToDay,
 );
 
@@ -71,6 +73,7 @@ void main() {
     WidgetTester tester, {
     List<Product> products = const [],
     StopStatus? status,
+    List<RouteStop>? routeStops,
   }) async {
     await tester.binding.setSurfaceSize(const Size(360, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -83,7 +86,9 @@ void main() {
           ),
         ),
         syncRunningProvider.overrideWith((ref) => Stream.value(false)),
-        routeAllStopsProvider.overrideWith((ref) => Stream.value(stops)),
+        routeAllStopsProvider.overrideWith(
+          (ref) => Stream.value(routeStops ?? stops),
+        ),
         productListProvider.overrideWith((ref) => Stream.value(products)),
       ],
     );
@@ -140,6 +145,51 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Reprogramadas lists the stops from another day under Para hoy '
+      'in route order, pending or visited (S11)', (tester) async {
+    final monday = DateTime(2026, 12, 7);
+    await pumpRoute(
+      tester,
+      status: StopStatus.rescheduled,
+      routeStops: [
+        _stop('1', 'Kiosco Norte'),
+        _stop('6', 'Lavadero Sur', rescheduledFromDate: monday),
+        _stop('3', 'Panadería Sol', status: StopStatus.rescheduled),
+        _stop(
+          '7',
+          'Taller Este',
+          status: StopStatus.done,
+          rescheduledFromDate: monday,
+        ),
+        _stop(
+          '4',
+          'Verdulería Luz',
+          status: StopStatus.rescheduled,
+          rescheduledToDay: DayReschedule(DateTime(2026, 12, 11)),
+        ),
+      ],
+    );
+
+    expect(find.text('Kiosco Norte'), findsNothing);
+    expect(find.byType(RouteStopCard), findsNWidgets(4));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('route-section-today')),
+        matching: find.text('3'),
+      ),
+      findsOneWidget,
+    );
+
+    final today = top(tester, 'PARA HOY');
+    final friday = top(tester, 'VIERNES 11/12');
+    expect(today, lessThan(top(tester, 'Lavadero Sur')));
+    expect(top(tester, 'Lavadero Sur'), lessThan(top(tester, 'Panadería Sol')));
+    expect(top(tester, 'Panadería Sol'), lessThan(top(tester, 'Taller Este')));
+    expect(top(tester, 'Taller Este'), lessThan(friday));
+
+    expect(find.text('Reprogramada desde el lunes 7/12'), findsNWidgets(2));
   });
 
   testWidgets('other filters keep a plain list without sections', (

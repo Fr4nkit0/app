@@ -10,6 +10,7 @@ RouteStop _stop(
   String id, {
   StopStatus status = StopStatus.rescheduled,
   String? rescheduledFromStopId,
+  DateTime? rescheduledFromDate,
   DayReschedule? rescheduledToDay,
 }) => RouteStop(
   id: id,
@@ -22,6 +23,7 @@ RouteStop _stop(
   status: status,
   scheduledAt: DateTime(2026, 12, 9, 9),
   rescheduledFromStopId: rescheduledFromStopId,
+  rescheduledFromDate: rescheduledFromDate,
   rescheduledToDay: rescheduledToDay,
 );
 
@@ -102,6 +104,26 @@ void main() {
 
     expect(_shape(groups), [
       _today(['r']),
+    ]);
+  });
+
+  test('stops from another day go to today in route order, pending or '
+      'visited (S11)', () {
+    final monday = DateTime(2026, 12, 7);
+    final groups = groupRescheduledStops([
+      _stop(
+        'from-pending',
+        status: StopStatus.pending,
+        rescheduledFromDate: monday,
+      ),
+      _stop('same'),
+      _stop('fri', rescheduledToDay: DayReschedule(DateTime(2026, 12, 11))),
+      _stop('from-done', status: StopStatus.done, rescheduledFromDate: monday),
+    ]);
+
+    expect(_shape(groups), [
+      _today(['from-pending', 'same', 'from-done']),
+      _day(DateTime(2026, 12, 11), ['fri']),
     ]);
   });
 }
