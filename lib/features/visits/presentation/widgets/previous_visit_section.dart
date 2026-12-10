@@ -6,7 +6,6 @@ import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/history/domain/previous_visit.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/presentation/payment_detail.dart';
-import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
@@ -220,7 +219,9 @@ class PreviousVisitCard extends StatelessWidget {
     title: 'Venta',
     detail: _items(sale, separator: 'x '),
     amount: formatMoney(sale.amount ?? 0),
-    badge: SaleMethodBadge(method: sale.saleMethod ?? PaymentMethod.cash),
+    badge: SaleMethodBadge.showsOnSale(sale.saleMethod)
+        ? SaleMethodBadge(method: sale.saleMethod!)
+        : null,
     statusLabel: sale.isCancelled ? 'Anulada' : null,
   );
 
@@ -238,7 +239,7 @@ class PreviousVisitCard extends StatelessWidget {
   Widget _payment(CustomerRecord payment) => VisitRecordTile(
     icon: Icons.payments_outlined,
     title: payment.saleId == null ? 'Cobro registrado' : 'Cobro de la venta',
-    detail: paymentDetail(
+    detail: paymentTransferDetail(
       Payment(
         id: payment.id,
         customerId: '',
@@ -248,6 +249,7 @@ class PreviousVisitCard extends StatelessWidget {
         transferDate: payment.transferDate,
       ),
     ),
+    badge: SaleMethodBadge.ofPayment(payment.paymentType ?? PaymentType.cash),
     amount: formatMoney(payment.amount ?? 0),
     statusLabel: payment.isCancelled ? 'Anulado' : null,
   );

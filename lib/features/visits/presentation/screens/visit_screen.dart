@@ -1053,8 +1053,10 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
           : null,
       icon: Icons.payments_outlined,
       title: payment.saleId == null ? 'Cobro registrado' : 'Cobro de la venta',
-      // With the day of a transfer made on another day (S1, #15).
-      detail: paymentDetail(payment),
+      // The method as a badge, with the day of a transfer made on another
+      // day (S1, #15); the paid sale above carries no method.
+      detail: paymentTransferDetail(payment),
+      badge: SaleMethodBadge.ofPayment(payment.type),
       amount: formatMoney(payment.amount),
     );
   }
@@ -1189,7 +1191,8 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                       spacing: 8,
                       runSpacing: 4,
                       children: [
-                        SaleMethodBadge(method: sale.paymentMethod),
+                        if (SaleMethodBadge.showsOnSale(sale.paymentMethod))
+                          SaleMethodBadge(method: sale.paymentMethod),
                         if (sale.isCancelled)
                           const RecordStatusBadge(label: 'Anulada'),
                       ],

@@ -7,6 +7,7 @@ import 'package:app/features/history/domain/previous_visit.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/visits/presentation/widgets/previous_visit_section.dart';
+import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
 
 final _now = DateTime(2026, 12, 9, 11);
 final _dec2 = DateTime(2026, 12, 2, 10);
@@ -100,7 +101,7 @@ void main() {
     expect(find.text('FIADO'), findsOneWidget);
     expect(find.text('\$5.700'), findsOneWidget);
     expect(find.text('Cobro registrado'), findsOneWidget);
-    expect(find.text('Efectivo'), findsOneWidget);
+    expect(find.text('EFECTIVO'), findsOneWidget);
     expect(find.text('\$2.000'), findsOneWidget);
     expect(find.text('Devolución de envases'), findsOneWidget);
     expect(find.text('2 × Bidón 20L'), findsOneWidget);
@@ -170,8 +171,59 @@ void main() {
     await tester.tap(find.text('Miércoles 2/12 · hace 7 días'));
     await tester.pumpAndSettle();
 
-    expect(find.text('EFECTIVO'), findsOneWidget);
+    // A paid sale carries no method badge: the method lives on its cobro.
+    expect(find.text('EFECTIVO'), findsNothing);
     expect(find.text('Anulada'), findsOneWidget);
+  });
+
+  testWidgets('the payment method shows on the cobro, not on the paid sale; '
+      'a fiado sale keeps FIADO', (tester) async {
+    Finder inTile(String title, String text) => find.descendant(
+      of: find.ancestor(
+        of: find.text(title),
+        matching: find.byType(VisitRecordTile),
+      ),
+      matching: find.text(text),
+    );
+    await _pump(
+      tester,
+      PreviousVisit(
+        date: _dec2,
+        stopId: 'stop-2',
+        outcomeName: 'Entregado',
+        outcomeCode: 'delivered',
+        sales: [
+          CustomerRecord(
+            id: 'sale-cash',
+            type: CustomerRecordType.sale,
+            date: _dec2,
+            amount: 6500,
+            saleMethod: PaymentMethod.cash,
+            saleItems: const [
+              CustomerRecordItem(productName: 'Bidón 20L', quantity: 1),
+            ],
+          ),
+        ],
+        payments: [
+          CustomerRecord(
+            id: 'pay-cash',
+            type: CustomerRecordType.payment,
+            date: _dec2,
+            amount: 6500,
+            saleId: 'sale-cash',
+            paymentType: PaymentType.cash,
+          ),
+        ],
+      ),
+    );
+    await tester.tap(find.text('Miércoles 2/12 · hace 7 días'));
+    await tester.pumpAndSettle();
+
+    expect(inTile('Venta', 'EFECTIVO'), findsNothing);
+    expect(inTile('Cobro de la venta', 'EFECTIVO'), findsOneWidget);
+    expect(find.text('EFECTIVO'), findsOneWidget);
+    // The badge replaces the plain "Efectivo" line under the cobro.
+    expect(find.text('Efectivo'), findsNothing);
   });
 
   testWidgets('without a previous visit says so in one muted line', (

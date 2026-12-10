@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 
 /// A payment or a container return recorded in the visit, listed in its
@@ -72,18 +73,20 @@ class VisitRecordTile extends StatelessWidget {
                         color: context.marilin.ink,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: context.marilin.inkSecondary,
-                        height: 1.3,
-                        decoration: isVoid && amount == null
-                            ? TextDecoration.lineThrough
-                            : null,
+                    if (detail.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        detail,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: context.marilin.inkSecondary,
+                          height: 1.3,
+                          decoration: isVoid && amount == null
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
                       ),
-                    ),
+                    ],
                     if (badge != null || statusLabel != null) ...[
                       const SizedBox(height: 6),
                       Wrap(
@@ -166,8 +169,24 @@ class RecordStatusBadge extends StatelessWidget {
 
 /// How a sale was paid, as its REGISTRO card shows it: "EFECTIVO",
 /// "TRANSFERENCIA", "FIADO", "MIXTO" or "RUTA".
+///
+/// A paid sale shows no badge: how the money came in belongs on its cobro
+/// ([SaleMethodBadge.ofPayment]); only a fiado sale, which has no cobro,
+/// carries its method ([showsOnSale]).
 class SaleMethodBadge extends StatelessWidget {
   const SaleMethodBadge({super.key, required this.method});
+
+  /// The badge of a cobro paid with [type].
+  SaleMethodBadge.ofPayment(PaymentType type, {super.key})
+    : method = switch (type) {
+        PaymentType.cash => PaymentMethod.cash,
+        PaymentType.transfer => PaymentMethod.transfer,
+        PaymentType.credit => PaymentMethod.credit,
+      };
+
+  /// Whether a sale paid with [method] shows its badge on the sale card.
+  static bool showsOnSale(PaymentMethod? method) =>
+      method == PaymentMethod.credit;
 
   final PaymentMethod method;
 

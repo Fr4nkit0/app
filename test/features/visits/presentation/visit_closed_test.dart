@@ -284,7 +284,7 @@ void main() {
       expect(
         find.descendant(
           of: tile('Cobro de la venta'),
-          matching: find.text('Efectivo'),
+          matching: find.text('EFECTIVO'),
         ),
         findsOneWidget,
       );
