@@ -6,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
+import 'package:app/features/history/presentation/providers/customer_history_download_provider.dart';
+
+import '../../../history/data/fake_customer_history_remote.dart';
 
 /// Lets the in-memory database answer; its queries run outside fake time.
 Future<void> settle(WidgetTester tester) async {
@@ -89,7 +92,13 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          // The server has no history for the customer (S3).
+          customerHistoryRemoteProvider.overrideWithValue(
+            FakeCustomerHistoryRemote.alwaysEmpty(),
+          ),
+        ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
           home: const CustomerProfileScreen(customerId: 'cust-1'),
@@ -112,6 +121,14 @@ void main() {
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(Duration.zero);
+  }
+
+  /// The tab row scrolls sideways on a phone: scroll the tab into view as
+  /// the driver would, then tap it.
+  Future<void> openTab(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.text(label));
+    await tester.pump();
+    await tester.tap(find.text(label));
   }
 
   ScrollPosition profileScroll(WidgetTester tester) => tester
@@ -181,7 +198,7 @@ void main() {
     tester,
   ) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Datos'));
+    await openTab(tester, 'Datos');
     await settle(tester);
 
     expect(find.text('Teléfono', skipOffstage: false), findsOneWidget);
@@ -197,7 +214,7 @@ void main() {
     tester,
   ) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Datos'));
+    await openTab(tester, 'Datos');
     await settle(tester);
     final offset = await scrollTo(tester, 'Direcciones de entrega');
 
@@ -214,7 +231,7 @@ void main() {
 
   testWidgets('adding a preference keeps the scroll position', (tester) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Preferencias'));
+    await openTab(tester, 'Preferencias');
     await settle(tester);
     final offset = await scrollTo(tester, 'Horarios de Visita Preferidos');
 
@@ -236,7 +253,7 @@ void main() {
 
   testWidgets('disabling an address keeps the scroll position', (tester) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Datos'));
+    await openTab(tester, 'Datos');
     await settle(tester);
     final offset = await scrollTo(tester, 'Direcciones de entrega');
 
@@ -255,7 +272,7 @@ void main() {
 
   testWidgets('editing a preference keeps the scroll position', (tester) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Preferencias'));
+    await openTab(tester, 'Preferencias');
     await settle(tester);
     final offset = await scrollTo(tester, 'Horarios de Visita Preferidos');
 
@@ -280,7 +297,7 @@ void main() {
     tester,
   ) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Preferencias'));
+    await openTab(tester, 'Preferencias');
     await settle(tester);
     final offset = await scrollTo(tester, 'Horarios de Visita Preferidos');
 
@@ -350,7 +367,7 @@ void main() {
           devicePixelRatio: 2.625,
           bottomInset: 48,
         );
-        await tester.tap(find.text(tab));
+        await openTab(tester, tab);
         await settle(tester);
 
         final position = profileScroll(tester);
@@ -393,7 +410,7 @@ void main() {
         devicePixelRatio: 2.625,
         bottomInset: 48,
       );
-      await tester.tap(find.text('Preferencias'));
+      await openTab(tester, 'Preferencias');
       await settle(tester);
 
       // Guards the test above: at rest it really checks a menu.

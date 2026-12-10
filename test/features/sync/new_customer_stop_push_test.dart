@@ -226,6 +226,28 @@ void main() {
     },
   );
 
+  test('a new customer stop without a time is still refused on the device '
+      'with noTime (S4, L4)', () async {
+    final stopId = (await driftTransactionRunner(db)(
+      () => routes.addNewCustomerStop('c-old', now),
+    ))!;
+    await (db.update(db.routeStopTable)
+          ..where((t) => t.routeStopId.equals(stopId)))
+        .write(const RouteStopTableCompanion(scheduledTime: drift.Value(null)));
+
+    await engine.push();
+
+    final routeStops = pushBodies.isEmpty
+        ? const []
+        : (pushBodies.first['route_stops'] as List? ?? const []);
+    expect(routeStops, isEmpty);
+    final refused = await queue.getRejected();
+    expect(
+      refused.firstWhere((c) => c.entityId == stopId).rejectionReason,
+      RouteStopPusher.noTime,
+    );
+  });
+
   Future<RouteStopTableData> stopRow(String id) => (db.select(
     db.routeStopTable,
   )..where((t) => t.routeStopId.equals(id))).getSingle();

@@ -31,6 +31,7 @@ import 'package:app/features/visits/presentation/providers/complete_visit_usecas
 import 'package:app/features/visits/presentation/providers/visit_repository_provider.dart';
 import 'package:app/features/visits/presentation/providers/visit_session.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
+import 'no_history_download.dart';
 
 /// S1 (visit notes quick messages) and S6 (customer number and "Dar de
 /// baja" from the visit).
@@ -48,6 +49,7 @@ class _FakeCompleteVisit implements CompleteVisitUseCase {
     String? observations,
     DateTime? rescheduleAt,
     DayReschedule? rescheduleToDay,
+    bool rescheduleToday = false,
   }) async {
     calls.add((
       outcomeId: outcomeId,
@@ -120,6 +122,7 @@ Future<_FakeCompleteVisit> _pumpVisit(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        noHistoryDownload,
         clockProvider.overrideWithValue(() => _now),
         completeVisitUseCaseProvider.overrideWithValue(fake),
         routeStopByIdProvider('s-1').overrideWithValue(_stop),

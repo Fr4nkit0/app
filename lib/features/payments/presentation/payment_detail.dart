@@ -18,3 +18,14 @@ String paymentDetail(Payment payment) {
       : null;
   return transferredOn == null ? method : '$method · $transferredOn';
 }
+
+/// What a cobro card adds under its method badge: only the day of a
+/// transfer made on another day than it was registered, else empty.
+String paymentTransferDetail(Payment payment) =>
+    payment.type == PaymentType.transfer
+    ? (TransferDate.transferredOnLabel(
+            payment.transferDate,
+            registeredAt: payment.createdAt,
+          ) ??
+          '')
+    : '';

@@ -90,21 +90,27 @@ void main() {
     inventory = DriftInventoryRepository(db);
 
     // A day downloaded from the server: customer 10, route 7, stop 70.
-    await db.into(db.customerTable).insert(
+    await db
+        .into(db.customerTable)
+        .insert(
           CustomerTableCompanion.insert(
             customerId: const drift.Value('c-1'),
             name: 'Kiosco Norte',
             serverId: const drift.Value(10),
           ),
         );
-    await db.into(db.routeTable).insert(
+    await db
+        .into(db.routeTable)
+        .insert(
           RouteTableCompanion.insert(
             routeId: const drift.Value('r-1'),
             route_date: _today(),
             serverId: const drift.Value(7),
           ),
         );
-    await db.into(db.routeStopTable).insert(
+    await db
+        .into(db.routeStopTable)
+        .insert(
           RouteStopTableCompanion.insert(
             routeStopId: const drift.Value('s-1'),
             routeId: 'r-1',
@@ -115,13 +121,17 @@ void main() {
             serverId: const drift.Value(70),
           ),
         );
-    await db.into(db.containerTypeTable).insert(
+    await db
+        .into(db.containerTypeTable)
+        .insert(
           ContainerTypeTableCompanion.insert(
             id: const drift.Value(3),
             code: 'BIDON_20L',
           ),
         );
-    await db.into(db.visitOutcomeTable).insert(
+    await db
+        .into(db.visitOutcomeTable)
+        .insert(
           VisitOutcomeTableCompanion.insert(
             id: const drift.Value(2),
             name: 'Ausente',
@@ -220,7 +230,9 @@ void main() {
   test(
     'a visit of a customer created on the street references it by uuid',
     () async {
-      await db.into(db.customerTable).insert(
+      await db
+          .into(db.customerTable)
+          .insert(
             CustomerTableCompanion.insert(
               customerId: const drift.Value('c-new'),
               name: 'Nuevo',
@@ -301,11 +313,7 @@ void main() {
       final hhmm =
           '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
       expect(sent('route_stops'), [
-        {
-          'uuid': newStopId,
-          'rescheduled_from_id': 70,
-          'scheduled_time': hhmm,
-        },
+        {'uuid': newStopId, 'rescheduled_from_id': 70, 'scheduled_time': hhmm},
       ]);
       expect(sent('visits').single['route_stop_id'], 70);
       final stop = await (db.select(
@@ -315,6 +323,24 @@ void main() {
       expect(await queue.countPending(), 0);
     },
   );
+
+  test('a stop rescheduled for today without a time travels with a null '
+      'scheduled_time and the original stop (S4, L4)', () async {
+    await recordVisit();
+    final newStopId = await routes.rescheduleStop('s-1', null);
+
+    await engine.push();
+
+    expect(sent('route_stops'), [
+      {'uuid': newStopId, 'rescheduled_from_id': 70, 'scheduled_time': null},
+    ]);
+    final stop = await (db.select(
+      db.routeStopTable,
+    )..where((t) => t.routeStopId.equals(newStopId))).getSingle();
+    expect(stop.serverId, isNotNull);
+    expect(await queue.countPending(), 0);
+    expect(await queue.getRejected(), isEmpty);
+  });
 
   test(
     'a stop the server reports as rescheduled is stored as rescheduled, linked to its new stop',

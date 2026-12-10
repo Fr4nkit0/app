@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/features/payments/domain/models/payment.dart';
+import 'package:app/features/sales/domain/models/payment_method.dart';
 
 /// A payment or a container return recorded in the visit, listed in its
 /// REGISTRO section next to the sales.
@@ -12,6 +14,7 @@ class VisitRecordTile extends StatelessWidget {
     required this.detail,
     this.amount,
     this.statusLabel,
+    this.badge,
     this.syncStatus,
     this.action,
   });
@@ -27,6 +30,10 @@ class VisitRecordTile extends StatelessWidget {
   /// return); its amount, or its detail when it has none, is struck
   /// through.
   final String? statusLabel;
+
+  /// Shown under the detail, before the status, e.g. a sale's
+  /// [SaleMethodBadge].
+  final Widget? badge;
 
   /// Whether the record still has to reach the server, below it on the
   /// left like on a sale.
@@ -66,21 +73,31 @@ class VisitRecordTile extends StatelessWidget {
                         color: context.marilin.ink,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: context.marilin.inkSecondary,
-                        height: 1.3,
-                        decoration: isVoid && amount == null
-                            ? TextDecoration.lineThrough
-                            : null,
+                    if (detail.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        detail,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: context.marilin.inkSecondary,
+                          height: 1.3,
+                          decoration: isVoid && amount == null
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
                       ),
-                    ),
-                    if (statusLabel != null) ...[
+                    ],
+                    if (badge != null || statusLabel != null) ...[
                       const SizedBox(height: 6),
-                      RecordStatusBadge(label: statusLabel!),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          ?badge,
+                          if (statusLabel != null)
+                            RecordStatusBadge(label: statusLabel!),
+                        ],
+                      ),
                     ],
                   ],
                 ),
@@ -143,6 +160,74 @@ class RecordStatusBadge extends StatelessWidget {
           fontSize: 13,
           fontWeight: FontWeight.w900,
           color: context.marilin.vivid(MarilinColors.destructive),
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+}
+
+/// How a sale was paid, as its REGISTRO card shows it: "EFECTIVO",
+/// "TRANSFERENCIA", "FIADO", "MIXTO" or "RUTA".
+///
+/// A paid sale shows no badge: how the money came in belongs on its cobro
+/// ([SaleMethodBadge.ofPayment]); only a fiado sale, which has no cobro,
+/// carries its method ([showsOnSale]).
+class SaleMethodBadge extends StatelessWidget {
+  const SaleMethodBadge({super.key, required this.method});
+
+  /// The badge of a cobro paid with [type].
+  SaleMethodBadge.ofPayment(PaymentType type, {super.key})
+    : method = switch (type) {
+        PaymentType.cash => PaymentMethod.cash,
+        PaymentType.transfer => PaymentMethod.transfer,
+        PaymentType.credit => PaymentMethod.credit,
+      };
+
+  /// Whether a sale paid with [method] shows its badge on the sale card.
+  static bool showsOnSale(PaymentMethod? method) =>
+      method == PaymentMethod.credit;
+
+  final PaymentMethod method;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.marilin;
+    final (text, color, background) = switch (method) {
+      PaymentMethod.cash => (
+        'EFECTIVO',
+        tokens.vivid(MarilinColors.success),
+        tokens.soft(MarilinColors.success.withValues(alpha: 0.12)),
+      ),
+      PaymentMethod.transfer => (
+        'TRANSFERENCIA',
+        tokens.inkSecondary,
+        tokens.soft(MarilinColors.brandNavy.withValues(alpha: 0.08)),
+      ),
+      PaymentMethod.credit => (
+        'FIADO',
+        tokens.vivid(MarilinColors.accent),
+        tokens.soft(MarilinColors.accent.withValues(alpha: 0.12)),
+      ),
+      PaymentMethod.mixed => (
+        'MIXTO',
+        tokens.vivid(MarilinColors.brandBlue),
+        tokens.soft(MarilinColors.brandBlue.withValues(alpha: 0.12)),
+      ),
+      PaymentMethod.route => ('RUTA', tokens.ink, tokens.fill),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w900,
+          color: color,
           letterSpacing: 0.5,
         ),
       ),

@@ -96,6 +96,22 @@ void main() {
       expect(next?.id, 'b');
     });
 
+    test('a replacement without a time is not next while a regular stop is '
+        'pending, though its placeholder time is earlier (S4)', () async {
+      final next = await nextOf([
+        RouteStop(
+          id: 'r',
+          customer: _stop('r').customer,
+          status: StopStatus.pending,
+          scheduledAt: DateTime(2026, 10, 28),
+          hasScheduledTime: false,
+          rescheduledFromStopId: 'orig',
+        ),
+        _stop('b', hour: 15),
+      ]);
+      expect(next?.id, 'b');
+    });
+
     test('falls back to the rescheduled stop when only reschedules are '
         'pending', () async {
       final next = await nextOf([
@@ -223,7 +239,9 @@ void main() {
     expect(
       inHero(
         find.byWidgetPredicate(
-          (w) => w is FaIcon && w.icon?.codePoint == FontAwesomeIcons.whatsapp.codePoint,
+          (w) =>
+              w is FaIcon &&
+              w.icon?.codePoint == FontAwesomeIcons.whatsapp.codePoint,
         ),
       ),
       findsOneWidget,

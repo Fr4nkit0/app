@@ -7,9 +7,10 @@ abstract class RouteRepository {
   Future<void> markStop(String id, StopStatus status);
 
   /// Marks [stopId] as rescheduled and adds a new pending stop of the same
-  /// customer to the same route at [at], linked to it. Returns the new
-  /// stop's id. Callers validate [at] (later the same day).
-  Future<String> rescheduleStop(String stopId, DateTime at);
+  /// customer to the same route at [at], or without a time when [at] is
+  /// null, linked to it. Returns the new stop's id. Callers validate [at]
+  /// (later the same day).
+  Future<String> rescheduleStop(String stopId, DateTime? at);
 
   /// Marks [stopId] as rescheduled and stores the visit for the day of
   /// [to], queued for the server, which adds its stop to that day's route.

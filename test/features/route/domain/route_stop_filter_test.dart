@@ -13,6 +13,7 @@ RouteStop _stop(
   StopStatus status = StopStatus.pending,
   int? number,
   String? rescheduledFromStopId,
+  DateTime? rescheduledFromDate,
   int? routeNumber,
   String? phone,
   String? reference,
@@ -34,6 +35,7 @@ RouteStop _stop(
   status: status,
   scheduledAt: DateTime(2026, 11, 17, 9),
   rescheduledFromStopId: rescheduledFromStopId,
+  rescheduledFromDate: rescheduledFromDate,
   routeNumber: routeNumber,
 );
 
@@ -253,6 +255,55 @@ void main() {
 
     test('a pending replacement shows in «Todas» in its place', () {
       expect(idsOf(RouteStopFilter.none), ['1', '2', '3', '4']);
+    });
+  });
+
+  group('stops rescheduled from another day (S11)', () {
+    final monday = DateTime(2026, 11, 16);
+    final day = [
+      _stop('1', 'Kiosco Norte'),
+      // Came into today's route from Monday's; still to visit.
+      _stop('2', 'Almacén Doña Rosa', rescheduledFromDate: monday),
+      // Came from Monday's route and is already visited.
+      _stop(
+        '3',
+        'Servicio Penitenciario',
+        status: StopStatus.done,
+        rescheduledFromDate: monday,
+      ),
+      _stop('4', 'Panadería Centro', status: StopStatus.rescheduled),
+    ];
+
+    List<String> idsOf(RouteStopFilter filter) => [
+      for (final s in filter.apply(day)) s.id,
+    ];
+
+    test('they are in «Reprogramadas», pending or visited', () {
+      expect(RouteStopFilter.hasStatus(day[1], StopStatus.rescheduled), isTrue);
+      expect(RouteStopFilter.hasStatus(day[2], StopStatus.rescheduled), isTrue);
+      expect(idsOf(const RouteStopFilter(status: StopStatus.rescheduled)), [
+        '2',
+        '3',
+        '4',
+      ]);
+    });
+
+    test('a pending one stays in «Pendientes» and a visited one in '
+        '«Visitadas»', () {
+      expect(idsOf(const RouteStopFilter(status: StopStatus.pending)), [
+        '1',
+        '2',
+      ]);
+      expect(idsOf(const RouteStopFilter(status: StopStatus.done)), ['3']);
+    });
+
+    test('the counts match the filters', () {
+      expect(RouteStopFilter.statusCounts(day), {
+        null: 4,
+        StopStatus.pending: 2,
+        StopStatus.done: 1,
+        StopStatus.rescheduled: 3,
+      });
     });
   });
 

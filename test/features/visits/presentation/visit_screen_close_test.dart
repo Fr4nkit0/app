@@ -24,12 +24,14 @@ import 'package:app/features/visits/presentation/providers/complete_visit_usecas
 import 'package:app/features/visits/presentation/providers/visit_repository_provider.dart';
 import 'package:app/features/sales/presentation/providers/sale_repository_provider.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
+import 'no_history_download.dart';
 
 class _FakeCompleteVisit implements CompleteVisitUseCase {
   final completer = Completer<void>();
   int calls = 0;
   DateTime? lastRescheduleAt;
   DayReschedule? lastRescheduleToDay;
+  bool lastRescheduleToday = false;
 
   @override
   Future<void> execute({
@@ -41,10 +43,12 @@ class _FakeCompleteVisit implements CompleteVisitUseCase {
     String? observations,
     DateTime? rescheduleAt,
     DayReschedule? rescheduleToDay,
+    bool rescheduleToday = false,
   }) {
     calls++;
     lastRescheduleAt = rescheduleAt;
     lastRescheduleToDay = rescheduleToDay;
+    lastRescheduleToday = rescheduleToday;
     return completer.future;
   }
 }
@@ -105,6 +109,7 @@ Future<_FakeCompleteVisit> _pumpVisit(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        noHistoryDownload,
         clockProvider.overrideWithValue(() => _now),
         completeVisitUseCaseProvider.overrideWithValue(fake),
         routeStopByIdProvider('s-1').overrideWithValue(_stop),
@@ -243,9 +248,9 @@ void main() {
     await tester.tap(find.text('Reprogramar'));
     // The footer settles first, so the field is not left under it.
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Elegir hora'));
+    await tester.ensureVisible(find.text('Sin hora'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Elegir hora'));
+    await tester.tap(find.text('Sin hora'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Aceptar'));
     await tester.pumpAndSettle();
@@ -260,8 +265,39 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(fake.lastRescheduleAt, DateTime(2026, 10, 28, 23, 10));
+    expect(fake.lastRescheduleToday, isTrue);
     expect(find.byType(VisitScreen), findsNothing);
     expect(find.text('Reprogramada 23:10 · $_name'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a visit rescheduled for today without a time closes and '
+      'recaps today (S4)', (tester) async {
+    final fake = await _pumpVisit(tester);
+    await tester.ensureVisible(find.text('Reprogramar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reprogramar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('HORA PARA HOY (OPCIONAL)'), findsOneWidget);
+    expect(find.text('Sin hora'), findsOneWidget);
+    expect(find.text('Elegí una hora posterior a la actual.'), findsNothing);
+    expect(tester.widget<FilledButton>(_primary).onPressed, isNotNull);
+
+    await tester.tap(_primary);
+    await tester.pump();
+    fake.completer.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(fake.calls, 1);
+    expect(fake.lastRescheduleToday, isTrue);
+    expect(fake.lastRescheduleAt, isNull);
+    expect(fake.lastRescheduleToDay, isNull);
+    expect(find.byType(VisitScreen), findsNothing);
+    expect(find.text('Reprogramada para hoy · $_name'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));
   });
@@ -275,7 +311,7 @@ void main() {
     await tester.tap(find.text('Reprogramar'));
     await tester.pump();
 
-    expect(find.text('HORA DE LA NUEVA PARADA (HOY)'), findsOneWidget);
+    expect(find.text('HORA PARA HOY (OPCIONAL)'), findsOneWidget);
     await tester.ensureVisible(find.text('Vie 30/10'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Vie 30/10'));

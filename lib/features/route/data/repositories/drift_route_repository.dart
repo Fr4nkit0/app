@@ -82,8 +82,11 @@ class DriftRouteRepository
       final stopRows = [
         for (final row in rows) row.readTable(_db.routeStopTable),
       ];
+      // Only a stop with a time names it: the scheduledAt of a stop
+      // without one is a placeholder (S4).
       final scheduledAtById = {
-        for (final stop in stopRows) stop.routeStopId: stop.scheduledAt,
+        for (final stop in stopRows)
+          if (stop.scheduledTime != null) stop.routeStopId: stop.scheduledAt,
       };
       final rowById = {for (final stop in stopRows) stop.routeStopId: stop};
       final rescheduledToDay = await _dayReschedules([
@@ -398,8 +401,15 @@ class DriftRouteRepository
     );
   }
 
+  /// Without [at] the new stop has no time (field-test-6 S4, L4): its
+  /// scheduledAt, which Drift requires, is the route day at midnight, the
+  /// same value a stop pulled without a time gets, so no invented time is
+  /// ever shown (hasScheduledTime is false). It needs no position or
+  /// sequence of its own to sit right after the original, as the server
+  /// puts it: the route order places a stop without a position right after
+  /// the stop it was rescheduled from.
   @override
-  Future<String> rescheduleStop(String stopId, DateTime at) async {
+  Future<String> rescheduleStop(String stopId, DateTime? at) async {
     final original = await (_db.select(
       _db.routeStopTable,
     )..where((t) => t.routeStopId.equals(stopId))).getSingle();
@@ -412,9 +422,11 @@ class DriftRouteRepository
               ..where(_db.routeStopTable.routeId.equals(original.routeId)))
             .map((r) => r.read(maxSequence))
             .getSingle();
-    final time =
-        '${at.hour.toString().padLeft(2, '0')}:'
-        '${at.minute.toString().padLeft(2, '0')}:00';
+    final time = at == null
+        ? null
+        : '${at.hour.toString().padLeft(2, '0')}:'
+              '${at.minute.toString().padLeft(2, '0')}:00';
+    final day = original.scheduledAt;
     final created = await _db
         .into(_db.routeStopTable)
         .insertReturning(
@@ -423,7 +435,7 @@ class DriftRouteRepository
             customerId: original.customerId,
             customerAddressId: Value(original.customerAddressId),
             sequence: (last ?? 0) + 1,
-            scheduledAt: at,
+            scheduledAt: at ?? DateTime(day.year, day.month, day.day),
             scheduledTime: Value(time),
             rescheduledFromStopId: Value(stopId),
           ),

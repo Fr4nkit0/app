@@ -18,10 +18,11 @@ import 'package:app/features/customers/presentation/widgets/customer_addresses_s
 import 'package:app/features/customers/presentation/widgets/customer_agreements_tab.dart';
 import 'package:app/features/customers/presentation/widgets/customer_preferences_section.dart';
 import 'package:app/features/customers/presentation/widgets/customer_history_list.dart';
-import 'package:app/features/customers/presentation/widgets/last_visit_line.dart';
-import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
+import 'package:app/features/visits/presentation/widgets/customer_visits_panel.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/history/presentation/providers/customer_history_provider.dart';
+import 'package:app/features/history/presentation/providers/customer_history_download_provider.dart';
+import 'package:app/features/history/presentation/widgets/customer_history_download_status.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/sales/presentation/providers/cancel_sale_usecase_provider.dart';
 import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
@@ -76,6 +77,22 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
 
   /// The records last shown, kept while a larger page loads.
   List<CustomerRecord>? _shownRecords;
+
+  /// Whether the Historial tab asked for the newest page of the server
+  /// history since it was last shown (S3).
+  bool _historyRequested = false;
+
+  /// Downloads the newest page of the customer's server history once the
+  /// Historial tab is on screen, watching the download (S3); a recent
+  /// download is not repeated.
+  void _requestHistoryOnce(String customerId) {
+    if (_historyRequested) return;
+    _historyRequested = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _selectedTab != _ProfileTab.history) return;
+      ref.read(customerHistoryDownloadProvider(customerId).notifier).open();
+    });
+  }
 
   /// Whether [customerId] has an active rental, for the disable warning
   /// (S9). The screen keeps the rentals live; while they are still loading
@@ -259,8 +276,10 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     );
   }
 
-  /// The Visita tab: the customer's previous visit (S5), leaving out
-  /// today's open stop of the customer, the visit under way.
+  /// The Visita tab: every visit of the customer, newest first, a page at a
+  /// time, each with what was recorded at it (S13), with the data strategy
+  /// of Historial (S10). Today's completed visits are listed; today's open
+  /// stop of the customer, the visit under way, is not.
   Widget _buildVisitTab(String customerId) {
     // Until today's stops load the open stop is unknown, so nothing shows.
     final stops = ref.watch(routeAllStopsProvider).value;
@@ -271,34 +290,18 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
         )
         .firstOrNull
         ?.id;
-    final lastVisit = ref
-        .watch(
-          lastVisitProvider((
-            customerId: customerId,
-            currentStopId: currentStopId,
-          )),
-        )
-        .value;
-    final tokens = context.marilin;
+    final containerLabels = <String, String>{
+      for (final type
+          in ref.watch(containerTypesProvider).value ?? const <ContainerType>[])
+        type.code: type.label,
+    };
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: tokens.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: tokens.border),
-        ),
-        child: lastVisit == null
-            ? Text(
-                'Todavía no tiene visitas registradas.',
-                style: tokens.subtitle.copyWith(fontSize: 14),
-              )
-            : LastVisitLine(
-                lastVisit: lastVisit,
-                now: ref.watch(clockProvider)(),
-              ),
+      child: CustomerVisitsPanel(
+        customerId: customerId,
+        currentStopId: currentStopId,
+        now: ref.watch(clockProvider)(),
+        containerLabels: containerLabels,
       ),
     );
   }
@@ -307,12 +310,12 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     return Container(
       color: context.marilin.surface,
       width: double.infinity,
-      padding: const EdgeInsets.only(top: 24, bottom: 20),
+      padding: const EdgeInsets.only(top: 16, bottom: 16),
       child: Column(
         children: [
           Container(
-            width: 90,
-            height: 90,
+            width: 72,
+            height: 72,
             decoration: const BoxDecoration(
               color: MarilinColors.brandBlue,
               shape: BoxShape.circle,
@@ -323,11 +326,11 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
               style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
-                fontSize: 32,
+                fontSize: 26,
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           CustomerNameText(
             name: customer.name,
             number: customer.number,
@@ -400,242 +403,235 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                 ],
               ),
             ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
+          // Stacked full-width cards: side by side, a phone squeezed the
+          // custody labels into two lines and stretched the balance card
+          // into a tall empty block.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: IntrinsicHeight(
-              child: Builder(
-                builder: (context) {
-                  final balanceAsync = ref.watch(
-                    customerBalanceProvider(customer.id),
-                  );
-                  final balance = balanceAsync.value ?? customer.debtAmount;
-                  final containerBalancesAsync = ref.watch(
-                    customerContainerBalancesProvider(customer.id),
-                  );
-                  final containerTypes = ref
-                      .watch(containerTypesProvider)
-                      .maybeWhen(
-                        data: (types) => types,
-                        orElse: () => <ContainerType>[],
-                      );
+            child: Builder(
+              builder: (context) {
+                final balanceAsync = ref.watch(
+                  customerBalanceProvider(customer.id),
+                );
+                final balance = balanceAsync.value ?? customer.debtAmount;
+                final containerBalancesAsync = ref.watch(
+                  customerContainerBalancesProvider(customer.id),
+                );
+                final containerTypes = ref
+                    .watch(containerTypesProvider)
+                    .maybeWhen(
+                      data: (types) => types,
+                      orElse: () => <ContainerType>[],
+                    );
 
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Material(
-                          color: balance > 0
-                              ? context.marilin.soft(
-                                  MarilinColors.destructive.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                )
-                              : context.marilin.soft(
-                                  MarilinColors.success.withValues(alpha: 0.12),
-                                ),
-                          borderRadius: BorderRadius.circular(16),
-                          child: InkWell(
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Material(
+                      color: balance > 0
+                          ? context.marilin.soft(
+                              MarilinColors.destructive.withValues(alpha: 0.12),
+                            )
+                          : context.marilin.soft(
+                              MarilinColors.success.withValues(alpha: 0.12),
+                            ),
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: balance > 0
+                            ? () => registerDebtPayment(
+                                context,
+                                ref,
+                                customer: customer,
+                                debt: balance,
+                              )
+                            : null,
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(16),
-                            onTap: balance > 0
-                                ? () => registerDebtPayment(
-                                    context,
-                                    ref,
-                                    customer: customer,
-                                    debt: balance,
-                                  )
-                                : null,
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: balance > 0
-                                      ? context.marilin.soft(
-                                          MarilinColors.destructive.withValues(
-                                            alpha: 0.12,
-                                          ),
-                                        )
-                                      : context.marilin.soft(
-                                          MarilinColors.success.withValues(
-                                            alpha: 0.3,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Saldo en dinero',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: balance > 0
-                                                ? Colors.red.shade900
-                                                : Colors.green.shade900,
-                                          ),
-                                        ),
+                            border: Border.all(
+                              color: balance > 0
+                                  ? context.marilin.soft(
+                                      MarilinColors.destructive.withValues(
+                                        alpha: 0.12,
                                       ),
-                                      // Replaces the card's status icon:
-                                      // the amount below already tells it.
-                                      _buildCorrectBalanceButton(
-                                        color: balance > 0
-                                            ? context.marilin.vivid(
-                                                MarilinColors.destructive,
-                                              )
-                                            : context.marilin.vivid(
-                                                MarilinColors.success,
-                                              ),
-                                        onPressed: () => correctBalance(
-                                          context,
-                                          customerId: customer.id,
-                                        ),
+                                    )
+                                  : context.marilin.soft(
+                                      MarilinColors.success.withValues(
+                                        alpha: 0.3,
                                       ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    balance > 0
-                                        ? formatMoney(balance)
-                                        : (balance == 0
-                                              ? formatMoney(0)
-                                              : formatMoney(-balance)),
-                                    style: TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w800,
-                                      color: balance > 0
-                                          ? context.marilin.vivid(
-                                              MarilinColors.destructive,
-                                            )
-                                          : context.marilin.vivid(
-                                              MarilinColors.success,
-                                            ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    balance > 0
-                                        ? 'Debe ${formatMoney(balance)}'
-                                        : (balance == 0
-                                              ? 'Al día'
-                                              : 'Saldo a favor: ${formatMoney(-balance)}'),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: balance > 0
-                                          ? Colors.red.shade700
-                                          : Colors.green.shade700,
-                                    ),
-                                  ),
-                                ],
-                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: Material(
-                          color: context.marilin.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () {
-                              showDialog(
-                                context: context,
-                                builder: (_) => RegisterContainerReturnDialog(
-                                  customerId: customer.id,
-                                ),
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: context.marilin.border,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Comodatos activos',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: context.marilin.ink,
-                                          ),
-                                        ),
-                                      ),
-                                      _buildCorrectBalanceButton(
-                                        color: MarilinColors.brandBlue,
-                                        onPressed: () => correctBalance(
-                                          context,
-                                          customerId: customer.id,
-                                          initialTarget:
-                                              BalanceTarget.containers,
-                                          initialContainerType:
-                                              _firstHeldContainerType(
-                                                containerTypes,
-                                                containerBalancesAsync.value,
-                                              ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  containerBalancesAsync.when(
-                                    data: (balances) {
-                                      final custody = custodyByContainerType(
-                                        balances,
-                                      );
-                                      return Column(
-                                        children: [
-                                          for (final (index, type)
-                                              in containerTypes.indexed) ...[
-                                            if (index > 0)
-                                              const SizedBox(height: 8),
-                                            _buildProfileCustodyRow(
-                                              icon: containerTypeIcon(index),
-                                              label: type.label,
-                                              count: custody[type.code] ?? 0,
-                                            ),
-                                          ],
-                                        ],
-                                      );
-                                    },
-                                    loading: () => const SizedBox(
-                                      height: 16,
-                                      width: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                    error: (_, __) => Text(
-                                      'Sin comodatos',
+                                  Expanded(
+                                    child: Text(
+                                      'Saldo en dinero',
                                       style: TextStyle(
-                                        fontSize: 13,
-                                        color: context.marilin.textMuted,
-                                        fontStyle: FontStyle.italic,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: balance > 0
+                                            ? Colors.red.shade900
+                                            : Colors.green.shade900,
                                       ),
+                                    ),
+                                  ),
+                                  // Replaces the card's status icon:
+                                  // the amount below already tells it.
+                                  _buildCorrectBalanceButton(
+                                    color: balance > 0
+                                        ? context.marilin.vivid(
+                                            MarilinColors.destructive,
+                                          )
+                                        : context.marilin.vivid(
+                                            MarilinColors.success,
+                                          ),
+                                    onPressed: () => correctBalance(
+                                      context,
+                                      customerId: customer.id,
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
+                              const SizedBox(height: 4),
+                              Text(
+                                balance > 0
+                                    ? formatMoney(balance)
+                                    : (balance == 0
+                                          ? formatMoney(0)
+                                          : formatMoney(-balance)),
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: balance > 0
+                                      ? context.marilin.vivid(
+                                          MarilinColors.destructive,
+                                        )
+                                      : context.marilin.vivid(
+                                          MarilinColors.success,
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                balance > 0
+                                    ? 'Debe ${formatMoney(balance)}'
+                                    : (balance == 0
+                                          ? 'Al día'
+                                          : 'Saldo a favor: ${formatMoney(-balance)}'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: balance > 0
+                                      ? Colors.red.shade700
+                                      : Colors.green.shade700,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ],
-                  );
-                },
-              ),
+                    ),
+                    const SizedBox(height: 12),
+                    Material(
+                      color: context.marilin.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () {
+                          showDialog(
+                            context: context,
+                            builder: (_) => RegisterContainerReturnDialog(
+                              customerId: customer.id,
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: context.marilin.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Comodatos activos',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: context.marilin.ink,
+                                      ),
+                                    ),
+                                  ),
+                                  _buildCorrectBalanceButton(
+                                    color: MarilinColors.brandBlue,
+                                    onPressed: () => correctBalance(
+                                      context,
+                                      customerId: customer.id,
+                                      initialTarget: BalanceTarget.containers,
+                                      initialContainerType:
+                                          _firstHeldContainerType(
+                                            containerTypes,
+                                            containerBalancesAsync.value,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              containerBalancesAsync.when(
+                                data: (balances) {
+                                  final custody = custodyByContainerType(
+                                    balances,
+                                  );
+                                  return Column(
+                                    children: [
+                                      for (final (index, type)
+                                          in containerTypes.indexed) ...[
+                                        if (index > 0)
+                                          const SizedBox(height: 8),
+                                        _buildProfileCustodyRow(
+                                          icon: containerTypeIcon(index),
+                                          label: type.label,
+                                          count: custody[type.code] ?? 0,
+                                        ),
+                                      ],
+                                    ],
+                                  );
+                                },
+                                loading: () => const SizedBox(
+                                  height: 16,
+                                  width: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                error: (_, __) => Text(
+                                  'Sin comodatos',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: context.marilin.textMuted,
+                                    fontStyle: FontStyle.italic,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -654,41 +650,58 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
             bottom: BorderSide(color: context.marilin.border, width: 1.5),
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(tabs.length, (index) {
-            final tab = tabs[index];
-            final isSelected = _selectedTab == tab;
-            return Expanded(
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedTab = tab;
-                  });
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: isSelected
-                            ? MarilinColors.brandBlue
-                            : Colors.transparent,
-                        width: 3.0,
+        // Six tabs do not fit a phone at a readable size: the row scrolls
+        // sideways and each tab keeps its natural width, so no label is
+        // shrunk or cut. The tapped tab scrolls fully into view.
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: List.generate(tabs.length, (index) {
+              final tab = tabs[index];
+              final isSelected = _selectedTab == tab;
+              return Builder(
+                builder: (tabContext) => InkWell(
+                  onTap: () {
+                    setState(() {
+                      _selectedTab = tab;
+                      // Coming back to Historial checks the server again.
+                      if (tab != _ProfileTab.history) {
+                        _historyRequested = false;
+                      }
+                    });
+                    // Only the tab row scrolls: Scrollable.ensureVisible
+                    // would also move the page under it.
+                    Scrollable.of(tabContext).position.ensureVisible(
+                      tabContext.findRenderObject()!,
+                      alignment: 0.5,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOutCubic,
+                    );
+                  },
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: isSelected
+                              ? MarilinColors.brandBlue
+                              : Colors.transparent,
+                          width: 3.0,
+                        ),
                       ),
                     ),
-                  ),
-                  // Six tabs leave a narrow phone ~62dp each: a long label shrinks
-                  // to one line instead of breaking mid-word.
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
                     child: Text(
                       tab.label,
                       key: ValueKey('profile-tab-${tab.name}'),
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: isSelected
                             ? FontWeight.w700
                             : FontWeight.w500,
@@ -699,9 +712,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     ),
                   ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         ),
       ),
     );
@@ -720,7 +733,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   /// The newest records of the customer stored on the device, including
-  /// the ones the bootstrap brought from the server, a page at a time.
+  /// the ones the bootstrap brought and the server history downloaded for
+  /// it (S3), a page at a time. "Ver más" shows more of them and, once the
+  /// device has no more, downloads the next older page.
   Widget _buildHistoryTab(Customer customer) {
     final containerLabels = <String, String>{
       for (final type
@@ -728,23 +743,79 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
         type.code: type.label,
     };
     final limit = _recordsLimit;
-    Widget list(List<CustomerRecord> records) => records.isEmpty
-        ? _buildEmptyState(
-            icon: Icons.history_outlined,
-            title: 'Sin actividad reciente',
-            subtitle: 'Este cliente no tiene historial de visitas ni ventas.',
-          )
-        : CustomerHistoryList(
-            records: records.take(limit).toList(),
-            containerLabels: containerLabels,
-            now: ref.watch(clockProvider)(),
-            onCancelSale: _cancelSale,
-            onCancelPayment: _cancelPayment,
-            onCancelRentalDelivery: _cancelRentalDelivery,
-            onShowMore: records.length > limit
-                ? () => setState(() => _recordsLimit += customerRecordsPageSize)
-                : null,
+    final downloadProvider = customerHistoryDownloadProvider(customer.id);
+    final download = ref.watch(downloadProvider);
+    _requestHistoryOnce(customer.id);
+    final status = switch (download) {
+      CustomerHistoryDownload(isDownloading: true) =>
+        const CustomerHistoryDownloadStatus.downloading(),
+      CustomerHistoryDownload(hasFailed: true, :final errorMessage?) =>
+        CustomerHistoryDownloadStatus.failed(
+          errorMessage: errorMessage,
+          onRetry: () => ref.read(downloadProvider.notifier).retry(),
+        ),
+      CustomerHistoryDownload(isOffline: true) =>
+        const CustomerHistoryDownloadStatus.offline(),
+      _ => null,
+    };
+    Widget list(List<CustomerRecord> records) {
+      if (records.isEmpty) {
+        // Empty only once the server confirmed it, or when it cannot be
+        // reached and nothing is stored.
+        final confirmedEmpty =
+            !download.isDownloading &&
+            (download.isComplete || download.isOffline);
+        if (!confirmedEmpty && status == null && download.hasOlderPages) {
+          // The newest page held nothing to list; older pages may.
+          return Center(
+            child: TextButton(
+              onPressed: () => ref.read(downloadProvider.notifier).loadOlder(),
+              child: const Text('Ver más'),
+            ),
           );
+        }
+        if (!confirmedEmpty) {
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: status ?? const CustomerHistoryDownloadStatus.downloading(),
+          );
+        }
+        return Column(
+          children: [
+            _buildEmptyState(
+              icon: Icons.history_outlined,
+              title: 'Sin actividad reciente',
+              subtitle: 'Este cliente no tiene historial de visitas ni ventas.',
+            ),
+            if (status != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: status,
+              ),
+          ],
+        );
+      }
+      final moreStored = records.length > limit;
+      final moreOnServer = download.hasOlderPages && !download.isDownloading;
+      return CustomerHistoryList(
+        records: records.take(limit).toList(),
+        containerLabels: containerLabels,
+        now: ref.watch(clockProvider)(),
+        onCancelSale: _cancelSale,
+        onCancelPayment: _cancelPayment,
+        onCancelRentalDelivery: _cancelRentalDelivery,
+        status: status,
+        onShowMore: moreStored || moreOnServer
+            ? () {
+                setState(() => _recordsLimit += customerRecordsPageSize);
+                if (!moreStored) {
+                  ref.read(downloadProvider.notifier).loadOlder();
+                }
+              }
+            : null,
+      );
+    }
+
     return ref
         .watch(customerRecordsProvider((customerId: customer.id, limit: limit)))
         .when(

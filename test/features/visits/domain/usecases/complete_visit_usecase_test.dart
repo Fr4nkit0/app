@@ -87,7 +87,7 @@ class _FailingRescheduleRouteRepository implements RouteRepository {
       _inner.markStop(id, status);
 
   @override
-  Future<String> rescheduleStop(String stopId, DateTime at) async {
+  Future<String> rescheduleStop(String stopId, DateTime? at) async {
     throw Exception('Simulated reschedule failure');
   }
 
@@ -306,6 +306,51 @@ void main() {
       );
       expect((await stops()).length, 1);
       expect((await stops()).single.status, 'pending');
+      expect(await db.select(db.visitTable).get(), isEmpty);
+    });
+
+    test('today without a time creates a linked stop with no time and '
+        'queues it without a time (S4)', () async {
+      await sutAt(now).execute(
+        stopId: 'stop-test-1',
+        customerId: 'mock-customer-1',
+        visitType: VisitType.visit,
+        nextStatus: StopStatus.absent,
+        outcomeId: 2,
+        rescheduleToday: true,
+      );
+
+      final rows = await stops();
+      final original = rows.singleWhere((s) => s.routeStopId == 'stop-test-1');
+      final created = rows.singleWhere((s) => s.routeStopId != 'stop-test-1');
+      expect(original.status, 'rescheduled');
+      expect(created.rescheduledFromStopId, 'stop-test-1');
+      expect(created.scheduledTime, isNull);
+      expect(created.status, 'pending');
+      final queued = (await db.select(db.pendingChangeTable).get()).where(
+        (c) => c.entityId == created.routeStopId,
+      );
+      expect(queued.single.payload, contains('"scheduledTime":null'));
+      expect(
+        (await db.select(db.visitTable).getSingle()).routeStopId,
+        'stop-test-1',
+      );
+    });
+
+    test('today with a time still requires a later time (S4)', () async {
+      await expectLater(
+        sutAt(now).execute(
+          stopId: 'stop-test-1',
+          customerId: 'mock-customer-1',
+          visitType: VisitType.visit,
+          nextStatus: StopStatus.absent,
+          outcomeId: 2,
+          rescheduleToday: true,
+          rescheduleAt: DateTime(2026, 10, 19, 7, 30),
+        ),
+        throwsA(isA<ValidationFailure>()),
+      );
+      expect((await stops()).length, 1);
       expect(await db.select(db.visitTable).get(), isEmpty);
     });
 

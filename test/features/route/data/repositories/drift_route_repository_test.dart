@@ -11,6 +11,7 @@ import 'package:app/features/route/data/repositories/route.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
+import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/sync/pull/pull_applier.dart';
 import 'package:app/features/sync/pull/server_ids.dart';
 import 'package:app/features/sync/pull/stop_applier.dart';
@@ -764,6 +765,7 @@ void main() {
           customerId: 'mock-customer-1',
           sequence: 1,
           scheduledAt: original,
+          scheduledTime: '09:00:00',
         );
         final at = DateTime(now.year, now.month, now.day, 16, 30);
 
@@ -801,6 +803,7 @@ void main() {
         routeId: 'route-today',
         customerId: 'mock-customer-1',
         scheduledAt: original,
+        scheduledTime: '09:00:00',
       );
       final at = DateTime(now.year, now.month, now.day, 16, 30);
 
@@ -810,6 +813,99 @@ void main() {
       expect(replacement.rescheduledToAt, isNull);
       expect(replacement.scheduledAt, at);
       expect(replacement.rescheduledFromAt, original);
+    });
+
+    test('without a time adds a replacement with no time on the route day, '
+        'in the original place, queued with a null time (S4)', () async {
+      await insertRoute('route-today', todayStr);
+      final now = DateTime.now();
+      final original = DateTime(now.year, now.month, now.day, 9, 0);
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-today',
+        customerId: 'mock-customer-1',
+        scheduledAt: original,
+        scheduledTime: '09:00:00',
+      );
+
+      final newId = await sut.rescheduleStop('stop-1', null);
+
+      final stops = await sut.watchDayStops().first;
+      expect(stops.map((s) => s.id), [newId]);
+      final created = stops.single;
+      expect(created.status, StopStatus.pending);
+      expect(created.hasScheduledTime, isFalse);
+      expect(created.timeLabel, isNull);
+      expect(created.rescheduledFromStopId, 'stop-1');
+      expect(created.rescheduledFromAt, original);
+      final row = await (db.select(
+        db.routeStopTable,
+      )..where((t) => t.routeStopId.equals(newId))).getSingle();
+      expect(row.scheduledTime, isNull);
+      // The route day at midnight, as a stop pulled without a time.
+      expect(row.scheduledAt, DateTime(now.year, now.month, now.day));
+      final old = await (db.select(
+        db.routeStopTable,
+      )..where((t) => t.routeStopId.equals('stop-1'))).getSingle();
+      expect(old.status, StopStatus.rescheduled.name);
+      final queued = (await db.select(db.pendingChangeTable).get()).singleWhere(
+        (c) => c.entityId == newId,
+      );
+      expect(queued.action, PendingAction.insert.name);
+      expect(jsonDecode(queued.payload!), {
+        'routeStopId': newId,
+        'rescheduledFromStopId': 'stop-1',
+        'scheduledTime': null,
+      });
+    });
+
+    test('with a time queues the same payload as before (S4)', () async {
+      await insertRoute('route-today', todayStr);
+      final now = DateTime.now();
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-today',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(now.year, now.month, now.day, 9, 0),
+      );
+
+      final newId = await sut.rescheduleStop(
+        'stop-1',
+        DateTime(now.year, now.month, now.day, 16, 30),
+      );
+
+      final queued = (await db.select(db.pendingChangeTable).get()).singleWhere(
+        (c) => c.entityId == newId,
+      );
+      expect(jsonDecode(queued.payload!), {
+        'routeStopId': newId,
+        'rescheduledFromStopId': 'stop-1',
+        'scheduledTime': '16:30:00',
+      });
+    });
+
+    test('a stop rescheduled again from a replacement without a time names '
+        'no time it came from (S4)', () async {
+      await insertRoute('route-today', todayStr);
+      final now = DateTime.now();
+      await insertStop(
+        stopId: 'stop-1',
+        routeId: 'route-today',
+        customerId: 'mock-customer-1',
+        scheduledAt: DateTime(now.year, now.month, now.day, 9, 0),
+        scheduledTime: '09:00:00',
+      );
+
+      final firstId = await sut.rescheduleStop('stop-1', null);
+      final secondId = await sut.rescheduleStop(
+        firstId,
+        DateTime(now.year, now.month, now.day, 18, 0),
+      );
+
+      final stops = await sut.watchDayStops().first;
+      final second = stops.singleWhere((s) => s.id == secondId);
+      expect(second.rescheduledFromStopId, firstId);
+      expect(second.rescheduledFromAt, isNull);
     });
 
     test('a stop that was not rescheduled carries no link', () async {
@@ -1894,7 +1990,8 @@ void main() {
         expect(replacement.status, StopStatus.pending);
         expect(replacement.scheduledAt, todayAtHour(16, 30));
         expect(replacement.rescheduledFromStopId, 'stop-3');
-        expect(replacement.rescheduledFromAt, todayAtHour(8, 0));
+        // The seeded stops have no time, so none is named (S4).
+        expect(replacement.rescheduledFromAt, isNull);
       });
 
       test('with visited stops the pending replacement keeps the number of '
@@ -1913,6 +2010,23 @@ void main() {
           (newId, 2),
         ]);
       });
+
+      test(
+        'a replacement without a time keeps the original place and lists '
+        'after the pending stops, not first by its placeholder (S4)',
+        () async {
+          await seedRoute(4);
+
+          final newId = await sut.rescheduleStop('stop-2', null);
+
+          expect(await listed(), [
+            ('stop-1', 1),
+            ('stop-3', 3),
+            ('stop-4', 4),
+            (newId, 2),
+          ]);
+        },
+      );
 
       test('once attended the replacement stays in the original place among '
           'the closed stops', () async {

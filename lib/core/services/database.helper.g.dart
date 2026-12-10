@@ -22919,6 +22919,1035 @@ class RentalPrepaymentTableCompanion
   }
 }
 
+class $CustomerHistoryRecordTableTable extends CustomerHistoryRecordTable
+    with
+        TableInfo<
+          $CustomerHistoryRecordTableTable,
+          CustomerHistoryRecordTableData
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomerHistoryRecordTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<int> serverId = GeneratedColumn<int>(
+    'server_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _clientUuidMeta = const VerificationMeta(
+    'clientUuid',
+  );
+  @override
+  late final GeneratedColumn<String> clientUuid = GeneratedColumn<String>(
+    'client_uuid',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _customerIdMeta = const VerificationMeta(
+    'customerId',
+  );
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+    'customer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _occurredAtMeta = const VerificationMeta(
+    'occurredAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> occurredAt = GeneratedColumn<DateTime>(
+    'occurred_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadMeta = const VerificationMeta(
+    'payload',
+  );
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+    'payload',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _serverVisitIdMeta = const VerificationMeta(
+    'serverVisitId',
+  );
+  @override
+  late final GeneratedColumn<int> serverVisitId = GeneratedColumn<int>(
+    'server_visit_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverSaleIdMeta = const VerificationMeta(
+    'serverSaleId',
+  );
+  @override
+  late final GeneratedColumn<int> serverSaleId = GeneratedColumn<int>(
+    'server_sale_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reversesServerIdMeta = const VerificationMeta(
+    'reversesServerId',
+  );
+  @override
+  late final GeneratedColumn<int> reversesServerId = GeneratedColumn<int>(
+    'reverses_server_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _listedMeta = const VerificationMeta('listed');
+  @override
+  late final GeneratedColumn<bool> listed = GeneratedColumn<bool>(
+    'listed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("listed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    kind,
+    serverId,
+    clientUuid,
+    customerId,
+    occurredAt,
+    payload,
+    serverVisitId,
+    serverSaleId,
+    reversesServerId,
+    listed,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'customer_history_records';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomerHistoryRecordTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_serverIdMeta);
+    }
+    if (data.containsKey('client_uuid')) {
+      context.handle(
+        _clientUuidMeta,
+        clientUuid.isAcceptableOrUnknown(data['client_uuid']!, _clientUuidMeta),
+      );
+    }
+    if (data.containsKey('customer_id')) {
+      context.handle(
+        _customerIdMeta,
+        customerId.isAcceptableOrUnknown(data['customer_id']!, _customerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_customerIdMeta);
+    }
+    if (data.containsKey('occurred_at')) {
+      context.handle(
+        _occurredAtMeta,
+        occurredAt.isAcceptableOrUnknown(data['occurred_at']!, _occurredAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_occurredAtMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(
+        _payloadMeta,
+        payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('server_visit_id')) {
+      context.handle(
+        _serverVisitIdMeta,
+        serverVisitId.isAcceptableOrUnknown(
+          data['server_visit_id']!,
+          _serverVisitIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('server_sale_id')) {
+      context.handle(
+        _serverSaleIdMeta,
+        serverSaleId.isAcceptableOrUnknown(
+          data['server_sale_id']!,
+          _serverSaleIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reverses_server_id')) {
+      context.handle(
+        _reversesServerIdMeta,
+        reversesServerId.isAcceptableOrUnknown(
+          data['reverses_server_id']!,
+          _reversesServerIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('listed')) {
+      context.handle(
+        _listedMeta,
+        listed.isAcceptableOrUnknown(data['listed']!, _listedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {kind, serverId};
+  @override
+  CustomerHistoryRecordTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomerHistoryRecordTableData(
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_id'],
+      )!,
+      clientUuid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}client_uuid'],
+      ),
+      customerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_id'],
+      )!,
+      occurredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}occurred_at'],
+      )!,
+      payload: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload'],
+      )!,
+      serverVisitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_visit_id'],
+      ),
+      serverSaleId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_sale_id'],
+      ),
+      reversesServerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reverses_server_id'],
+      ),
+      listed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}listed'],
+      )!,
+    );
+  }
+
+  @override
+  $CustomerHistoryRecordTableTable createAlias(String alias) {
+    return $CustomerHistoryRecordTableTable(attachedDatabase, alias);
+  }
+}
+
+class CustomerHistoryRecordTableData extends DataClass
+    implements Insertable<CustomerHistoryRecordTableData> {
+  /// `visit`, `sale`, `payment`, `container_movement`, `rental_delivery`
+  /// or `balance_correction` (DownloadedRecordKind wire name).
+  final String kind;
+  final int serverId;
+
+  /// The id the device that recorded it gave it, when it sent one.
+  final String? clientUuid;
+
+  /// Local id of the customer whose history it belongs to.
+  final String customerId;
+
+  /// When it happened: the visit's arrival, the sale's or rental
+  /// delivery's date, the payment, the movement or the correction.
+  final DateTime occurredAt;
+
+  /// The server's JSON of the record, as it came.
+  final String payload;
+
+  /// Server id of the visit it was made in.
+  final int? serverVisitId;
+
+  /// Server id of the sale a payment settled or a movement delivered with.
+  final int? serverSaleId;
+
+  /// Server id of the movement a reversal undoes.
+  final int? reversesServerId;
+
+  /// Whether the history lists it: a reversal only undoes another
+  /// movement, and only deliveries and returns of containers are listed.
+  final bool listed;
+  const CustomerHistoryRecordTableData({
+    required this.kind,
+    required this.serverId,
+    this.clientUuid,
+    required this.customerId,
+    required this.occurredAt,
+    required this.payload,
+    this.serverVisitId,
+    this.serverSaleId,
+    this.reversesServerId,
+    required this.listed,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['kind'] = Variable<String>(kind);
+    map['server_id'] = Variable<int>(serverId);
+    if (!nullToAbsent || clientUuid != null) {
+      map['client_uuid'] = Variable<String>(clientUuid);
+    }
+    map['customer_id'] = Variable<String>(customerId);
+    map['occurred_at'] = Variable<DateTime>(occurredAt);
+    map['payload'] = Variable<String>(payload);
+    if (!nullToAbsent || serverVisitId != null) {
+      map['server_visit_id'] = Variable<int>(serverVisitId);
+    }
+    if (!nullToAbsent || serverSaleId != null) {
+      map['server_sale_id'] = Variable<int>(serverSaleId);
+    }
+    if (!nullToAbsent || reversesServerId != null) {
+      map['reverses_server_id'] = Variable<int>(reversesServerId);
+    }
+    map['listed'] = Variable<bool>(listed);
+    return map;
+  }
+
+  CustomerHistoryRecordTableCompanion toCompanion(bool nullToAbsent) {
+    return CustomerHistoryRecordTableCompanion(
+      kind: Value(kind),
+      serverId: Value(serverId),
+      clientUuid: clientUuid == null && nullToAbsent
+          ? const Value.absent()
+          : Value(clientUuid),
+      customerId: Value(customerId),
+      occurredAt: Value(occurredAt),
+      payload: Value(payload),
+      serverVisitId: serverVisitId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverVisitId),
+      serverSaleId: serverSaleId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverSaleId),
+      reversesServerId: reversesServerId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reversesServerId),
+      listed: Value(listed),
+    );
+  }
+
+  factory CustomerHistoryRecordTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomerHistoryRecordTableData(
+      kind: serializer.fromJson<String>(json['kind']),
+      serverId: serializer.fromJson<int>(json['serverId']),
+      clientUuid: serializer.fromJson<String?>(json['clientUuid']),
+      customerId: serializer.fromJson<String>(json['customerId']),
+      occurredAt: serializer.fromJson<DateTime>(json['occurredAt']),
+      payload: serializer.fromJson<String>(json['payload']),
+      serverVisitId: serializer.fromJson<int?>(json['serverVisitId']),
+      serverSaleId: serializer.fromJson<int?>(json['serverSaleId']),
+      reversesServerId: serializer.fromJson<int?>(json['reversesServerId']),
+      listed: serializer.fromJson<bool>(json['listed']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'kind': serializer.toJson<String>(kind),
+      'serverId': serializer.toJson<int>(serverId),
+      'clientUuid': serializer.toJson<String?>(clientUuid),
+      'customerId': serializer.toJson<String>(customerId),
+      'occurredAt': serializer.toJson<DateTime>(occurredAt),
+      'payload': serializer.toJson<String>(payload),
+      'serverVisitId': serializer.toJson<int?>(serverVisitId),
+      'serverSaleId': serializer.toJson<int?>(serverSaleId),
+      'reversesServerId': serializer.toJson<int?>(reversesServerId),
+      'listed': serializer.toJson<bool>(listed),
+    };
+  }
+
+  CustomerHistoryRecordTableData copyWith({
+    String? kind,
+    int? serverId,
+    Value<String?> clientUuid = const Value.absent(),
+    String? customerId,
+    DateTime? occurredAt,
+    String? payload,
+    Value<int?> serverVisitId = const Value.absent(),
+    Value<int?> serverSaleId = const Value.absent(),
+    Value<int?> reversesServerId = const Value.absent(),
+    bool? listed,
+  }) => CustomerHistoryRecordTableData(
+    kind: kind ?? this.kind,
+    serverId: serverId ?? this.serverId,
+    clientUuid: clientUuid.present ? clientUuid.value : this.clientUuid,
+    customerId: customerId ?? this.customerId,
+    occurredAt: occurredAt ?? this.occurredAt,
+    payload: payload ?? this.payload,
+    serverVisitId: serverVisitId.present
+        ? serverVisitId.value
+        : this.serverVisitId,
+    serverSaleId: serverSaleId.present ? serverSaleId.value : this.serverSaleId,
+    reversesServerId: reversesServerId.present
+        ? reversesServerId.value
+        : this.reversesServerId,
+    listed: listed ?? this.listed,
+  );
+  CustomerHistoryRecordTableData copyWithCompanion(
+    CustomerHistoryRecordTableCompanion data,
+  ) {
+    return CustomerHistoryRecordTableData(
+      kind: data.kind.present ? data.kind.value : this.kind,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      clientUuid: data.clientUuid.present
+          ? data.clientUuid.value
+          : this.clientUuid,
+      customerId: data.customerId.present
+          ? data.customerId.value
+          : this.customerId,
+      occurredAt: data.occurredAt.present
+          ? data.occurredAt.value
+          : this.occurredAt,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      serverVisitId: data.serverVisitId.present
+          ? data.serverVisitId.value
+          : this.serverVisitId,
+      serverSaleId: data.serverSaleId.present
+          ? data.serverSaleId.value
+          : this.serverSaleId,
+      reversesServerId: data.reversesServerId.present
+          ? data.reversesServerId.value
+          : this.reversesServerId,
+      listed: data.listed.present ? data.listed.value : this.listed,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerHistoryRecordTableData(')
+          ..write('kind: $kind, ')
+          ..write('serverId: $serverId, ')
+          ..write('clientUuid: $clientUuid, ')
+          ..write('customerId: $customerId, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('payload: $payload, ')
+          ..write('serverVisitId: $serverVisitId, ')
+          ..write('serverSaleId: $serverSaleId, ')
+          ..write('reversesServerId: $reversesServerId, ')
+          ..write('listed: $listed')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    kind,
+    serverId,
+    clientUuid,
+    customerId,
+    occurredAt,
+    payload,
+    serverVisitId,
+    serverSaleId,
+    reversesServerId,
+    listed,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomerHistoryRecordTableData &&
+          other.kind == this.kind &&
+          other.serverId == this.serverId &&
+          other.clientUuid == this.clientUuid &&
+          other.customerId == this.customerId &&
+          other.occurredAt == this.occurredAt &&
+          other.payload == this.payload &&
+          other.serverVisitId == this.serverVisitId &&
+          other.serverSaleId == this.serverSaleId &&
+          other.reversesServerId == this.reversesServerId &&
+          other.listed == this.listed);
+}
+
+class CustomerHistoryRecordTableCompanion
+    extends UpdateCompanion<CustomerHistoryRecordTableData> {
+  final Value<String> kind;
+  final Value<int> serverId;
+  final Value<String?> clientUuid;
+  final Value<String> customerId;
+  final Value<DateTime> occurredAt;
+  final Value<String> payload;
+  final Value<int?> serverVisitId;
+  final Value<int?> serverSaleId;
+  final Value<int?> reversesServerId;
+  final Value<bool> listed;
+  final Value<int> rowid;
+  const CustomerHistoryRecordTableCompanion({
+    this.kind = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.clientUuid = const Value.absent(),
+    this.customerId = const Value.absent(),
+    this.occurredAt = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.serverVisitId = const Value.absent(),
+    this.serverSaleId = const Value.absent(),
+    this.reversesServerId = const Value.absent(),
+    this.listed = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomerHistoryRecordTableCompanion.insert({
+    required String kind,
+    required int serverId,
+    this.clientUuid = const Value.absent(),
+    required String customerId,
+    required DateTime occurredAt,
+    required String payload,
+    this.serverVisitId = const Value.absent(),
+    this.serverSaleId = const Value.absent(),
+    this.reversesServerId = const Value.absent(),
+    this.listed = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : kind = Value(kind),
+       serverId = Value(serverId),
+       customerId = Value(customerId),
+       occurredAt = Value(occurredAt),
+       payload = Value(payload);
+  static Insertable<CustomerHistoryRecordTableData> custom({
+    Expression<String>? kind,
+    Expression<int>? serverId,
+    Expression<String>? clientUuid,
+    Expression<String>? customerId,
+    Expression<DateTime>? occurredAt,
+    Expression<String>? payload,
+    Expression<int>? serverVisitId,
+    Expression<int>? serverSaleId,
+    Expression<int>? reversesServerId,
+    Expression<bool>? listed,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (kind != null) 'kind': kind,
+      if (serverId != null) 'server_id': serverId,
+      if (clientUuid != null) 'client_uuid': clientUuid,
+      if (customerId != null) 'customer_id': customerId,
+      if (occurredAt != null) 'occurred_at': occurredAt,
+      if (payload != null) 'payload': payload,
+      if (serverVisitId != null) 'server_visit_id': serverVisitId,
+      if (serverSaleId != null) 'server_sale_id': serverSaleId,
+      if (reversesServerId != null) 'reverses_server_id': reversesServerId,
+      if (listed != null) 'listed': listed,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomerHistoryRecordTableCompanion copyWith({
+    Value<String>? kind,
+    Value<int>? serverId,
+    Value<String?>? clientUuid,
+    Value<String>? customerId,
+    Value<DateTime>? occurredAt,
+    Value<String>? payload,
+    Value<int?>? serverVisitId,
+    Value<int?>? serverSaleId,
+    Value<int?>? reversesServerId,
+    Value<bool>? listed,
+    Value<int>? rowid,
+  }) {
+    return CustomerHistoryRecordTableCompanion(
+      kind: kind ?? this.kind,
+      serverId: serverId ?? this.serverId,
+      clientUuid: clientUuid ?? this.clientUuid,
+      customerId: customerId ?? this.customerId,
+      occurredAt: occurredAt ?? this.occurredAt,
+      payload: payload ?? this.payload,
+      serverVisitId: serverVisitId ?? this.serverVisitId,
+      serverSaleId: serverSaleId ?? this.serverSaleId,
+      reversesServerId: reversesServerId ?? this.reversesServerId,
+      listed: listed ?? this.listed,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (serverId.present) {
+      map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (clientUuid.present) {
+      map['client_uuid'] = Variable<String>(clientUuid.value);
+    }
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (occurredAt.present) {
+      map['occurred_at'] = Variable<DateTime>(occurredAt.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (serverVisitId.present) {
+      map['server_visit_id'] = Variable<int>(serverVisitId.value);
+    }
+    if (serverSaleId.present) {
+      map['server_sale_id'] = Variable<int>(serverSaleId.value);
+    }
+    if (reversesServerId.present) {
+      map['reverses_server_id'] = Variable<int>(reversesServerId.value);
+    }
+    if (listed.present) {
+      map['listed'] = Variable<bool>(listed.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerHistoryRecordTableCompanion(')
+          ..write('kind: $kind, ')
+          ..write('serverId: $serverId, ')
+          ..write('clientUuid: $clientUuid, ')
+          ..write('customerId: $customerId, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('payload: $payload, ')
+          ..write('serverVisitId: $serverVisitId, ')
+          ..write('serverSaleId: $serverSaleId, ')
+          ..write('reversesServerId: $reversesServerId, ')
+          ..write('listed: $listed, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CustomerHistoryStateTableTable extends CustomerHistoryStateTable
+    with
+        TableInfo<
+          $CustomerHistoryStateTableTable,
+          CustomerHistoryStateTableData
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomerHistoryStateTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _customerIdMeta = const VerificationMeta(
+    'customerId',
+  );
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+    'customer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nextBeforeMeta = const VerificationMeta(
+    'nextBefore',
+  );
+  @override
+  late final GeneratedColumn<String> nextBefore = GeneratedColumn<String>(
+    'next_before',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fullyDownloadedMeta = const VerificationMeta(
+    'fullyDownloaded',
+  );
+  @override
+  late final GeneratedColumn<bool> fullyDownloaded = GeneratedColumn<bool>(
+    'fully_downloaded',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("fully_downloaded" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _lastFetchedAtMeta = const VerificationMeta(
+    'lastFetchedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastFetchedAt =
+      GeneratedColumn<DateTime>(
+        'last_fetched_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    customerId,
+    nextBefore,
+    fullyDownloaded,
+    lastFetchedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'customer_history_states';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomerHistoryStateTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('customer_id')) {
+      context.handle(
+        _customerIdMeta,
+        customerId.isAcceptableOrUnknown(data['customer_id']!, _customerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_customerIdMeta);
+    }
+    if (data.containsKey('next_before')) {
+      context.handle(
+        _nextBeforeMeta,
+        nextBefore.isAcceptableOrUnknown(data['next_before']!, _nextBeforeMeta),
+      );
+    }
+    if (data.containsKey('fully_downloaded')) {
+      context.handle(
+        _fullyDownloadedMeta,
+        fullyDownloaded.isAcceptableOrUnknown(
+          data['fully_downloaded']!,
+          _fullyDownloadedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_fetched_at')) {
+      context.handle(
+        _lastFetchedAtMeta,
+        lastFetchedAt.isAcceptableOrUnknown(
+          data['last_fetched_at']!,
+          _lastFetchedAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {customerId};
+  @override
+  CustomerHistoryStateTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomerHistoryStateTableData(
+      customerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_id'],
+      )!,
+      nextBefore: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}next_before'],
+      ),
+      fullyDownloaded: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}fully_downloaded'],
+      )!,
+      lastFetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_fetched_at'],
+      ),
+    );
+  }
+
+  @override
+  $CustomerHistoryStateTableTable createAlias(String alias) {
+    return $CustomerHistoryStateTableTable(attachedDatabase, alias);
+  }
+}
+
+class CustomerHistoryStateTableData extends DataClass
+    implements Insertable<CustomerHistoryStateTableData> {
+  final String customerId;
+
+  /// The server's cursor for the next older page, passed back as-is; null
+  /// when [fullyDownloaded].
+  final String? nextBefore;
+
+  /// Whether every page of the server history is on the device.
+  final bool fullyDownloaded;
+
+  /// When the newest page was last downloaded.
+  final DateTime? lastFetchedAt;
+  const CustomerHistoryStateTableData({
+    required this.customerId,
+    this.nextBefore,
+    required this.fullyDownloaded,
+    this.lastFetchedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['customer_id'] = Variable<String>(customerId);
+    if (!nullToAbsent || nextBefore != null) {
+      map['next_before'] = Variable<String>(nextBefore);
+    }
+    map['fully_downloaded'] = Variable<bool>(fullyDownloaded);
+    if (!nullToAbsent || lastFetchedAt != null) {
+      map['last_fetched_at'] = Variable<DateTime>(lastFetchedAt);
+    }
+    return map;
+  }
+
+  CustomerHistoryStateTableCompanion toCompanion(bool nullToAbsent) {
+    return CustomerHistoryStateTableCompanion(
+      customerId: Value(customerId),
+      nextBefore: nextBefore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextBefore),
+      fullyDownloaded: Value(fullyDownloaded),
+      lastFetchedAt: lastFetchedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastFetchedAt),
+    );
+  }
+
+  factory CustomerHistoryStateTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomerHistoryStateTableData(
+      customerId: serializer.fromJson<String>(json['customerId']),
+      nextBefore: serializer.fromJson<String?>(json['nextBefore']),
+      fullyDownloaded: serializer.fromJson<bool>(json['fullyDownloaded']),
+      lastFetchedAt: serializer.fromJson<DateTime?>(json['lastFetchedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'customerId': serializer.toJson<String>(customerId),
+      'nextBefore': serializer.toJson<String?>(nextBefore),
+      'fullyDownloaded': serializer.toJson<bool>(fullyDownloaded),
+      'lastFetchedAt': serializer.toJson<DateTime?>(lastFetchedAt),
+    };
+  }
+
+  CustomerHistoryStateTableData copyWith({
+    String? customerId,
+    Value<String?> nextBefore = const Value.absent(),
+    bool? fullyDownloaded,
+    Value<DateTime?> lastFetchedAt = const Value.absent(),
+  }) => CustomerHistoryStateTableData(
+    customerId: customerId ?? this.customerId,
+    nextBefore: nextBefore.present ? nextBefore.value : this.nextBefore,
+    fullyDownloaded: fullyDownloaded ?? this.fullyDownloaded,
+    lastFetchedAt: lastFetchedAt.present
+        ? lastFetchedAt.value
+        : this.lastFetchedAt,
+  );
+  CustomerHistoryStateTableData copyWithCompanion(
+    CustomerHistoryStateTableCompanion data,
+  ) {
+    return CustomerHistoryStateTableData(
+      customerId: data.customerId.present
+          ? data.customerId.value
+          : this.customerId,
+      nextBefore: data.nextBefore.present
+          ? data.nextBefore.value
+          : this.nextBefore,
+      fullyDownloaded: data.fullyDownloaded.present
+          ? data.fullyDownloaded.value
+          : this.fullyDownloaded,
+      lastFetchedAt: data.lastFetchedAt.present
+          ? data.lastFetchedAt.value
+          : this.lastFetchedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerHistoryStateTableData(')
+          ..write('customerId: $customerId, ')
+          ..write('nextBefore: $nextBefore, ')
+          ..write('fullyDownloaded: $fullyDownloaded, ')
+          ..write('lastFetchedAt: $lastFetchedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(customerId, nextBefore, fullyDownloaded, lastFetchedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomerHistoryStateTableData &&
+          other.customerId == this.customerId &&
+          other.nextBefore == this.nextBefore &&
+          other.fullyDownloaded == this.fullyDownloaded &&
+          other.lastFetchedAt == this.lastFetchedAt);
+}
+
+class CustomerHistoryStateTableCompanion
+    extends UpdateCompanion<CustomerHistoryStateTableData> {
+  final Value<String> customerId;
+  final Value<String?> nextBefore;
+  final Value<bool> fullyDownloaded;
+  final Value<DateTime?> lastFetchedAt;
+  final Value<int> rowid;
+  const CustomerHistoryStateTableCompanion({
+    this.customerId = const Value.absent(),
+    this.nextBefore = const Value.absent(),
+    this.fullyDownloaded = const Value.absent(),
+    this.lastFetchedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomerHistoryStateTableCompanion.insert({
+    required String customerId,
+    this.nextBefore = const Value.absent(),
+    this.fullyDownloaded = const Value.absent(),
+    this.lastFetchedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : customerId = Value(customerId);
+  static Insertable<CustomerHistoryStateTableData> custom({
+    Expression<String>? customerId,
+    Expression<String>? nextBefore,
+    Expression<bool>? fullyDownloaded,
+    Expression<DateTime>? lastFetchedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (customerId != null) 'customer_id': customerId,
+      if (nextBefore != null) 'next_before': nextBefore,
+      if (fullyDownloaded != null) 'fully_downloaded': fullyDownloaded,
+      if (lastFetchedAt != null) 'last_fetched_at': lastFetchedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomerHistoryStateTableCompanion copyWith({
+    Value<String>? customerId,
+    Value<String?>? nextBefore,
+    Value<bool>? fullyDownloaded,
+    Value<DateTime?>? lastFetchedAt,
+    Value<int>? rowid,
+  }) {
+    return CustomerHistoryStateTableCompanion(
+      customerId: customerId ?? this.customerId,
+      nextBefore: nextBefore ?? this.nextBefore,
+      fullyDownloaded: fullyDownloaded ?? this.fullyDownloaded,
+      lastFetchedAt: lastFetchedAt ?? this.lastFetchedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (nextBefore.present) {
+      map['next_before'] = Variable<String>(nextBefore.value);
+    }
+    if (fullyDownloaded.present) {
+      map['fully_downloaded'] = Variable<bool>(fullyDownloaded.value);
+    }
+    if (lastFetchedAt.present) {
+      map['last_fetched_at'] = Variable<DateTime>(lastFetchedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerHistoryStateTableCompanion(')
+          ..write('customerId: $customerId, ')
+          ..write('nextBefore: $nextBefore, ')
+          ..write('fullyDownloaded: $fullyDownloaded, ')
+          ..write('lastFetchedAt: $lastFetchedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -22983,6 +24012,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $DriverExpenseTableTable(this);
   late final $RentalPrepaymentTableTable rentalPrepaymentTable =
       $RentalPrepaymentTableTable(this);
+  late final $CustomerHistoryRecordTableTable customerHistoryRecordTable =
+      $CustomerHistoryRecordTableTable(this);
+  late final $CustomerHistoryStateTableTable customerHistoryStateTable =
+      $CustomerHistoryStateTableTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -23022,6 +24055,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     customerRentalQuantityChangeTable,
     driverExpenseTable,
     rentalPrepaymentTable,
+    customerHistoryRecordTable,
+    customerHistoryStateTable,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -41353,6 +42388,540 @@ typedef $$RentalPrepaymentTableTableProcessedTableManager =
       RentalPrepaymentTableData,
       PrefetchHooks Function()
     >;
+typedef $$CustomerHistoryRecordTableTableCreateCompanionBuilder =
+    CustomerHistoryRecordTableCompanion Function({
+      required String kind,
+      required int serverId,
+      Value<String?> clientUuid,
+      required String customerId,
+      required DateTime occurredAt,
+      required String payload,
+      Value<int?> serverVisitId,
+      Value<int?> serverSaleId,
+      Value<int?> reversesServerId,
+      Value<bool> listed,
+      Value<int> rowid,
+    });
+typedef $$CustomerHistoryRecordTableTableUpdateCompanionBuilder =
+    CustomerHistoryRecordTableCompanion Function({
+      Value<String> kind,
+      Value<int> serverId,
+      Value<String?> clientUuid,
+      Value<String> customerId,
+      Value<DateTime> occurredAt,
+      Value<String> payload,
+      Value<int?> serverVisitId,
+      Value<int?> serverSaleId,
+      Value<int?> reversesServerId,
+      Value<bool> listed,
+      Value<int> rowid,
+    });
+
+class $$CustomerHistoryRecordTableTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomerHistoryRecordTableTable> {
+  $$CustomerHistoryRecordTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get clientUuid => $composableBuilder(
+    column: $table.clientUuid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverVisitId => $composableBuilder(
+    column: $table.serverVisitId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverSaleId => $composableBuilder(
+    column: $table.serverSaleId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get reversesServerId => $composableBuilder(
+    column: $table.reversesServerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get listed => $composableBuilder(
+    column: $table.listed,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomerHistoryRecordTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomerHistoryRecordTableTable> {
+  $$CustomerHistoryRecordTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get clientUuid => $composableBuilder(
+    column: $table.clientUuid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverVisitId => $composableBuilder(
+    column: $table.serverVisitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverSaleId => $composableBuilder(
+    column: $table.serverSaleId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get reversesServerId => $composableBuilder(
+    column: $table.reversesServerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get listed => $composableBuilder(
+    column: $table.listed,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomerHistoryRecordTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomerHistoryRecordTableTable> {
+  $$CustomerHistoryRecordTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get clientUuid => $composableBuilder(
+    column: $table.clientUuid,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<int> get serverVisitId => $composableBuilder(
+    column: $table.serverVisitId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get serverSaleId => $composableBuilder(
+    column: $table.serverSaleId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get reversesServerId => $composableBuilder(
+    column: $table.reversesServerId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get listed =>
+      $composableBuilder(column: $table.listed, builder: (column) => column);
+}
+
+class $$CustomerHistoryRecordTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomerHistoryRecordTableTable,
+          CustomerHistoryRecordTableData,
+          $$CustomerHistoryRecordTableTableFilterComposer,
+          $$CustomerHistoryRecordTableTableOrderingComposer,
+          $$CustomerHistoryRecordTableTableAnnotationComposer,
+          $$CustomerHistoryRecordTableTableCreateCompanionBuilder,
+          $$CustomerHistoryRecordTableTableUpdateCompanionBuilder,
+          (
+            CustomerHistoryRecordTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $CustomerHistoryRecordTableTable,
+              CustomerHistoryRecordTableData
+            >,
+          ),
+          CustomerHistoryRecordTableData,
+          PrefetchHooks Function()
+        > {
+  $$CustomerHistoryRecordTableTableTableManager(
+    _$AppDatabase db,
+    $CustomerHistoryRecordTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomerHistoryRecordTableTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$CustomerHistoryRecordTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CustomerHistoryRecordTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> kind = const Value.absent(),
+                Value<int> serverId = const Value.absent(),
+                Value<String?> clientUuid = const Value.absent(),
+                Value<String> customerId = const Value.absent(),
+                Value<DateTime> occurredAt = const Value.absent(),
+                Value<String> payload = const Value.absent(),
+                Value<int?> serverVisitId = const Value.absent(),
+                Value<int?> serverSaleId = const Value.absent(),
+                Value<int?> reversesServerId = const Value.absent(),
+                Value<bool> listed = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerHistoryRecordTableCompanion(
+                kind: kind,
+                serverId: serverId,
+                clientUuid: clientUuid,
+                customerId: customerId,
+                occurredAt: occurredAt,
+                payload: payload,
+                serverVisitId: serverVisitId,
+                serverSaleId: serverSaleId,
+                reversesServerId: reversesServerId,
+                listed: listed,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String kind,
+                required int serverId,
+                Value<String?> clientUuid = const Value.absent(),
+                required String customerId,
+                required DateTime occurredAt,
+                required String payload,
+                Value<int?> serverVisitId = const Value.absent(),
+                Value<int?> serverSaleId = const Value.absent(),
+                Value<int?> reversesServerId = const Value.absent(),
+                Value<bool> listed = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerHistoryRecordTableCompanion.insert(
+                kind: kind,
+                serverId: serverId,
+                clientUuid: clientUuid,
+                customerId: customerId,
+                occurredAt: occurredAt,
+                payload: payload,
+                serverVisitId: serverVisitId,
+                serverSaleId: serverSaleId,
+                reversesServerId: reversesServerId,
+                listed: listed,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomerHistoryRecordTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomerHistoryRecordTableTable,
+      CustomerHistoryRecordTableData,
+      $$CustomerHistoryRecordTableTableFilterComposer,
+      $$CustomerHistoryRecordTableTableOrderingComposer,
+      $$CustomerHistoryRecordTableTableAnnotationComposer,
+      $$CustomerHistoryRecordTableTableCreateCompanionBuilder,
+      $$CustomerHistoryRecordTableTableUpdateCompanionBuilder,
+      (
+        CustomerHistoryRecordTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $CustomerHistoryRecordTableTable,
+          CustomerHistoryRecordTableData
+        >,
+      ),
+      CustomerHistoryRecordTableData,
+      PrefetchHooks Function()
+    >;
+typedef $$CustomerHistoryStateTableTableCreateCompanionBuilder =
+    CustomerHistoryStateTableCompanion Function({
+      required String customerId,
+      Value<String?> nextBefore,
+      Value<bool> fullyDownloaded,
+      Value<DateTime?> lastFetchedAt,
+      Value<int> rowid,
+    });
+typedef $$CustomerHistoryStateTableTableUpdateCompanionBuilder =
+    CustomerHistoryStateTableCompanion Function({
+      Value<String> customerId,
+      Value<String?> nextBefore,
+      Value<bool> fullyDownloaded,
+      Value<DateTime?> lastFetchedAt,
+      Value<int> rowid,
+    });
+
+class $$CustomerHistoryStateTableTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomerHistoryStateTableTable> {
+  $$CustomerHistoryStateTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nextBefore => $composableBuilder(
+    column: $table.nextBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get fullyDownloaded => $composableBuilder(
+    column: $table.fullyDownloaded,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastFetchedAt => $composableBuilder(
+    column: $table.lastFetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomerHistoryStateTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomerHistoryStateTableTable> {
+  $$CustomerHistoryStateTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nextBefore => $composableBuilder(
+    column: $table.nextBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get fullyDownloaded => $composableBuilder(
+    column: $table.fullyDownloaded,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastFetchedAt => $composableBuilder(
+    column: $table.lastFetchedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomerHistoryStateTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomerHistoryStateTableTable> {
+  $$CustomerHistoryStateTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get customerId => $composableBuilder(
+    column: $table.customerId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get nextBefore => $composableBuilder(
+    column: $table.nextBefore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get fullyDownloaded => $composableBuilder(
+    column: $table.fullyDownloaded,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastFetchedAt => $composableBuilder(
+    column: $table.lastFetchedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$CustomerHistoryStateTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomerHistoryStateTableTable,
+          CustomerHistoryStateTableData,
+          $$CustomerHistoryStateTableTableFilterComposer,
+          $$CustomerHistoryStateTableTableOrderingComposer,
+          $$CustomerHistoryStateTableTableAnnotationComposer,
+          $$CustomerHistoryStateTableTableCreateCompanionBuilder,
+          $$CustomerHistoryStateTableTableUpdateCompanionBuilder,
+          (
+            CustomerHistoryStateTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $CustomerHistoryStateTableTable,
+              CustomerHistoryStateTableData
+            >,
+          ),
+          CustomerHistoryStateTableData,
+          PrefetchHooks Function()
+        > {
+  $$CustomerHistoryStateTableTableTableManager(
+    _$AppDatabase db,
+    $CustomerHistoryStateTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomerHistoryStateTableTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$CustomerHistoryStateTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CustomerHistoryStateTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> customerId = const Value.absent(),
+                Value<String?> nextBefore = const Value.absent(),
+                Value<bool> fullyDownloaded = const Value.absent(),
+                Value<DateTime?> lastFetchedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerHistoryStateTableCompanion(
+                customerId: customerId,
+                nextBefore: nextBefore,
+                fullyDownloaded: fullyDownloaded,
+                lastFetchedAt: lastFetchedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String customerId,
+                Value<String?> nextBefore = const Value.absent(),
+                Value<bool> fullyDownloaded = const Value.absent(),
+                Value<DateTime?> lastFetchedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerHistoryStateTableCompanion.insert(
+                customerId: customerId,
+                nextBefore: nextBefore,
+                fullyDownloaded: fullyDownloaded,
+                lastFetchedAt: lastFetchedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomerHistoryStateTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomerHistoryStateTableTable,
+      CustomerHistoryStateTableData,
+      $$CustomerHistoryStateTableTableFilterComposer,
+      $$CustomerHistoryStateTableTableOrderingComposer,
+      $$CustomerHistoryStateTableTableAnnotationComposer,
+      $$CustomerHistoryStateTableTableCreateCompanionBuilder,
+      $$CustomerHistoryStateTableTableUpdateCompanionBuilder,
+      (
+        CustomerHistoryStateTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $CustomerHistoryStateTableTable,
+          CustomerHistoryStateTableData
+        >,
+      ),
+      CustomerHistoryStateTableData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -41461,4 +43030,15 @@ class $AppDatabaseManager {
       $$DriverExpenseTableTableTableManager(_db, _db.driverExpenseTable);
   $$RentalPrepaymentTableTableTableManager get rentalPrepaymentTable =>
       $$RentalPrepaymentTableTableTableManager(_db, _db.rentalPrepaymentTable);
+  $$CustomerHistoryRecordTableTableTableManager
+  get customerHistoryRecordTable =>
+      $$CustomerHistoryRecordTableTableTableManager(
+        _db,
+        _db.customerHistoryRecordTable,
+      );
+  $$CustomerHistoryStateTableTableTableManager get customerHistoryStateTable =>
+      $$CustomerHistoryStateTableTableTableManager(
+        _db,
+        _db.customerHistoryStateTable,
+      );
 }

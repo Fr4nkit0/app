@@ -16,6 +16,7 @@ import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 
 import '../../../support/container_types.dart';
 import '../../../support/real_fonts.dart';
+import 'no_history_download.dart';
 
 const _refused = VisitOutcome(
   id: 2,
@@ -57,6 +58,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          noHistoryDownload,
           routeStopByIdProvider('s-1').overrideWithValue(stop),
           customerBalanceProvider('c-1').overrideWith((_) => Stream.value(0)),
           stopSalesProvider('s-1').overrideWith((_) => Stream.value([])),

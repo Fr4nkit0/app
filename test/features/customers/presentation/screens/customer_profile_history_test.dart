@@ -9,6 +9,7 @@ import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
+import 'package:app/features/history/presentation/providers/customer_history_download_provider.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
 import 'package:app/features/payments/data/repositories/payment.repository.dart';
@@ -27,6 +28,8 @@ import 'package:app/features/sales/domain/usecases/register_sale.usecase.dart';
 import 'package:app/features/sync/data/repositories/pending_change.repository.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
+
+import '../../../history/data/fake_customer_history_remote.dart';
 
 /// Lets the in-memory database answer; its queries run outside fake time.
 Future<void> settle(WidgetTester tester) async {
@@ -182,6 +185,10 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => now),
+          // The server has no more history than the device (S3).
+          customerHistoryRemoteProvider.overrideWithValue(
+            FakeCustomerHistoryRemote.alwaysEmpty(),
+          ),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,

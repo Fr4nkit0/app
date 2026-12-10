@@ -59,6 +59,11 @@ class RouteStop {
   /// it stands for the reschedule in the route (S2).
   bool get isReplacement => rescheduledFromStopId != null;
 
+  /// True for a stop that came into this route from another day's (S11):
+  /// its original stop is not on the device, only its day.
+  bool get isFromAnotherDay =>
+      rescheduledFromStopId == null && rescheduledFromDate != null;
+
   /// True while the reschedule is still to attend: the replacement shows
   /// red, like a stop closed without a delivery, until it is visited (S2).
   bool get isPendingReplacement =>

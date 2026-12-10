@@ -26,11 +26,13 @@ class CompleteVisitUseCase {
   final DateTime Function() _now;
 
   /// Records the visit and closes its stop with [nextStatus], or, with
-  /// [rescheduleAt], marks the stop rescheduled and adds a new stop at that
-  /// time, which must be later the same day, or, with [rescheduleToDay],
-  /// marks the stop rescheduled and keeps the visit for that day, which must
-  /// be one of [rescheduleDays] (else a [ValidationFailure]), in one unit of
-  /// work. [rescheduleAt] and [rescheduleToDay] exclude each other.
+  /// [rescheduleToday] (or a [rescheduleAt]), marks the stop rescheduled and
+  /// adds a new stop to today's route: at [rescheduleAt], which must be
+  /// later the same day, or without a time when it is null (field-test-6
+  /// S4); or, with [rescheduleToDay], marks the stop rescheduled and keeps
+  /// the visit for that day, which must be one of [rescheduleDays] (else a
+  /// [ValidationFailure]), in one unit of work. A reschedule for today and
+  /// [rescheduleToDay] exclude each other.
   Future<void> execute({
     required String stopId,
     required String customerId,
@@ -40,8 +42,10 @@ class CompleteVisitUseCase {
     String? observations,
     DateTime? rescheduleAt,
     DayReschedule? rescheduleToDay,
+    bool rescheduleToday = false,
   }) async {
-    if (rescheduleAt != null && rescheduleToDay != null) {
+    final isToday = rescheduleToday || rescheduleAt != null;
+    if (isToday && rescheduleToDay != null) {
       throw ArgumentError('A reschedule goes to today or to another day.');
     }
     final now = _now();
@@ -74,7 +78,7 @@ class CompleteVisitUseCase {
       );
 
       // Step 2: close the stop ONLY if recordVisit succeeded.
-      if (rescheduleAt != null) {
+      if (isToday) {
         await _routeRepo.rescheduleStop(stopId, rescheduleAt);
       } else if (rescheduleToDay != null) {
         await _routeRepo.rescheduleStopToDay(stopId, rescheduleToDay);

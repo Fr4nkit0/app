@@ -25,6 +25,7 @@ import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
 
 import '../../../support/container_types.dart';
+import 'no_history_download.dart';
 
 final _customer = Customer(
   id: 'c-1',
@@ -114,6 +115,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          noHistoryDownload,
           recordSyncStatusProvider((
             entity: PendingEntity.sale,
             id: 'sale-1',
@@ -282,7 +284,7 @@ void main() {
       expect(
         find.descendant(
           of: tile('Cobro de la venta'),
-          matching: find.text('Efectivo'),
+          matching: find.text('EFECTIVO'),
         ),
         findsOneWidget,
       );
