@@ -114,6 +114,14 @@ void main() {
     await tester.pump(Duration.zero);
   }
 
+  /// The tab row scrolls sideways on a phone: scroll the tab into view as
+  /// the driver would, then tap it.
+  Future<void> openTab(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.text(label));
+    await tester.pump();
+    await tester.tap(find.text(label));
+  }
+
   ScrollPosition profileScroll(WidgetTester tester) => tester
       .state<ScrollableState>(
         find
@@ -181,7 +189,7 @@ void main() {
     tester,
   ) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Datos'));
+    await openTab(tester, 'Datos');
     await settle(tester);
 
     expect(find.text('Teléfono', skipOffstage: false), findsOneWidget);
@@ -197,7 +205,7 @@ void main() {
     tester,
   ) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Datos'));
+    await openTab(tester, 'Datos');
     await settle(tester);
     final offset = await scrollTo(tester, 'Direcciones de entrega');
 
@@ -214,7 +222,7 @@ void main() {
 
   testWidgets('adding a preference keeps the scroll position', (tester) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Preferencias'));
+    await openTab(tester, 'Preferencias');
     await settle(tester);
     final offset = await scrollTo(tester, 'Horarios de Visita Preferidos');
 
@@ -236,7 +244,7 @@ void main() {
 
   testWidgets('disabling an address keeps the scroll position', (tester) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Datos'));
+    await openTab(tester, 'Datos');
     await settle(tester);
     final offset = await scrollTo(tester, 'Direcciones de entrega');
 
@@ -255,7 +263,7 @@ void main() {
 
   testWidgets('editing a preference keeps the scroll position', (tester) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Preferencias'));
+    await openTab(tester, 'Preferencias');
     await settle(tester);
     final offset = await scrollTo(tester, 'Horarios de Visita Preferidos');
 
@@ -280,7 +288,7 @@ void main() {
     tester,
   ) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('Preferencias'));
+    await openTab(tester, 'Preferencias');
     await settle(tester);
     final offset = await scrollTo(tester, 'Horarios de Visita Preferidos');
 
@@ -350,7 +358,7 @@ void main() {
           devicePixelRatio: 2.625,
           bottomInset: 48,
         );
-        await tester.tap(find.text(tab));
+        await openTab(tester, tab);
         await settle(tester);
 
         final position = profileScroll(tester);
@@ -393,7 +401,7 @@ void main() {
         devicePixelRatio: 2.625,
         bottomInset: 48,
       );
-      await tester.tap(find.text('Preferencias'));
+      await openTab(tester, 'Preferencias');
       await settle(tester);
 
       // Guards the test above: at rest it really checks a menu.

@@ -307,12 +307,12 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     return Container(
       color: context.marilin.surface,
       width: double.infinity,
-      padding: const EdgeInsets.only(top: 24, bottom: 20),
+      padding: const EdgeInsets.only(top: 16, bottom: 16),
       child: Column(
         children: [
           Container(
-            width: 90,
-            height: 90,
+            width: 72,
+            height: 72,
             decoration: const BoxDecoration(
               color: MarilinColors.brandBlue,
               shape: BoxShape.circle,
@@ -323,11 +323,11 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
               style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
-                fontSize: 32,
+                fontSize: 26,
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           CustomerNameText(
             name: customer.name,
             number: customer.number,
@@ -400,242 +400,235 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                 ],
               ),
             ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
+          // Stacked full-width cards: side by side, a phone squeezed the
+          // custody labels into two lines and stretched the balance card
+          // into a tall empty block.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: IntrinsicHeight(
-              child: Builder(
-                builder: (context) {
-                  final balanceAsync = ref.watch(
-                    customerBalanceProvider(customer.id),
-                  );
-                  final balance = balanceAsync.value ?? customer.debtAmount;
-                  final containerBalancesAsync = ref.watch(
-                    customerContainerBalancesProvider(customer.id),
-                  );
-                  final containerTypes = ref
-                      .watch(containerTypesProvider)
-                      .maybeWhen(
-                        data: (types) => types,
-                        orElse: () => <ContainerType>[],
-                      );
+            child: Builder(
+              builder: (context) {
+                final balanceAsync = ref.watch(
+                  customerBalanceProvider(customer.id),
+                );
+                final balance = balanceAsync.value ?? customer.debtAmount;
+                final containerBalancesAsync = ref.watch(
+                  customerContainerBalancesProvider(customer.id),
+                );
+                final containerTypes = ref
+                    .watch(containerTypesProvider)
+                    .maybeWhen(
+                      data: (types) => types,
+                      orElse: () => <ContainerType>[],
+                    );
 
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Material(
-                          color: balance > 0
-                              ? context.marilin.soft(
-                                  MarilinColors.destructive.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                )
-                              : context.marilin.soft(
-                                  MarilinColors.success.withValues(alpha: 0.12),
-                                ),
-                          borderRadius: BorderRadius.circular(16),
-                          child: InkWell(
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Material(
+                      color: balance > 0
+                          ? context.marilin.soft(
+                              MarilinColors.destructive.withValues(alpha: 0.12),
+                            )
+                          : context.marilin.soft(
+                              MarilinColors.success.withValues(alpha: 0.12),
+                            ),
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: balance > 0
+                            ? () => registerDebtPayment(
+                                context,
+                                ref,
+                                customer: customer,
+                                debt: balance,
+                              )
+                            : null,
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(16),
-                            onTap: balance > 0
-                                ? () => registerDebtPayment(
-                                    context,
-                                    ref,
-                                    customer: customer,
-                                    debt: balance,
-                                  )
-                                : null,
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: balance > 0
-                                      ? context.marilin.soft(
-                                          MarilinColors.destructive.withValues(
-                                            alpha: 0.12,
-                                          ),
-                                        )
-                                      : context.marilin.soft(
-                                          MarilinColors.success.withValues(
-                                            alpha: 0.3,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Saldo en dinero',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: balance > 0
-                                                ? Colors.red.shade900
-                                                : Colors.green.shade900,
-                                          ),
-                                        ),
+                            border: Border.all(
+                              color: balance > 0
+                                  ? context.marilin.soft(
+                                      MarilinColors.destructive.withValues(
+                                        alpha: 0.12,
                                       ),
-                                      // Replaces the card's status icon:
-                                      // the amount below already tells it.
-                                      _buildCorrectBalanceButton(
-                                        color: balance > 0
-                                            ? context.marilin.vivid(
-                                                MarilinColors.destructive,
-                                              )
-                                            : context.marilin.vivid(
-                                                MarilinColors.success,
-                                              ),
-                                        onPressed: () => correctBalance(
-                                          context,
-                                          customerId: customer.id,
-                                        ),
+                                    )
+                                  : context.marilin.soft(
+                                      MarilinColors.success.withValues(
+                                        alpha: 0.3,
                                       ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    balance > 0
-                                        ? formatMoney(balance)
-                                        : (balance == 0
-                                              ? formatMoney(0)
-                                              : formatMoney(-balance)),
-                                    style: TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w800,
-                                      color: balance > 0
-                                          ? context.marilin.vivid(
-                                              MarilinColors.destructive,
-                                            )
-                                          : context.marilin.vivid(
-                                              MarilinColors.success,
-                                            ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    balance > 0
-                                        ? 'Debe ${formatMoney(balance)}'
-                                        : (balance == 0
-                                              ? 'Al día'
-                                              : 'Saldo a favor: ${formatMoney(-balance)}'),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: balance > 0
-                                          ? Colors.red.shade700
-                                          : Colors.green.shade700,
-                                    ),
-                                  ),
-                                ],
-                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: Material(
-                          color: context.marilin.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () {
-                              showDialog(
-                                context: context,
-                                builder: (_) => RegisterContainerReturnDialog(
-                                  customerId: customer.id,
-                                ),
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: context.marilin.border,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Comodatos activos',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: context.marilin.ink,
-                                          ),
-                                        ),
-                                      ),
-                                      _buildCorrectBalanceButton(
-                                        color: MarilinColors.brandBlue,
-                                        onPressed: () => correctBalance(
-                                          context,
-                                          customerId: customer.id,
-                                          initialTarget:
-                                              BalanceTarget.containers,
-                                          initialContainerType:
-                                              _firstHeldContainerType(
-                                                containerTypes,
-                                                containerBalancesAsync.value,
-                                              ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  containerBalancesAsync.when(
-                                    data: (balances) {
-                                      final custody = custodyByContainerType(
-                                        balances,
-                                      );
-                                      return Column(
-                                        children: [
-                                          for (final (index, type)
-                                              in containerTypes.indexed) ...[
-                                            if (index > 0)
-                                              const SizedBox(height: 8),
-                                            _buildProfileCustodyRow(
-                                              icon: containerTypeIcon(index),
-                                              label: type.label,
-                                              count: custody[type.code] ?? 0,
-                                            ),
-                                          ],
-                                        ],
-                                      );
-                                    },
-                                    loading: () => const SizedBox(
-                                      height: 16,
-                                      width: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                    error: (_, __) => Text(
-                                      'Sin comodatos',
+                                  Expanded(
+                                    child: Text(
+                                      'Saldo en dinero',
                                       style: TextStyle(
-                                        fontSize: 13,
-                                        color: context.marilin.textMuted,
-                                        fontStyle: FontStyle.italic,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: balance > 0
+                                            ? Colors.red.shade900
+                                            : Colors.green.shade900,
                                       ),
+                                    ),
+                                  ),
+                                  // Replaces the card's status icon:
+                                  // the amount below already tells it.
+                                  _buildCorrectBalanceButton(
+                                    color: balance > 0
+                                        ? context.marilin.vivid(
+                                            MarilinColors.destructive,
+                                          )
+                                        : context.marilin.vivid(
+                                            MarilinColors.success,
+                                          ),
+                                    onPressed: () => correctBalance(
+                                      context,
+                                      customerId: customer.id,
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
+                              const SizedBox(height: 4),
+                              Text(
+                                balance > 0
+                                    ? formatMoney(balance)
+                                    : (balance == 0
+                                          ? formatMoney(0)
+                                          : formatMoney(-balance)),
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: balance > 0
+                                      ? context.marilin.vivid(
+                                          MarilinColors.destructive,
+                                        )
+                                      : context.marilin.vivid(
+                                          MarilinColors.success,
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                balance > 0
+                                    ? 'Debe ${formatMoney(balance)}'
+                                    : (balance == 0
+                                          ? 'Al día'
+                                          : 'Saldo a favor: ${formatMoney(-balance)}'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: balance > 0
+                                      ? Colors.red.shade700
+                                      : Colors.green.shade700,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ],
-                  );
-                },
-              ),
+                    ),
+                    const SizedBox(height: 12),
+                    Material(
+                      color: context.marilin.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () {
+                          showDialog(
+                            context: context,
+                            builder: (_) => RegisterContainerReturnDialog(
+                              customerId: customer.id,
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: context.marilin.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Comodatos activos',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: context.marilin.ink,
+                                      ),
+                                    ),
+                                  ),
+                                  _buildCorrectBalanceButton(
+                                    color: MarilinColors.brandBlue,
+                                    onPressed: () => correctBalance(
+                                      context,
+                                      customerId: customer.id,
+                                      initialTarget: BalanceTarget.containers,
+                                      initialContainerType:
+                                          _firstHeldContainerType(
+                                            containerTypes,
+                                            containerBalancesAsync.value,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              containerBalancesAsync.when(
+                                data: (balances) {
+                                  final custody = custodyByContainerType(
+                                    balances,
+                                  );
+                                  return Column(
+                                    children: [
+                                      for (final (index, type)
+                                          in containerTypes.indexed) ...[
+                                        if (index > 0)
+                                          const SizedBox(height: 8),
+                                        _buildProfileCustodyRow(
+                                          icon: containerTypeIcon(index),
+                                          label: type.label,
+                                          count: custody[type.code] ?? 0,
+                                        ),
+                                      ],
+                                    ],
+                                  );
+                                },
+                                loading: () => const SizedBox(
+                                  height: 16,
+                                  width: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                error: (_, __) => Text(
+                                  'Sin comodatos',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: context.marilin.textMuted,
+                                    fontStyle: FontStyle.italic,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -654,41 +647,54 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
             bottom: BorderSide(color: context.marilin.border, width: 1.5),
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(tabs.length, (index) {
-            final tab = tabs[index];
-            final isSelected = _selectedTab == tab;
-            return Expanded(
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedTab = tab;
-                  });
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: isSelected
-                            ? MarilinColors.brandBlue
-                            : Colors.transparent,
-                        width: 3.0,
+        // Six tabs do not fit a phone at a readable size: the row scrolls
+        // sideways and each tab keeps its natural width, so no label is
+        // shrunk or cut. The tapped tab scrolls fully into view.
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: List.generate(tabs.length, (index) {
+              final tab = tabs[index];
+              final isSelected = _selectedTab == tab;
+              return Builder(
+                builder: (tabContext) => InkWell(
+                  onTap: () {
+                    setState(() {
+                      _selectedTab = tab;
+                    });
+                    // Only the tab row scrolls: Scrollable.ensureVisible
+                    // would also move the page under it.
+                    Scrollable.of(tabContext).position.ensureVisible(
+                      tabContext.findRenderObject()!,
+                      alignment: 0.5,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOutCubic,
+                    );
+                  },
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: isSelected
+                              ? MarilinColors.brandBlue
+                              : Colors.transparent,
+                          width: 3.0,
+                        ),
                       ),
                     ),
-                  ),
-                  // Six tabs leave a narrow phone ~62dp each: a long label shrinks
-                  // to one line instead of breaking mid-word.
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
                     child: Text(
                       tab.label,
                       key: ValueKey('profile-tab-${tab.name}'),
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: isSelected
                             ? FontWeight.w700
                             : FontWeight.w500,
@@ -699,9 +705,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     ),
                   ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         ),
       ),
     );
