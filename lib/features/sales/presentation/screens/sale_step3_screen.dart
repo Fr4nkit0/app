@@ -27,6 +27,7 @@ import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/payments/presentation/widgets/amount_field.dart';
 import 'package:app/features/payments/presentation/widgets/transfer_date_field.dart';
+import 'package:app/features/sales/presentation/widgets/confirm_credit_sale.dart';
 import 'package:app/features/sales/presentation/widgets/partial_payment.dart';
 import 'package:app/features/sales/presentation/widgets/received_breakdown_note.dart';
 
@@ -962,6 +963,19 @@ class _FooterState extends ConsumerState<_Footer> {
       final confirmed = await confirmPartialPayment(
         context,
         draft.unpaidAmount,
+        previousDebt: widget.balance > 0 ? widget.balance : 0,
+      );
+      if (!confirmed || !mounted) return false;
+    }
+    // Fiado collects nothing: a wrong tap on it would grow the debt
+    // unnoticed, so it asks first (field-test-6 S1).
+    if (!isRentalDelivery &&
+        draft.paymentMethod == PaymentMethod.credit &&
+        draft.amountDue > 0) {
+      final confirmed = await confirmCreditSale(
+        context,
+        amount: draft.amountDue,
+        customerName: draft.customer?.name ?? 'el cliente',
         previousDebt: widget.balance > 0 ? widget.balance : 0,
       );
       if (!confirmed || !mounted) return false;

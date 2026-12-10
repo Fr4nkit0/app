@@ -329,13 +329,51 @@ void main() {
     });
   });
 
+  group('fiado asks first (field-test-6 S1)', () {
+    testWidgets('shows the amount, whose account it goes to and the debt '
+        'after it; "Anotar fiado" saves the sale', (tester) async {
+      await pumpScreen(tester, method: PaymentMethod.credit, debt: 2000);
+
+      await tapConfirm(tester);
+
+      expect(inDialog(find.text('Confirmar fiado')), findsOneWidget);
+      expect(inDialog(find.text('\$6.500')), findsOneWidget);
+      expect(
+        inDialog(find.text('Se anota en la cuenta de Kiosco Norte')),
+        findsOneWidget,
+      );
+      expect(inDialog(find.text('Queda debiendo \$8.500')), findsOneWidget);
+      expect(useCase.calls, isEmpty);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(inDialog(find.text('Anotar fiado')));
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+
+      expect(useCase.calls, hasLength(1));
+      expect(useCase.calls.single.sale.total, 6500);
+    });
+
+    testWidgets('"Cancelar" saves nothing and stays on the step', (
+      tester,
+    ) async {
+      await pumpScreen(tester, method: PaymentMethod.credit);
+
+      await tapConfirm(tester);
+      await tester.tap(inDialog(find.text('Cancelar')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(useCase.calls, isEmpty);
+      expect(find.byType(SaleStep3Screen), findsOneWidget);
+    });
+  });
+
   testWidgets('S6: a full payment confirms without asking, for every '
-      'method', (tester) async {
+      'paid method', (tester) async {
     for (final method in [
       PaymentMethod.cash,
       PaymentMethod.transfer,
       PaymentMethod.mixed,
-      PaymentMethod.credit,
     ]) {
       await pumpScreen(tester, method: method);
       if (method == PaymentMethod.mixed) {
