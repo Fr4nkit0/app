@@ -34,11 +34,20 @@ class LastVisit {
 /// [previousVisitOf] groups them: what its sales and rental deliveries
 /// that still count took, or its outcome when nothing was bought. Null
 /// when there is no previous visit.
+///
+/// [beforeDay] follows the same rule as VISITA ANTERIOR (S13): with it,
+/// only visits of an earlier local day count, so both always name the same
+/// previous visit.
 LastVisit? lastVisitOf(
   Iterable<CustomerRecord> records, {
   String? currentStopId,
+  DateTime? beforeDay,
 }) {
-  final visit = previousVisitOf(records, currentStopId: currentStopId);
+  final visit = previousVisitOf(
+    records,
+    currentStopId: currentStopId,
+    beforeDay: beforeDay,
+  );
   if (visit == null) return null;
   final quantities = <String, int>{};
   for (final purchase in visit.purchases) {

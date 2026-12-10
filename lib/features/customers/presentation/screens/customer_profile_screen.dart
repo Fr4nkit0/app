@@ -18,7 +18,7 @@ import 'package:app/features/customers/presentation/widgets/customer_addresses_s
 import 'package:app/features/customers/presentation/widgets/customer_agreements_tab.dart';
 import 'package:app/features/customers/presentation/widgets/customer_preferences_section.dart';
 import 'package:app/features/customers/presentation/widgets/customer_history_list.dart';
-import 'package:app/features/visits/presentation/widgets/previous_visit_panel.dart';
+import 'package:app/features/visits/presentation/widgets/customer_visits_panel.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/history/presentation/providers/customer_history_provider.dart';
 import 'package:app/features/history/presentation/providers/customer_history_download_provider.dart';
@@ -276,9 +276,10 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     );
   }
 
-  /// The Visita tab: the customer's previous visit with what was recorded
-  /// at it, like the visit screen's VISITA ANTERIOR but expanded (S10),
-  /// leaving out today's open stop of the customer, the visit under way.
+  /// The Visita tab: every visit of the customer, newest first, a page at a
+  /// time, each with what was recorded at it (S13), with the data strategy
+  /// of Historial (S10). Today's completed visits are listed; today's open
+  /// stop of the customer, the visit under way, is not.
   Widget _buildVisitTab(String customerId) {
     // Until today's stops load the open stop is unknown, so nothing shows.
     final stops = ref.watch(routeAllStopsProvider).value;
@@ -296,12 +297,11 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     };
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: PreviousVisitPanel(
+      child: CustomerVisitsPanel(
         customerId: customerId,
         currentStopId: currentStopId,
         now: ref.watch(clockProvider)(),
         containerLabels: containerLabels,
-        initiallyExpanded: true,
       ),
     );
   }

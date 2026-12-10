@@ -25,10 +25,11 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
-const _noVisits = 'Sin visitas anteriores registradas.';
+const _noVisits = 'Sin visitas registradas.';
 
-/// S10: the profile's Visita tab shows the previous visit like the visit
-/// screen's VISITA ANTERIOR, expanded, with the data strategy of Historial.
+/// S10/S13: the profile's Visita tab lists the customer's visits, the
+/// newest expanded like the visit screen's VISITA ANTERIOR, with the data
+/// strategy of Historial.
 void main() {
   late AppDatabase db;
   late FakeCustomerHistoryRemote remote;
@@ -76,7 +77,7 @@ void main() {
   }
 
   testWidgets('after Historial downloaded, the Visita tab does not ask '
-      'again and shows the previous visit expanded with its records', (
+      'again and lists the visits, the newest expanded with its records', (
     tester,
   ) async {
     remote.answer(historyPageFixture(nextBefore: null));
@@ -84,7 +85,9 @@ void main() {
     await openVisitTab(tester);
 
     expect(remote.requests, hasLength(1));
-    expect(find.byType(PreviousVisitSection), findsOneWidget);
+    // The list of visits (S13): 20/11, the 18/11 off-route rental delivery
+    // and both 10/11 stops, the newest card expanded.
+    expect(find.byType(PreviousVisitCard), findsNWidgets(4));
     expect(find.textContaining('20/11'), findsOneWidget);
     expect(find.textContaining('Con venta'), findsOneWidget);
     // Expanded: the sales with their method badge, the payment and the

@@ -55,9 +55,9 @@ class PreviousVisit {
   static bool _counts(CustomerRecord r) => !r.isCancelled && !r.isRejected;
 }
 
-/// The newest visit among [records] (a customer's records, any order),
-/// leaving out [currentStopId]'s, the stop being visited now, with the
-/// records made at it.
+/// Every visit among [records] (a customer's records, any order), newest
+/// first, leaving out [excludeStopId]'s (the stop being visited now), each
+/// with the records made at it (S13).
 ///
 /// Records are grouped by visit: a visit record with the sales, rental
 /// deliveries, payments and container movements linked to it, by its stop
@@ -65,10 +65,10 @@ class PreviousVisit {
 /// movement linked only to a sale goes with that sale. An off-route sale or
 /// rental delivery is a visit of its own. A group with neither a visit
 /// record nor a purchase that still counts is not a visit, so payments and
-/// movements never make one. Null when there is no previous visit.
-PreviousVisit? previousVisitOf(
+/// movements never make one.
+List<PreviousVisit> visitsOf(
   Iterable<CustomerRecord> records, {
-  String? currentStopId,
+  String? excludeStopId,
 }) {
   final stopOfVisit = {
     for (final r in records)
@@ -100,19 +100,41 @@ PreviousVisit? previousVisitOf(
       // A correction is not something the customer took or paid.
       CustomerRecordType.balanceCorrection => null,
     };
-    if (key == null || key == currentStopId) continue;
+    if (key == null || key == excludeStopId) continue;
     groups.putIfAbsent(key, _VisitGroup.new).add(record);
   }
 
-  PreviousVisit? newest;
-  for (final group in groups.values) {
-    final candidate = group.toPreviousVisit();
-    if (candidate == null) continue;
-    if (newest == null || candidate.date.isAfter(newest.date)) {
-      newest = candidate;
-    }
-  }
-  return newest;
+  final visits = [for (final group in groups.values) ?group.toPreviousVisit()];
+  // Stable: visits at the same instant keep the order they were met in.
+  return _newestFirst(visits);
+}
+
+/// [visits] newest first, keeping the given order on ties.
+List<PreviousVisit> _newestFirst(List<PreviousVisit> visits) {
+  final indexed = [for (var i = 0; i < visits.length; i++) (i, visits[i])];
+  indexed.sort((a, b) {
+    final byDate = b.$2.date.compareTo(a.$2.date);
+    return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+  });
+  return [for (final (_, visit) in indexed) visit];
+}
+
+/// The newest visit among [records], as [visitsOf] groups them, leaving
+/// out [currentStopId]'s, the stop being visited now. Null when there is no
+/// previous visit.
+///
+/// With [beforeDay], only visits of an earlier local day than it count:
+/// VISITA ANTERIOR passes today, so today's visits (e.g. the original stop
+/// of a same-day reschedule) do not hide the previous day's visit (S13).
+PreviousVisit? previousVisitOf(
+  Iterable<CustomerRecord> records, {
+  String? currentStopId,
+  DateTime? beforeDay,
+}) {
+  final visits = visitsOf(records, excludeStopId: currentStopId);
+  if (beforeDay == null) return visits.firstOrNull;
+  final dayStart = DateTime(beforeDay.year, beforeDay.month, beforeDay.day);
+  return visits.where((v) => v.date.toLocal().isBefore(dayStart)).firstOrNull;
 }
 
 class _VisitGroup {

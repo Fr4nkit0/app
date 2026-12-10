@@ -8,8 +8,8 @@ import 'package:app/features/visits/presentation/widgets/previous_visit_section.
 
 /// VISITA ANTERIOR with the data strategy of Historial (S10): what the
 /// device stores plus the customer's server history, whose newest page is
-/// downloaded when it shows unless it is fresh. Used by the visit screen
-/// and the profile's Visita tab.
+/// downloaded when it shows unless it is fresh. Used by the visit screen;
+/// the profile's Visita tab lists every visit instead (S13).
 class PreviousVisitPanel extends ConsumerStatefulWidget {
   const PreviousVisitPanel({
     super.key,

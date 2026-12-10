@@ -1,12 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app/core/providers/clock_provider.dart';
+
 import 'package:app/features/history/data/repositories/history.repository.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/history/domain/models/history_filter.dart';
 import 'package:app/features/history/presentation/providers/history_repository_provider.dart';
+import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
 import 'package:app/features/history/presentation/providers/previous_visit_provider.dart';
 
 /// Customer records from memory, remembering what was asked for.
@@ -90,5 +93,42 @@ void main() {
     addTearDown(sub.close);
 
     expect(await container.read(previousVisitProvider(query).future), isNull);
+  });
+
+  test("today's visits, like the original of a same-day reschedule, do not "
+      "hide the previous day's visit (S13)", () async {
+    final repository = _RecordsRepository([
+      CustomerRecord(
+        id: 'visit-10',
+        type: CustomerRecordType.visit,
+        date: DateTime(2026, 12, 10, 9),
+        stopId: 'stop-original',
+        outcomeName: 'Reprogramar',
+        outcomeCode: 'reschedule',
+        outcomeTriggersReschedule: true,
+      ),
+      CustomerRecord(
+        id: 'visit-7',
+        type: CustomerRecordType.visit,
+        date: DateTime(2026, 12, 7, 11),
+        stopId: 'stop-7',
+        outcomeName: 'Ausente',
+      ),
+    ]);
+    final container = ProviderContainer.test(
+      overrides: [
+        historyRepositoryProvider.overrideWithValue(repository),
+        clockProvider.overrideWithValue(() => DateTime(2026, 12, 10, 12)),
+      ],
+    );
+    const query = (customerId: 'c-1', currentStopId: 'stop-new');
+    container.listen(previousVisitProvider(query), (_, _) {});
+    container.listen(lastVisitProvider(query), (_, _) {});
+
+    final previous = await container.read(previousVisitProvider(query).future);
+    final last = await container.read(lastVisitProvider(query).future);
+
+    expect(previous!.stopId, 'stop-7');
+    expect(last!.date, DateTime(2026, 12, 7, 11));
   });
 }

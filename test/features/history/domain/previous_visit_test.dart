@@ -197,4 +197,90 @@ void main() {
       );
     });
   });
+  group('visitsOf', () {
+    test('lists every visit newest first, leaving out the excluded stop', () {
+      final visits = visitsOf([
+        _visit('visit-2', stopId: 'stop-2', date: dec2, outcome: 'Entregado'),
+        _sale('sale-2', date: dec2, visitId: 'stop-2'),
+        _visit('visit-9', stopId: 'stop-9', date: dec9, outcome: 'Entregado'),
+        _sale('sale-off', date: dec5.add(const Duration(hours: 2))),
+        _visit('visit-5', stopId: 'stop-5', date: dec5, outcome: 'Ausente'),
+        // Payments alone are not a visit.
+        _payment('pay-x', date: dec9, visitId: 'stop-x'),
+      ], excludeStopId: 'stop-9');
+
+      expect(
+        [for (final v in visits) v.stopId ?? v.sales.single.id],
+        ['sale-off', 'stop-5', 'stop-2'],
+      );
+      expect(visits.last.sales.single.id, 'sale-2');
+    });
+
+    test('without an excluded stop every visit is listed', () {
+      final visits = visitsOf([
+        _visit('visit-9', stopId: 'stop-9', date: dec9),
+        _visit('visit-5', stopId: 'stop-5', date: dec5),
+      ]);
+
+      expect([for (final v in visits) v.stopId], ['stop-9', 'stop-5']);
+      expect(visitsOf(const []), isEmpty);
+    });
+  });
+
+  group('previousVisitOf before a day', () {
+    // Ana Escudero (L9): today, 10/12, her stop was rescheduled within the
+    // day; the original stop is a visit of today, the new one is pending.
+    final dec7 = DateTime(2026, 12, 7, 11);
+    final dec10 = DateTime(2026, 12, 10, 9, 30);
+    final records = [
+      _visit(
+        'visit-10',
+        stopId: 'stop-original',
+        date: dec10,
+        outcome: 'Reprogramar',
+        code: 'reschedule',
+        reschedules: true,
+      ),
+      _visit('visit-7', stopId: 'stop-7', date: dec7, outcome: 'Entregado'),
+      _sale('sale-7', date: dec7, visitId: 'stop-7'),
+    ];
+
+    test("today's visits do not hide the previous day's visit", () {
+      final previous = previousVisitOf(
+        records,
+        currentStopId: 'stop-new',
+        beforeDay: DateTime(2026, 12, 10, 18),
+      )!;
+
+      expect(previous.stopId, 'stop-7');
+      expect(previous.date, dec7);
+    });
+
+    test('without a day the newest other visit is still picked', () {
+      expect(
+        previousVisitOf(records, currentStopId: 'stop-new')!.stopId,
+        'stop-original',
+      );
+    });
+
+    test('a visit earlier the same local day is left out, the day before '
+        'is kept', () {
+      final previous = previousVisitOf([
+        _visit('visit-a', stopId: 'stop-a', date: DateTime(2026, 12, 10)),
+        _visit(
+          'visit-b',
+          stopId: 'stop-b',
+          date: DateTime(2026, 12, 9, 23, 59),
+        ),
+      ], beforeDay: DateTime(2026, 12, 10, 8));
+
+      expect(previous!.stopId, 'stop-b');
+      expect(
+        previousVisitOf([
+          _visit('visit-a', stopId: 'stop-a', date: DateTime(2026, 12, 10)),
+        ], beforeDay: DateTime(2026, 12, 10, 8)),
+        isNull,
+      );
+    });
+  });
 }

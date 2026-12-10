@@ -191,8 +191,8 @@ void main() {
       await pumpProfile(tester, 'cust-1');
       await openVisitTab(tester);
 
-      // The rich view of the visit screen, expanded (S10).
-      expect(find.byType(PreviousVisitSection), findsOneWidget);
+      // The list of visits (S13): the only one, expanded.
+      expect(find.byType(PreviousVisitCard), findsOneWidget);
       expect(
         find.textContaining('${earlier.day}/${earlier.month} · hace 3 días'),
         findsOneWidget,
@@ -211,7 +211,7 @@ void main() {
     await pumpProfile(tester, 'cust-2');
     await openVisitTab(tester);
 
-    expect(find.text('Sin visitas anteriores registradas.'), findsOneWidget);
+    expect(find.text('Sin visitas registradas.'), findsOneWidget);
     await unmount(tester);
   });
 }

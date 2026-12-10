@@ -61,7 +61,7 @@ class PreviousVisitSection extends StatelessWidget {
       children: [
         const VisitSectionHeader(title: 'Visita anterior'),
         if (visit != null)
-          _PreviousVisitCard(
+          PreviousVisitCard(
             visit: visit,
             now: now,
             containerLabels: containerLabels,
@@ -107,12 +107,16 @@ class _SearchingLine extends StatelessWidget {
   }
 }
 
-class _PreviousVisitCard extends StatelessWidget {
-  const _PreviousVisitCard({
+/// One visit of a customer: its day, how long ago and how it ended;
+/// expanded, what was recorded at it, read-only. Used by VISITA ANTERIOR
+/// and by the profile's list of visits (S13).
+class PreviousVisitCard extends StatelessWidget {
+  const PreviousVisitCard({
+    super.key,
     required this.visit,
     required this.now,
-    required this.containerLabels,
-    required this.initiallyExpanded,
+    this.containerLabels = const {},
+    this.initiallyExpanded = false,
   });
 
   final PreviousVisit visit;
