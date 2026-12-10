@@ -22,6 +22,8 @@ import 'package:app/features/customers/presentation/widgets/last_visit_line.dart
 import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/history/presentation/providers/customer_history_provider.dart';
+import 'package:app/features/history/presentation/providers/customer_history_download_provider.dart';
+import 'package:app/features/history/presentation/widgets/customer_history_download_status.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/sales/presentation/providers/cancel_sale_usecase_provider.dart';
 import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
@@ -76,6 +78,22 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
 
   /// The records last shown, kept while a larger page loads.
   List<CustomerRecord>? _shownRecords;
+
+  /// Whether the Historial tab asked for the newest page of the server
+  /// history since it was last shown (S3).
+  bool _historyRequested = false;
+
+  /// Downloads the newest page of the customer's server history once the
+  /// Historial tab is on screen, watching the download (S3); a recent
+  /// download is not repeated.
+  void _requestHistoryOnce(String customerId) {
+    if (_historyRequested) return;
+    _historyRequested = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _selectedTab != _ProfileTab.history) return;
+      ref.read(customerHistoryDownloadProvider(customerId).notifier).open();
+    });
+  }
 
   /// Whether [customerId] has an active rental, for the disable warning
   /// (S9). The screen keeps the rentals live; while they are still loading
@@ -661,6 +679,10 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                   onTap: () {
                     setState(() {
                       _selectedTab = tab;
+                      // Coming back to Historial checks the server again.
+                      if (tab != _ProfileTab.history) {
+                        _historyRequested = false;
+                      }
                     });
                     // Only the tab row scrolls: Scrollable.ensureVisible
                     // would also move the page under it.
@@ -726,7 +748,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   /// The newest records of the customer stored on the device, including
-  /// the ones the bootstrap brought from the server, a page at a time.
+  /// the ones the bootstrap brought and the server history downloaded for
+  /// it (S3), a page at a time. "Ver más" shows more of them and, once the
+  /// device has no more, downloads the next older page.
   Widget _buildHistoryTab(Customer customer) {
     final containerLabels = <String, String>{
       for (final type
@@ -734,23 +758,79 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
         type.code: type.label,
     };
     final limit = _recordsLimit;
-    Widget list(List<CustomerRecord> records) => records.isEmpty
-        ? _buildEmptyState(
-            icon: Icons.history_outlined,
-            title: 'Sin actividad reciente',
-            subtitle: 'Este cliente no tiene historial de visitas ni ventas.',
-          )
-        : CustomerHistoryList(
-            records: records.take(limit).toList(),
-            containerLabels: containerLabels,
-            now: ref.watch(clockProvider)(),
-            onCancelSale: _cancelSale,
-            onCancelPayment: _cancelPayment,
-            onCancelRentalDelivery: _cancelRentalDelivery,
-            onShowMore: records.length > limit
-                ? () => setState(() => _recordsLimit += customerRecordsPageSize)
-                : null,
+    final downloadProvider = customerHistoryDownloadProvider(customer.id);
+    final download = ref.watch(downloadProvider);
+    _requestHistoryOnce(customer.id);
+    final status = switch (download) {
+      CustomerHistoryDownload(isDownloading: true) =>
+        const CustomerHistoryDownloadStatus.downloading(),
+      CustomerHistoryDownload(hasFailed: true, :final errorMessage?) =>
+        CustomerHistoryDownloadStatus.failed(
+          errorMessage: errorMessage,
+          onRetry: () => ref.read(downloadProvider.notifier).retry(),
+        ),
+      CustomerHistoryDownload(isOffline: true) =>
+        const CustomerHistoryDownloadStatus.offline(),
+      _ => null,
+    };
+    Widget list(List<CustomerRecord> records) {
+      if (records.isEmpty) {
+        // Empty only once the server confirmed it, or when it cannot be
+        // reached and nothing is stored.
+        final confirmedEmpty =
+            !download.isDownloading &&
+            (download.isComplete || download.isOffline);
+        if (!confirmedEmpty && status == null && download.hasOlderPages) {
+          // The newest page held nothing to list; older pages may.
+          return Center(
+            child: TextButton(
+              onPressed: () => ref.read(downloadProvider.notifier).loadOlder(),
+              child: const Text('Ver más'),
+            ),
           );
+        }
+        if (!confirmedEmpty) {
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: status ?? const CustomerHistoryDownloadStatus.downloading(),
+          );
+        }
+        return Column(
+          children: [
+            _buildEmptyState(
+              icon: Icons.history_outlined,
+              title: 'Sin actividad reciente',
+              subtitle: 'Este cliente no tiene historial de visitas ni ventas.',
+            ),
+            if (status != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: status,
+              ),
+          ],
+        );
+      }
+      final moreStored = records.length > limit;
+      final moreOnServer = download.hasOlderPages && !download.isDownloading;
+      return CustomerHistoryList(
+        records: records.take(limit).toList(),
+        containerLabels: containerLabels,
+        now: ref.watch(clockProvider)(),
+        onCancelSale: _cancelSale,
+        onCancelPayment: _cancelPayment,
+        onCancelRentalDelivery: _cancelRentalDelivery,
+        status: status,
+        onShowMore: moreStored || moreOnServer
+            ? () {
+                setState(() => _recordsLimit += customerRecordsPageSize);
+                if (!moreStored) {
+                  ref.read(downloadProvider.notifier).loadOlder();
+                }
+              }
+            : null,
+      );
+    }
+
     return ref
         .watch(customerRecordsProvider((customerId: customer.id, limit: limit)))
         .when(

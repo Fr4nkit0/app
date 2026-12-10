@@ -6,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
+import 'package:app/features/history/presentation/providers/customer_history_download_provider.dart';
+
+import '../../../history/data/fake_customer_history_remote.dart';
 
 /// Lets the in-memory database answer; its queries run outside fake time.
 Future<void> settle(WidgetTester tester) async {
@@ -89,7 +92,13 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          // The server has no history for the customer (S3).
+          customerHistoryRemoteProvider.overrideWithValue(
+            FakeCustomerHistoryRemote.alwaysEmpty(),
+          ),
+        ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
           home: const CustomerProfileScreen(customerId: 'cust-1'),
