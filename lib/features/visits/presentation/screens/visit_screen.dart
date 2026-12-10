@@ -17,7 +17,6 @@ import 'package:app/features/route/presentation/widgets/stop_requested_label.dar
 import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
 import 'package:app/features/sales/presentation/screens/sale_step1_screen.dart';
 import 'package:app/features/sales/domain/models/sale.dart';
-import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/presentation/providers/sale_repository_provider.dart';
 import 'package:app/features/sales/presentation/providers/cancel_sale_usecase_provider.dart';
 import 'package:app/features/sales/presentation/widgets/cancel_record_dialog.dart';
@@ -58,8 +57,8 @@ import 'package:app/features/customers/presentation/screens/edit_customer_screen
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/customers/presentation/providers/customer_usecase_providers.dart';
 import 'package:app/features/customers/presentation/widgets/disable_customer_dialog.dart';
-import 'package:app/features/customers/presentation/widgets/last_visit_line.dart';
-import 'package:app/features/history/presentation/providers/last_visit_provider.dart';
+import 'package:app/features/history/presentation/providers/previous_visit_provider.dart';
+import 'package:app/features/visits/presentation/widgets/previous_visit_section.dart';
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
@@ -134,14 +133,14 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         ref.watch(visitRentalDeliveriesProvider(widget.stopId)).value ??
         const <RentalDeliveryRecord>[];
     final now = ref.watch(clockProvider)();
-    final lastVisit = ref
-        .watch(
-          lastVisitProvider((
-            customerId: stop.customer.id,
-            currentStopId: stop.id,
-          )),
-        )
-        .value;
+    // The visit before this stop (S6); shown once it has loaded, and not
+    // at all when it cannot be read.
+    final previousVisit = ref.watch(
+      previousVisitProvider((
+        customerId: stop.customer.id,
+        currentStopId: stop.id,
+      )),
+    );
     final canEditVisit =
         stop.status != StopStatus.rescheduled &&
         (stop.visit?.isEditableOn(now) ?? false);
@@ -318,13 +317,6 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                           onWhatsAppTap: stop.customer.phone != null
                               ? () => _openWhatsApp(stop.customer.phone!)
                               : null,
-                          lastVisit: switch (lastVisit) {
-                            final visit? => LastVisitLine(
-                              lastVisit: visit,
-                              now: now,
-                            ),
-                            null => null,
-                          },
                         ),
                         if (StopCoverLabel.textFor(stop) != null)
                           Padding(
@@ -336,6 +328,14 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                             padding: const EdgeInsets.only(top: 8),
                             child: StopRequestedLabel(stop: stop, fontSize: 14),
                           ),
+                        if (previousVisit.hasValue) ...[
+                          const SizedBox(height: 24),
+                          PreviousVisitSection(
+                            visit: previousVisit.value,
+                            now: now,
+                            containerLabels: containerLabels,
+                          ),
+                        ],
                         const SizedBox(height: 24),
                         const VisitSectionHeader(
                           title: 'Cuenta y envases',
@@ -1101,47 +1101,6 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         .map((item) => '${item.quantity}x ${item.product.name}')
         .join('\n');
 
-    // Payment method text and color
-    String methodText = '';
-    Color badgeColor = context.marilin.textMuted;
-    Color badgeBg = context.marilin.fill;
-
-    switch (sale.paymentMethod) {
-      case PaymentMethod.cash:
-        methodText = 'EFECTIVO';
-        badgeColor = context.marilin.vivid(MarilinColors.success);
-        badgeBg = context.marilin.soft(
-          MarilinColors.success.withValues(alpha: 0.12),
-        );
-        break;
-      case PaymentMethod.transfer:
-        methodText = 'TRANSFERENCIA';
-        badgeColor = context.marilin.inkSecondary;
-        badgeBg = context.marilin.soft(
-          MarilinColors.brandNavy.withValues(alpha: 0.08),
-        );
-        break;
-      case PaymentMethod.credit:
-        methodText = 'FIADO';
-        badgeColor = context.marilin.vivid(MarilinColors.accent);
-        badgeBg = context.marilin.soft(
-          MarilinColors.accent.withValues(alpha: 0.12),
-        );
-        break;
-      case PaymentMethod.mixed:
-        methodText = 'MIXTO';
-        badgeColor = context.marilin.vivid(MarilinColors.brandBlue);
-        badgeBg = context.marilin.soft(
-          MarilinColors.brandBlue.withValues(alpha: 0.12),
-        );
-        break;
-      case PaymentMethod.route:
-        methodText = 'RUTA';
-        badgeColor = context.marilin.ink;
-        badgeBg = context.marilin.fill;
-        break;
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1214,25 +1173,7 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                       spacing: 8,
                       runSpacing: 4,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badgeBg,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            methodText,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w900,
-                              color: badgeColor,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
+                        SaleMethodBadge(method: sale.paymentMethod),
                         if (sale.isCancelled)
                           const RecordStatusBadge(label: 'Anulada'),
                       ],

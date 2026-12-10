@@ -37,3 +37,19 @@ String formatShortWeekdayDate(DateTime day) =>
 String? formatDayRescheduleTime(DayReschedule reschedule) => reschedule.hasTime
     ? '${_twoDigits(reschedule.hour!)}:${_twoDigits(reschedule.minute!)}'
     : null;
+
+/// How long ago [day] was, in calendar days from [now]: "hoy", "ayer" or
+/// "hace 7 días".
+String formatDaysAgo(DateTime day, DateTime now) {
+  // UTC dates, so a daylight-saving change does not shorten a day.
+  final days = DateTime.utc(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime.utc(day.year, day.month, day.day)).inDays;
+  return switch (days) {
+    <= 0 => 'hoy',
+    1 => 'ayer',
+    _ => 'hace $days días',
+  };
+}

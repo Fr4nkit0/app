@@ -296,6 +296,40 @@ void main() {
     expect(movement.returnedQuantity, 3);
   });
 
+  test('a visit carries its outcome code and whether it reschedules, so its '
+      'outcome can be shown with the catalog icon', () async {
+    final visit = (await sut.watchCustomerRecords('cus-1').first).last;
+
+    expect(visit.outcomeCode, 'delivered');
+    expect(visit.outcomeTriggersReschedule, isFalse);
+  });
+
+  test('a container movement carries its sale and its visit, so it is '
+      'grouped with the visit it was made at', () async {
+    await db
+        .into(db.containerMovementTable)
+        .insert(
+          ContainerMovementTableCompanion.insert(
+            containerMovementId: const Value('mov-visit'),
+            customerId: 'cus-1',
+            containerType: 'B20',
+            deliveredQuantity: 0,
+            returnedQuantity: 2,
+            visitId: const Value('visit-19'),
+            createdAt: Value(DateTime(2026, 10, 30, 9, 7)),
+          ),
+        );
+
+    final records = await sut.watchCustomerRecords('cus-1').first;
+
+    final withSale = records.singleWhere((r) => r.id == 'mov-1');
+    expect(withSale.saleId, 'sale-18');
+    expect(withSale.visitId, isNull);
+    final atVisit = records.singleWhere((r) => r.id == 'mov-visit');
+    expect(atVisit.visitId, 'visit-19');
+    expect(atVisit.saleId, isNull);
+  });
+
   test('emits again when a record of the customer is stored', () async {
     final emissions = sut.watchCustomerRecords('cus-2');
     final expectation = expectLater(

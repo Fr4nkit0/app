@@ -40,6 +40,8 @@ class CustomerRecord {
     this.stopId,
     this.saleId,
     this.outcomeName,
+    this.outcomeCode,
+    this.outcomeTriggersReschedule = false,
     this.observations,
     this.saleMethod,
     this.saleItems = const [],
@@ -69,18 +71,25 @@ class CustomerRecord {
   /// A sale or payment the office cancelled, not the driver.
   final bool cancelledByAdmin;
 
-  /// The visit (its stop's id) a sale or payment was made in; null for an
-  /// off-route one, made from the customer profile.
+  /// The visit (its stop's id) a sale, payment, rental delivery or
+  /// container movement was made in; null for an off-route one, made from
+  /// the customer profile.
   final String? visitId;
 
   /// The route stop a visit was recorded at; null for other records.
   final String? stopId;
 
-  /// The sale a payment settled.
+  /// The sale a payment settled or a container movement delivered with.
   final String? saleId;
 
   /// Visit outcome as the catalog names it.
   final String? outcomeName;
+
+  /// Server code of the visit outcome (e.g. "absent"), for its icon.
+  final String? outcomeCode;
+
+  /// Whether the visit outcome rescheduled the stop.
+  final bool outcomeTriggersReschedule;
   final String? observations;
 
   final PaymentMethod? saleMethod;

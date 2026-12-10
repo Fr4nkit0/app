@@ -232,12 +232,15 @@ class DriftHistoryRepository implements HistoryRepository {
     }
     return query.map((row) {
       final visit = row.readTable(_db.visitTable);
+      final outcome = row.readTableOrNull(_db.visitOutcomeTable);
       return CustomerRecord(
         id: visit.visitId,
         type: CustomerRecordType.visit,
         date: visit.arrived_at,
         stopId: visit.routeStopId,
-        outcomeName: row.readTableOrNull(_db.visitOutcomeTable)?.name,
+        outcomeName: outcome?.name,
+        outcomeCode: outcome?.code,
+        outcomeTriggersReschedule: outcome?.triggersReschedule ?? false,
         observations: _nonBlank(visit.observations),
       );
     }).get();
@@ -429,6 +432,9 @@ class DriftHistoryRepository implements HistoryRepository {
             row.readTableOrNull(_db.saleTable)?.status ==
                 RecordStatus.cancelled ||
             row.readTableOrNull(_db.rentalDeliveryTable)?.cancelledAt != null,
+        // The visit or sale it was made with, to group it with that visit.
+        visitId: movement.visitId,
+        saleId: movement.saleId,
         containerType: movement.containerType,
         deliveredQuantity: movement.deliveredQuantity,
         returnedQuantity: movement.returnedQuantity,

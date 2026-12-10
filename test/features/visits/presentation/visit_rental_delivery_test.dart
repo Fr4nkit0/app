@@ -11,6 +11,7 @@ import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/history/presentation/providers/previous_visit_provider.dart';
 import 'package:app/features/inventory/data/repositories/inventory.repository.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
@@ -184,6 +185,9 @@ void main() {
       (_) => Stream.value(catalogContainerTypes),
     ),
     visitOutcomesProvider.overrideWith((_) => Stream.value(const [])),
+    // The other visit's delivery would show in VISITA ANTERIOR; these tests
+    // look at this visit's REGISTRO only.
+    previousVisitProvider.overrideWith((_, _) => Stream.value(null)),
   ];
 
   Future<void> pumpVisit(
