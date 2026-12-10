@@ -48,6 +48,7 @@ class _FakeCompleteVisit implements CompleteVisitUseCase {
     String? observations,
     DateTime? rescheduleAt,
     DayReschedule? rescheduleToDay,
+    bool rescheduleToday = false,
   }) async {
     calls.add((
       outcomeId: outcomeId,

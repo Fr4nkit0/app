@@ -40,8 +40,9 @@ class VisitSessionState {
   /// Why the visit ends without a sale; null until the driver picks one.
   final VisitOutcome? selectedOutcome;
 
-  /// The time of the new stop when rescheduling: required and later today
-  /// for today, optional for another [rescheduleDay].
+  /// The time of the new stop when rescheduling: optional, and later today
+  /// when given for today (field-test-6 S4); any time for another
+  /// [rescheduleDay].
   final TimeOfDay? rescheduleTime;
 
   /// Why [rescheduleTime] is not allowed, shown on the time field.
@@ -162,11 +163,12 @@ final class VisitClosedWithSales extends VisitCloseResult {
   const VisitClosedWithSales();
 }
 
-/// The stop was rescheduled to [at], later today.
+/// The stop was rescheduled for later today, at [at], or without a time
+/// when it is null (field-test-6 S4).
 final class VisitRescheduled extends VisitCloseResult {
   const VisitRescheduled(this.at);
 
-  final DateTime at;
+  final DateTime? at;
 }
 
 /// The stop's visit was rescheduled to another day, [to].
@@ -297,8 +299,9 @@ class VisitSession extends Notifier<VisitSessionState> {
     );
   }
 
-  /// Picks the day of the new stop; null is today. Today needs a time later
-  /// today, while any time, or none, fits another day.
+  /// Picks the day of the new stop; null is today. A time for today must be
+  /// later today, while any time fits another day; none is needed for
+  /// either (field-test-6 S4).
   void selectRescheduleDay(DateTime? day) {
     if (day == null && !state.allowsRescheduleToday) return;
     final date = day == null ? null : DateTime(day.year, day.month, day.day);
@@ -311,8 +314,7 @@ class VisitSession extends Notifier<VisitSessionState> {
     );
   }
 
-  /// Only a chosen time for today can be wrong before closing; a missing
-  /// one is reported when closing.
+  /// Only a chosen time for today can be wrong; a missing one is fine.
   RescheduleTimeError? _timeErrorFor(DateTime? day, TimeOfDay? time) {
     if (day != null || time == null) return null;
     final now = _now();
@@ -338,6 +340,7 @@ class VisitSession extends Notifier<VisitSessionState> {
 
     DateTime? rescheduleAt;
     DayReschedule? rescheduleToDay;
+    var rescheduleToday = false;
     if (current.triggersReschedule) {
       final now = _now();
       final time = current.rescheduleTime;
@@ -355,9 +358,11 @@ class VisitSession extends Notifier<VisitSessionState> {
         );
       } else {
         if (!current.allowsRescheduleToday) return const VisitCloseRejected();
+        rescheduleToday = true;
+        // Without a time the new stop has none (field-test-6 S4).
         rescheduleAt = time == null ? null : _today(now, time);
         final error = rescheduleAt == null
-            ? RescheduleTimeError.notLater
+            ? null
             : checkRescheduleTime(now: now, at: rescheduleAt);
         if (error != null) {
           state = state.copyWith(rescheduleError: error);
@@ -381,6 +386,7 @@ class VisitSession extends Notifier<VisitSessionState> {
             observations: observations.isNotEmpty ? observations : null,
             rescheduleAt: rescheduleAt,
             rescheduleToDay: rescheduleToDay,
+            rescheduleToday: rescheduleToday,
           );
     } catch (error) {
       if (!ref.mounted) return VisitCloseFailed(error);
@@ -405,7 +411,7 @@ class VisitSession extends Notifier<VisitSessionState> {
     }
 
     if (current.hasSales) return const VisitClosedWithSales();
-    if (rescheduleAt != null) return VisitRescheduled(rescheduleAt);
+    if (rescheduleToday) return VisitRescheduled(rescheduleAt);
     if (rescheduleToDay != null) return VisitRescheduledToDay(rescheduleToDay);
     return const VisitClosed();
   }

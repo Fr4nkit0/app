@@ -54,11 +54,14 @@ class RouteStopPusher implements EntityPusher, RejectionAware {
         continue;
       }
       final time = stop.scheduledTime;
-      if (time == null) {
+      final fromId = stop.rescheduledFromStopId;
+      // Only a same-day reschedule may go without a time (field-test-6 L4):
+      // the server puts it right after its original. A new customer's stop
+      // still needs one.
+      if (time == null && fromId == null) {
         rejections.add(LocalRejection(ids, noTime));
         continue;
       }
-      final fromId = stop.rescheduledFromStopId;
       final Json shape;
       if (fromId != null) {
         final from = await _stop(fromId);
@@ -88,8 +91,8 @@ class RouteStopPusher implements EntityPusher, RejectionAware {
           body: {
             'uuid': stopId,
             ...shape,
-            // The server takes HH:mm.
-            'scheduled_time': time.substring(0, 5),
+            // The server takes HH:mm, or null for a reschedule without one.
+            'scheduled_time': time?.substring(0, 5),
           },
         ),
       );

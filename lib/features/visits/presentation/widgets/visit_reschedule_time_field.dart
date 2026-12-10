@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/visits/domain/reschedule_time.dart';
 
-/// Picker field for the time of a reschedule: required and later today for
-/// today, optional and any time for another [day].
+/// Picker field for the time of a reschedule, optional (field-test-6 S4):
+/// later today when given for today, any time for another [day].
 class VisitRescheduleTimeField extends StatelessWidget {
   const VisitRescheduleTimeField({
     super.key,
@@ -33,16 +33,14 @@ class VisitRescheduleTimeField extends StatelessWidget {
         : '${time.hour.toString().padLeft(2, '0')}:'
               '${time.minute.toString().padLeft(2, '0')}';
     final label = clock == null
-        ? (isToday ? 'Elegir hora' : 'Sin hora')
+        ? 'Sin hora'
         : (isToday ? 'Hoy, $clock' : clock);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: InputDecorator(
         decoration: InputDecoration(
-          labelText: isToday
-              ? 'HORA DE LA NUEVA PARADA (HOY)'
-              : 'HORA (OPCIONAL)',
+          labelText: isToday ? 'HORA PARA HOY (OPCIONAL)' : 'HORA (OPCIONAL)',
           errorText: messageFor(error),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 14,

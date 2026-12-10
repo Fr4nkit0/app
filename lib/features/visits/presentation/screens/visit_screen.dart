@@ -575,10 +575,15 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         toastIcon = Icons.check_circle_rounded;
         toastColor = MarilinColors.success;
       case VisitRescheduled(:final at):
-        final time =
-            '${at.hour.toString().padLeft(2, '0')}:'
-            '${at.minute.toString().padLeft(2, '0')}';
-        toastMessage = 'Reprogramada $time · $customerName';
+        if (at == null) {
+          // Rescheduled for today without a time (field-test-6 S4).
+          toastMessage = 'Reprogramada para hoy · $customerName';
+        } else {
+          final time =
+              '${at.hour.toString().padLeft(2, '0')}:'
+              '${at.minute.toString().padLeft(2, '0')}';
+          toastMessage = 'Reprogramada $time · $customerName';
+        }
         toastIcon = Icons.calendar_today_outlined;
         toastColor = MarilinColors.brandBlue;
       case VisitRescheduledToDay(:final to):
@@ -946,9 +951,11 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    session.rescheduleDay == null
-                        ? 'Se agregará una nueva parada a la ruta de hoy a la hora elegida.'
-                        : 'Se agregará una parada a la ruta de ese día.',
+                    session.rescheduleDay != null
+                        ? 'Se agregará una parada a la ruta de ese día.'
+                        : session.rescheduleTime == null
+                        ? 'Se agregará una nueva parada a la ruta de hoy, sin hora.'
+                        : 'Se agregará una nueva parada a la ruta de hoy a la hora elegida.',
                     style: TextStyle(
                       fontSize: 12,
                       color: MarilinColors.brandBlue.withValues(alpha: 0.9),
