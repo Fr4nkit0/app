@@ -114,15 +114,15 @@ void main() {
       'day order', (tester) async {
     await pumpRoute(tester, status: StopStatus.rescheduled);
 
-    expect(find.text('PARA HOY'), findsOneWidget);
-    expect(find.text('VIERNES 11/12'), findsOneWidget);
-    expect(find.text('MARTES 15/12'), findsOneWidget);
+    expect(find.text('REPROGRAMADAS HOY'), findsOneWidget);
+    expect(find.text('PARA EL VIERNES 11/12'), findsOneWidget);
+    expect(find.text('PARA EL MARTES 15/12'), findsOneWidget);
     expect(find.text('Kiosco Norte'), findsNothing);
     expect(find.byType(RouteStopCard), findsNWidgets(4));
 
-    final today = top(tester, 'PARA HOY');
-    final friday = top(tester, 'VIERNES 11/12');
-    final tuesday = top(tester, 'MARTES 15/12');
+    final today = top(tester, 'REPROGRAMADAS HOY');
+    final friday = top(tester, 'PARA EL VIERNES 11/12');
+    final tuesday = top(tester, 'PARA EL MARTES 15/12');
     expect(today, lessThan(top(tester, 'Panadería Sol')));
     expect(top(tester, 'Panadería Sol'), lessThan(friday));
     expect(top(tester, 'Ferretería Mar'), lessThan(friday));
@@ -140,28 +140,28 @@ void main() {
     );
     expect(
       find.descendant(
-        of: find.byKey(ValueKey('route-section-${DateTime(2026, 12, 15)}')),
+        of: find.byKey(ValueKey('route-section-to-${DateTime(2026, 12, 15)}')),
         matching: find.text('1'),
       ),
       findsOneWidget,
     );
   });
 
-  testWidgets('Reprogramadas lists the stops from another day under Para hoy '
-      'in route order, pending or visited (S11)', (tester) async {
-    final monday = DateTime(2026, 12, 7);
+  testWidgets('Reprogramadas lists today first, then one section per origin '
+      'day newest first, then the other target days (S12)', (tester) async {
     await pumpRoute(
       tester,
       status: StopStatus.rescheduled,
       routeStops: [
         _stop('1', 'Kiosco Norte'),
-        _stop('6', 'Lavadero Sur', rescheduledFromDate: monday),
-        _stop('3', 'Panadería Sol', status: StopStatus.rescheduled),
+        _stop('6', 'Walter Cruz', rescheduledFromDate: DateTime(2026, 12, 8)),
+        _stop('7', 'Diego Torres', rescheduledFromDate: DateTime(2026, 12, 4)),
+        _stop('3', 'Ana Escudero', status: StopStatus.rescheduled),
         _stop(
-          '7',
-          'Taller Este',
+          '8',
+          'Andrea Zerpa',
           status: StopStatus.done,
-          rescheduledFromDate: monday,
+          rescheduledFromDate: DateTime(2026, 12, 8),
         ),
         _stop(
           '4',
@@ -169,27 +169,50 @@ void main() {
           status: StopStatus.rescheduled,
           rescheduledToDay: DayReschedule(DateTime(2026, 12, 11)),
         ),
+        _stop('5', 'Gimnasio El Milagro', rescheduledFromStopId: 'x'),
       ],
     );
 
     expect(find.text('Kiosco Norte'), findsNothing);
-    expect(find.byType(RouteStopCard), findsNWidgets(4));
+    expect(find.text('PARA HOY'), findsNothing);
+    expect(find.byType(RouteStopCard), findsNWidgets(6));
+
+    final today = top(tester, 'REPROGRAMADAS HOY');
+    final tuesday = top(tester, 'DESDE EL MARTES 8/12');
+    final friday = top(tester, 'DESDE EL VIERNES 4/12');
+    final target = top(tester, 'PARA EL VIERNES 11/12');
+
+    expect(today, lessThan(top(tester, 'Ana Escudero')));
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('route-section-today')),
-        matching: find.text('3'),
-      ),
-      findsOneWidget,
+      top(tester, 'Ana Escudero'),
+      lessThan(top(tester, 'Gimnasio El Milagro')),
     );
+    expect(top(tester, 'Gimnasio El Milagro'), lessThan(tuesday));
+    expect(tuesday, lessThan(top(tester, 'Walter Cruz')));
+    expect(top(tester, 'Walter Cruz'), lessThan(top(tester, 'Andrea Zerpa')));
+    expect(top(tester, 'Andrea Zerpa'), lessThan(friday));
+    expect(friday, lessThan(top(tester, 'Diego Torres')));
+    expect(top(tester, 'Diego Torres'), lessThan(target));
+    expect(target, lessThan(top(tester, 'Verdulería Luz')));
 
-    final today = top(tester, 'PARA HOY');
-    final friday = top(tester, 'VIERNES 11/12');
-    expect(today, lessThan(top(tester, 'Lavadero Sur')));
-    expect(top(tester, 'Lavadero Sur'), lessThan(top(tester, 'Panadería Sol')));
-    expect(top(tester, 'Panadería Sol'), lessThan(top(tester, 'Taller Este')));
-    expect(top(tester, 'Taller Este'), lessThan(friday));
+    for (final (key, count) in [
+      ('route-section-today', '2'),
+      ('route-section-from-${DateTime(2026, 12, 8)}', '2'),
+      ('route-section-from-${DateTime(2026, 12, 4)}', '1'),
+      ('route-section-to-${DateTime(2026, 12, 11)}', '1'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.text(count),
+        ),
+        findsOneWidget,
+        reason: key,
+      );
+    }
 
-    expect(find.text('Reprogramada desde el lunes 7/12'), findsNWidgets(2));
+    expect(find.text('Reprogramada desde el martes 8/12'), findsNWidgets(2));
+    expect(find.text('Reprogramada desde el viernes 4/12'), findsOneWidget);
   });
 
   testWidgets('other filters keep a plain list without sections', (
@@ -197,7 +220,7 @@ void main() {
   ) async {
     await pumpRoute(tester, status: StopStatus.pending);
 
-    expect(find.text('PARA HOY'), findsNothing);
+    expect(find.text('REPROGRAMADAS HOY'), findsNothing);
     expect(find.text('Kiosco Norte'), findsOneWidget);
   });
 

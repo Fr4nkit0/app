@@ -332,19 +332,15 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                       ),
                     )
                   else ...[
-                    // «Reprogramadas» splits today's reschedules from the
-                    // ones for another day, one section per day (S5).
+                    // «Reprogramadas» splits today's reschedules, the stops
+                    // from each other day and the ones for each other day
+                    // into sections (S5, S12).
                     if (filter.status == StopStatus.rescheduled)
                       for (final group in groupRescheduledStops(visible)) ...[
                         SliverToBoxAdapter(
                           child: RouteSectionHeader(
-                            key: ValueKey(
-                              'route-section-${group.day ?? 'today'}',
-                            ),
-                            title: switch (group.day) {
-                              final day? => formatTitleWeekdayDate(day),
-                              null => 'Para hoy',
-                            },
+                            key: ValueKey(_rescheduledSectionKey(group)),
+                            title: _rescheduledSectionTitle(group),
                             count: group.stops.length,
                           ),
                         ),
@@ -425,6 +421,25 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
     );
   }
 }
+
+/// A stable key for [group]'s header in the «Reprogramadas» list.
+String _rescheduledSectionKey(RescheduledStopGroup group) =>
+    switch (group.kind) {
+      RescheduledStopGroupKind.today => 'route-section-today',
+      RescheduledStopGroupKind.fromDay => 'route-section-from-${group.day}',
+      RescheduledStopGroupKind.toDay => 'route-section-to-${group.day}',
+    };
+
+/// The header title of [group] in the «Reprogramadas» list (S12), e.g.
+/// "Reprogramadas hoy", "Desde el martes 8/12" or "Para el viernes 11/12".
+String _rescheduledSectionTitle(RescheduledStopGroup group) =>
+    switch ((group.kind, group.day)) {
+      (RescheduledStopGroupKind.fromDay, final day?) =>
+        'Desde el ${formatWeekdayDate(day)}',
+      (RescheduledStopGroupKind.toDay, final day?) =>
+        'Para el ${formatWeekdayDate(day)}',
+      _ => 'Reprogramadas hoy',
+    };
 
 /// The timeline of [stops]: the line closes at the last one only when
 /// [isComplete], i.e. no more stops load below it.

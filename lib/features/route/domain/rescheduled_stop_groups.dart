@@ -3,41 +3,85 @@ import 'package:flutter/foundation.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 
-/// A section of the «Reprogramadas» list: the stops rescheduled for [day],
-/// or for today when [day] is null (S5).
+/// What a section of the «Reprogramadas» list holds (S5, S12).
+enum RescheduledStopGroupKind {
+  /// Same-day reschedules done today and the stops that replace them.
+  today,
+
+  /// Stops that came into today from another day; [RescheduledStopGroup.day]
+  /// is that origin day.
+  fromDay,
+
+  /// Stops rescheduled to another day; [RescheduledStopGroup.day] is that
+  /// target day.
+  toDay,
+}
+
+/// A section of the «Reprogramadas» list (S5, S12).
 @immutable
 class RescheduledStopGroup {
-  const RescheduledStopGroup({required this.day, required this.stops});
+  const RescheduledStopGroup({
+    required this.kind,
+    required this.day,
+    required this.stops,
+  }) : assert((kind == RescheduledStopGroupKind.today) == (day == null));
 
-  /// The target date (no time of day); null for today.
+  final RescheduledStopGroupKind kind;
+
+  /// The origin or target date (no time of day); null for today's.
   final DateTime? day;
 
   final List<RouteStop> stops;
 
-  bool get isToday => day == null;
+  bool get isToday => kind == RescheduledStopGroupKind.today;
 }
 
-/// Splits the stops of the «Reprogramadas» filter into sections (S5): first
-/// today's (same-day reschedules, the stops that replace them and the stops
-/// rescheduled into today from another day, S11), then one
-/// per other target day, in day order. A stop belongs to another day when
-/// it is rescheduled with a [RouteStop.rescheduledToDay]. Stops keep their
-/// order inside a section; empty sections are left out.
+/// Splits the stops of the «Reprogramadas» filter into sections, in this
+/// order (S12, decision "Hoy primero"):
+/// 1. today's: same-day reschedules and the stops that replace them;
+/// 2. one per origin day for the stops that came into today from another
+///    day ([RouteStop.isFromAnotherDay]), newest origin first;
+/// 3. one per target day for the stops rescheduled with a
+///    [RouteStop.rescheduledToDay], in day order (S5).
+/// Stops keep their order inside a section; empty sections are left out.
 List<RescheduledStopGroup> groupRescheduledStops(List<RouteStop> stops) {
   final today = <RouteStop>[];
-  final byDay = <DateTime, List<RouteStop>>{};
+  final byOrigin = <DateTime, List<RouteStop>>{};
+  final byTarget = <DateTime, List<RouteStop>>{};
   for (final stop in stops) {
     final target = stop.rescheduledToDay?.day;
+    final origin = stop.rescheduledFromDate;
     if (stop.status == StopStatus.rescheduled && target != null) {
-      final day = DateTime(target.year, target.month, target.day);
-      (byDay[day] ??= []).add(stop);
+      (byTarget[_dateOnly(target)] ??= []).add(stop);
+    } else if (stop.isFromAnotherDay && origin != null) {
+      (byOrigin[_dateOnly(origin)] ??= []).add(stop);
     } else {
       today.add(stop);
     }
   }
-  final days = byDay.keys.toList()..sort();
+  final origins = byOrigin.keys.toList()..sort((a, b) => b.compareTo(a));
+  final targets = byTarget.keys.toList()..sort();
   return [
-    if (today.isNotEmpty) RescheduledStopGroup(day: null, stops: today),
-    for (final day in days) RescheduledStopGroup(day: day, stops: byDay[day]!),
+    if (today.isNotEmpty)
+      RescheduledStopGroup(
+        kind: RescheduledStopGroupKind.today,
+        day: null,
+        stops: today,
+      ),
+    for (final day in origins)
+      RescheduledStopGroup(
+        kind: RescheduledStopGroupKind.fromDay,
+        day: day,
+        stops: byOrigin[day]!,
+      ),
+    for (final day in targets)
+      RescheduledStopGroup(
+        kind: RescheduledStopGroupKind.toDay,
+        day: day,
+        stops: byTarget[day]!,
+      ),
   ];
 }
+
+DateTime _dateOnly(DateTime value) =>
+    DateTime(value.year, value.month, value.day);

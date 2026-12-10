@@ -27,14 +27,20 @@ RouteStop _stop(
   rescheduledToDay: rescheduledToDay,
 );
 
-/// Each group as "day: ids", "today" for today's; records holding lists
-/// would compare the lists by identity.
+/// Each group as "kind day: ids", "today" for today's; records holding
+/// lists would compare the lists by identity.
 List<String> _shape(List<RescheduledStopGroup> groups) => [
   for (final g in groups)
-    '${g.day ?? 'today'}: ${[for (final s in g.stops) s.id].join(',')}',
+    '${switch (g.kind) {
+      RescheduledStopGroupKind.today => 'today',
+      RescheduledStopGroupKind.fromDay => 'from ${g.day}',
+      RescheduledStopGroupKind.toDay => 'to ${g.day}',
+    }}: ${[for (final s in g.stops) s.id].join(',')}',
 ];
 
-String _day(DateTime day, List<String> ids) => '$day: ${ids.join(',')}';
+String _day(DateTime day, List<String> ids) => 'to $day: ${ids.join(',')}';
+
+String _from(DateTime day, List<String> ids) => 'from $day: ${ids.join(',')}';
 
 String _today(List<String> ids) => 'today: ${ids.join(',')}';
 
@@ -107,8 +113,8 @@ void main() {
     ]);
   });
 
-  test('stops from another day go to today in route order, pending or '
-      'visited (S11)', () {
+  test('stops from another day get one section per origin day, after '
+      "today's and before the other target days, pending or visited (S12)", () {
     final monday = DateTime(2026, 12, 7);
     final groups = groupRescheduledStops([
       _stop(
@@ -122,8 +128,55 @@ void main() {
     ]);
 
     expect(_shape(groups), [
-      _today(['from-pending', 'same', 'from-done']),
+      _today(['same']),
+      _from(monday, ['from-pending', 'from-done']),
       _day(DateTime(2026, 12, 11), ['fri']),
+    ]);
+  });
+
+  test('origin days go newest first, grouped by date only, keeping route '
+      'order inside each (S12)', () {
+    final groups = groupRescheduledStops([
+      _stop(
+        'walter',
+        status: StopStatus.pending,
+        rescheduledFromDate: DateTime(2026, 12, 8, 9, 30),
+      ),
+      _stop(
+        'diego',
+        status: StopStatus.pending,
+        rescheduledFromDate: DateTime(2026, 12, 4),
+      ),
+      _stop('ana'),
+      _stop(
+        'andrea',
+        status: StopStatus.done,
+        rescheduledFromDate: DateTime(2026, 12, 8, 17),
+      ),
+      _stop('gym', status: StopStatus.pending, rescheduledFromStopId: 'x'),
+    ]);
+
+    expect(_shape(groups), [
+      _today(['ana', 'gym']),
+      _from(DateTime(2026, 12, 8), ['walter', 'andrea']),
+      _from(DateTime(2026, 12, 4), ['diego']),
+    ]);
+    expect(groups.first.isToday, isTrue);
+    expect(groups.first.day, isNull);
+  });
+
+  test('a stop from another day rescheduled again to another day goes to '
+      'that target day', () {
+    final groups = groupRescheduledStops([
+      _stop(
+        'again',
+        rescheduledFromDate: DateTime(2026, 12, 8),
+        rescheduledToDay: DayReschedule(DateTime(2026, 12, 11)),
+      ),
+    ]);
+
+    expect(_shape(groups), [
+      _day(DateTime(2026, 12, 11), ['again']),
     ]);
   });
 }
