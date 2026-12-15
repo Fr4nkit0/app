@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/widgets/marilin_logo.dart';
 import 'package:app/features/auth/auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -94,6 +95,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const Center(child: MarilinLogo()),
+                    const SizedBox(height: 28),
                     Text(
                       'Iniciar sesión',
                       style: theme.textTheme.headlineMedium?.copyWith(

@@ -1,4 +1,5 @@
 import 'package:app/core/network/dio_client.dart';
+import 'package:app/core/widgets/marilin_logo.dart';
 import 'package:app/features/auth/login_screen.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -162,5 +163,18 @@ void main() {
     );
     expect(find.bySemanticsLabel(RegExp('Error al iniciar')), findsNothing);
     semantics.dispose();
+  });
+
+  testWidgets('shows the Marilin logo above the title', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MarilinLogo), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.byType(MarilinLogo)).dy,
+      lessThan(tester.getTopLeft(find.text('Iniciar sesión')).dy),
+    );
   });
 }
