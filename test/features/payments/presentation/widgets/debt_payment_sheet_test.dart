@@ -7,7 +7,10 @@ import 'package:app/features/payments/presentation/widgets/debt_payment_sheet.da
 PaymentSplit? _result;
 bool _closed = false;
 
-Future<void> _open(WidgetTester tester) async {
+Future<void> _open(
+  WidgetTester tester, {
+  bool mercadoPagoAvailable = false,
+}) async {
   _result = null;
   _closed = false;
   tester.view.physicalSize = const Size(900, 1800);
@@ -24,7 +27,10 @@ Future<void> _open(WidgetTester tester) async {
                 context: context,
                 isScrollControlled: true,
                 useSafeArea: true,
-                builder: (_) => const DebtPaymentSheet(totalDebt: 1000),
+                builder: (_) => DebtPaymentSheet(
+                  totalDebt: 1000,
+                  mercadoPagoAvailable: mercadoPagoAvailable,
+                ),
               );
               _closed = true;
             },
@@ -44,6 +50,8 @@ Future<void> _select(WidgetTester tester, String method) async {
 }
 
 Finder _payFull() => find.widgetWithText(FilledButton, 'Pagar deuda completa');
+Finder _qr() =>
+    find.widgetWithText(OutlinedButton, 'Cobrar con QR de Mercado Pago');
 Finder _register() =>
     find.widgetWithText(OutlinedButton, 'Registrar monto ingresado');
 
@@ -133,5 +141,112 @@ void main() {
     for (final text in tester.widgetList<Text>(find.byType(Text))) {
       expect(emoji.hasMatch(text.data ?? ''), isFalse, reason: text.data);
     }
+  });
+
+  group('Mercado Pago QR (S2, S3)', () {
+    testWidgets('is not offered when Mercado Pago is not available', (
+      tester,
+    ) async {
+      await _open(tester);
+      for (final method in ['Efectivo', 'Transferencia', 'Mixto']) {
+        await _select(tester, method);
+        expect(_qr(), findsNothing, reason: method);
+      }
+    });
+
+    testWidgets('is offered with Transferencia and Mixto only', (tester) async {
+      await _open(tester, mercadoPagoAvailable: true);
+      expect(_qr(), findsNothing);
+
+      await _select(tester, 'Efectivo');
+      expect(_qr(), findsNothing);
+      await _select(tester, 'Transferencia');
+      expect(_qr(), findsOneWidget);
+      await _select(tester, 'Mixto');
+      expect(_qr(), findsOneWidget);
+    });
+
+    testWidgets('the manual buttons stay with the QR (S3)', (tester) async {
+      await _open(tester, mercadoPagoAvailable: true);
+      await _select(tester, 'Transferencia');
+
+      expect(_payFull(), findsOneWidget);
+      expect(_register(), findsOneWidget);
+      await tester.tap(_payFull());
+      await tester.pumpAndSettle();
+
+      expect(_result, const PaymentSplit(transfer: 1000));
+      expect(_result, isNot(isA<QrPaymentSplit>()));
+    });
+
+    testWidgets('Transferencia with no amount charges the whole debt', (
+      tester,
+    ) async {
+      await _open(tester, mercadoPagoAvailable: true);
+      await _select(tester, 'Transferencia');
+      await tester.tap(_qr());
+      await tester.pumpAndSettle();
+
+      expect(_result, isA<QrPaymentSplit>());
+      expect(_result, const PaymentSplit(transfer: 1000));
+    });
+
+    testWidgets('Transferencia charges the typed amount', (tester) async {
+      await _open(tester, mercadoPagoAvailable: true);
+      await _select(tester, 'Transferencia');
+      await tester.enterText(find.byType(TextField), '300');
+      await tester.pump();
+      await tester.tap(_qr());
+      await tester.pumpAndSettle();
+
+      expect(_result, isA<QrPaymentSplit>());
+      expect(_result, const PaymentSplit(transfer: 300));
+    });
+
+    testWidgets('Transferencia above the debt cannot be charged', (
+      tester,
+    ) async {
+      await _open(tester, mercadoPagoAvailable: true);
+      await _select(tester, 'Transferencia');
+      await tester.enterText(find.byType(TextField), '1200');
+      await tester.pump();
+
+      expect(tester.widget<OutlinedButton>(_qr()).onPressed, isNull);
+    });
+
+    testWidgets('Mixto charges the transfer part and keeps the cash part', (
+      tester,
+    ) async {
+      await _open(tester, mercadoPagoAvailable: true);
+      await _select(tester, 'Mixto');
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), '600');
+      await tester.enterText(fields.at(1), '300');
+      await tester.pump();
+      await tester.tap(_qr());
+      await tester.pumpAndSettle();
+
+      expect(_result, isA<QrPaymentSplit>());
+      expect(_result, const PaymentSplit(cash: 600, transfer: 300));
+    });
+
+    testWidgets('Mixto needs a transfer part within the debt', (tester) async {
+      await _open(tester, mercadoPagoAvailable: true);
+      await _select(tester, 'Mixto');
+      final fields = find.byType(TextField);
+      expect(tester.widget<OutlinedButton>(_qr()).onPressed, isNull);
+
+      await tester.enterText(fields.at(0), '600');
+      await tester.pump();
+      expect(tester.widget<OutlinedButton>(_qr()).onPressed, isNull);
+
+      await tester.enterText(fields.at(1), '500');
+      await tester.pump();
+      expect(tester.widget<OutlinedButton>(_qr()).onPressed, isNull);
+
+      await tester.enterText(fields.at(1), '400');
+      await tester.pump();
+      expect(tester.widget<OutlinedButton>(_qr()).onPressed, isNotNull);
+    });
   });
 }
