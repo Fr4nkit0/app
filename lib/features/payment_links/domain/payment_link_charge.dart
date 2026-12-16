@@ -31,6 +31,11 @@ class PaymentLinkRequest {
   final String? saleId;
 
   final int? amount;
+
+  /// The same [amount] charged to the customer's account, tied to no sale:
+  /// what a sale the server does not have yet falls back to (S11).
+  PaymentLinkRequest get onAccount =>
+      PaymentLinkRequest.balance(customerId: customerId, amount: amount!);
 }
 
 /// Where the charge of a [PaymentLinkRequest] stands.
@@ -97,6 +102,11 @@ class PaymentLinkCharge {
 
   final PaymentLinkRequest request;
   final Duration pollEvery;
+
+  /// What the current link charges: [request], or its
+  /// [PaymentLinkRequest.onAccount] when the sale could not be charged
+  /// (S11). The paid payment is stored as this one says.
+  late PaymentLinkRequest _charged = request;
 
   final PaymentLinksRemote _remote;
   final Future<int?> Function(String customerId) _serverCustomerId;
@@ -181,25 +191,42 @@ class PaymentLinkCharge {
         serverCustomerId ?? await _serverCustomerId(request.customerId);
     if (customerId == null) throw const PaymentLinkNotSynced();
 
-    Future<PaymentLink> create() => request.saleId == null
-        ? _remote.create(
-            serverCustomerId: customerId,
-            purpose: PaymentLinkPurpose.balance,
-            amount: request.amount,
-          )
-        : _remote.create(
-            serverCustomerId: customerId,
-            purpose: PaymentLinkPurpose.sale,
-            saleUuid: request.saleId,
-          );
+    _charged = request;
+    if (request.saleId == null) {
+      return _remote.create(
+        serverCustomerId: customerId,
+        purpose: PaymentLinkPurpose.balance,
+        amount: request.amount,
+      );
+    }
+
+    Future<PaymentLink> createForSale() => _remote.create(
+      serverCustomerId: customerId,
+      purpose: PaymentLinkPurpose.sale,
+      saleUuid: request.saleId,
+    );
 
     try {
-      return await create();
+      return await createForSale();
     } on PaymentLinkSaleNotSynced {
       // The sale is still on the device: push it and ask once more (S8).
       await _pushPending();
-      return create();
     }
+    try {
+      return await createForSale();
+    } on PaymentLinkSaleNotSynced {
+      // The push holds the sale back until its visit closes: charge the
+      // same amount on the customer's account instead (S11). The debt
+      // goes down all the same; the payment is tied to no sale.
+      if (request.amount == null) rethrow;
+    }
+    final link = await _remote.create(
+      serverCustomerId: customerId,
+      purpose: PaymentLinkPurpose.free,
+      amount: request.amount,
+    );
+    _charged = request.onAccount;
+    return link;
   }
 
   void _follow() {
@@ -229,7 +256,7 @@ class PaymentLinkCharge {
     final payment = link.payment;
     if (link.status == PaymentLinkStatus.paid && payment != null) {
       // A failed store keeps the following: the next look stores it.
-      await _storePaid(request, payment);
+      await _storePaid(_charged, payment);
       _timer?.cancel();
       _set(PaymentLinkPaid(link, payment));
       return;

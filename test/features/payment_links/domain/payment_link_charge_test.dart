@@ -137,7 +137,8 @@ void main() {
     expect(charge.state.value, isA<PaymentLinkOpen>());
   });
 
-  test('a sale still not synced after the push fails (S8)', () async {
+  test('a sale without its expected amount still not synced after the '
+      'push fails (S8)', () async {
     remote.creates
       ..add(const PaymentLinkSaleNotSynced())
       ..add(const PaymentLinkSaleNotSynced());
@@ -147,8 +148,97 @@ void main() {
     await charge.start();
 
     expect(pushes, 1);
+    expect(remote.createCalls, hasLength(2));
     final state = charge.state.value as PaymentLinkCreationFailed;
     expect(state.failure, isA<PaymentLinkSaleNotSynced>());
+  });
+
+  group('a sale the push holds back (its visit is still open, S11)', () {
+    const heldSale = PaymentLinkRequest.sale(
+      customerId: 'c-1',
+      saleId: 'sale-1',
+      amount: 5400,
+    );
+
+    test('charges its amount on account with a FREE link', () async {
+      remote.creates
+        ..add(const PaymentLinkSaleNotSynced())
+        ..add(const PaymentLinkSaleNotSynced())
+        ..add(_link(PaymentLinkStatus.pending));
+      final charge = chargeOf(heldSale);
+      addTearDown(charge.dispose);
+
+      await charge.start();
+
+      expect(pushes, 1);
+      expect(remote.createCalls, [
+        {
+          'customer': 29,
+          'purpose': PaymentLinkPurpose.sale,
+          'sale': 'sale-1',
+          'amount': null,
+        },
+        {
+          'customer': 29,
+          'purpose': PaymentLinkPurpose.sale,
+          'sale': 'sale-1',
+          'amount': null,
+        },
+        {
+          'customer': 29,
+          'purpose': PaymentLinkPurpose.free,
+          'sale': null,
+          'amount': 5400,
+        },
+      ]);
+      expect(charge.state.value, isA<PaymentLinkOpen>());
+    });
+
+    test('its payment is stored on account, not on the sale', () {
+      fakeAsync((async) {
+        remote.creates
+          ..add(const PaymentLinkSaleNotSynced())
+          ..add(const PaymentLinkSaleNotSynced())
+          ..add(_link(PaymentLinkStatus.pending));
+        remote.fetches.add(_link(PaymentLinkStatus.paid, payment: _payment));
+        final charge = chargeOf(heldSale)..start();
+        async.flushMicrotasks();
+
+        async.elapse(const Duration(seconds: 4));
+
+        expect(charge.state.value, isA<PaymentLinkPaid>());
+        final storedRequest = stored.single.$1;
+        expect(storedRequest.customerId, 'c-1');
+        expect(storedRequest.saleId, isNull);
+        expect(storedRequest.amount, 5400);
+        charge.dispose();
+      });
+    });
+
+    test('a FREE link that fails is reported as it is', () async {
+      remote.creates
+        ..add(const PaymentLinkSaleNotSynced())
+        ..add(const PaymentLinkSaleNotSynced())
+        ..add(const PaymentLinkDisabled());
+      final charge = chargeOf(heldSale);
+      addTearDown(charge.dispose);
+
+      await charge.start();
+
+      final state = charge.state.value as PaymentLinkCreationFailed;
+      expect(state.failure, isA<PaymentLinkDisabled>());
+    });
+
+    test('a sale the server already has keeps its SALE link', () async {
+      remote.creates.add(_link(PaymentLinkStatus.pending));
+      final charge = chargeOf(heldSale);
+      addTearDown(charge.dispose);
+
+      await charge.start();
+
+      expect(remote.createCalls.single['purpose'], PaymentLinkPurpose.sale);
+      expect(pushes, 0);
+    });
   });
 
   test('a customer without a server id is pushed first; still without '
