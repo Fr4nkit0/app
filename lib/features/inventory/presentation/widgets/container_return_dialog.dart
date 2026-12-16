@@ -3,11 +3,6 @@ import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/domain/return_locks.dart';
 
-/// The catalog carries no icon: types alternate the jug and bottle icons in
-/// catalog order.
-IconData containerTypeIcon(int position) =>
-    position.isEven ? Icons.water_drop_outlined : Icons.local_drink_outlined;
-
 /// Asks how many containers of each type the customer hands back; only the
 /// types the customer holds (custody above 0) are listed, the skeleton
 /// ([ContainerType.skeletonCode]) included, each from 0 up to the

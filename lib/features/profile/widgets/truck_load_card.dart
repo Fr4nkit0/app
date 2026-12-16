@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/widgets/product_glyph.dart';
 import 'package:app/features/inventory/domain/models/truck_skeletons.dart';
 import 'package:app/features/products/domain/models/product.dart';
 import 'package:app/features/profile/models/truck_rental_stock.dart';
@@ -55,12 +56,14 @@ class TruckLoadCard extends StatelessWidget {
           key: const ValueKey('truck-load-skeletons'),
           label: 'Esqueleto',
           truck: skeletons,
+          glyph: ProductGlyph.crate,
         ),
       for (final rental in shownRentals)
         _ContainerRow(
           key: ValueKey('truck-load-rental-${rental.containerType}'),
           label: rental.label,
           truck: rental.truck,
+          glyph: ProductGlyph.rental,
           caption: 'Alquileres disponibles',
         ),
     ];
@@ -116,9 +119,13 @@ class _TruckLoadRow extends StatelessWidget {
               color: tokens.brandBlue.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
-              Icons.water_drop_rounded,
-              size: 20,
+            alignment: Alignment.center,
+            child: ProductGlyphIcon(
+              ProductGlyph.resolve(
+                code: product.containerType,
+                label: product.name,
+              ),
+              size: 22,
               color: tokens.brandBlue,
             ),
           ),
@@ -170,10 +177,12 @@ class _ContainerRow extends StatelessWidget {
     super.key,
     required this.label,
     required this.truck,
+    required this.glyph,
     this.caption,
   });
 
   final String label;
+  final ProductGlyph glyph;
   final TruckContainers truck;
 
   /// What the big number counts, under it; none for the skeletons.
@@ -208,11 +217,8 @@ class _ContainerRow extends StatelessWidget {
               color: tokens.brandBlue.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
-              Icons.inventory_2_outlined,
-              size: 20,
-              color: tokens.brandBlue,
-            ),
+            alignment: Alignment.center,
+            child: ProductGlyphIcon(glyph, size: 22, color: tokens.brandBlue),
           ),
           const SizedBox(width: 12),
           Expanded(
