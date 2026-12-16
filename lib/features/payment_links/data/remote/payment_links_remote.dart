@@ -118,11 +118,16 @@ class DioPaymentLinksRemote implements PaymentLinksRemote {
       amount: _pesos(json['amount']),
       status: status,
       expiresAt: expiresAt is String ? DateTime.parse(expiresAt) : null,
-      payment: payment is Map ? _paymentOf(payment) : null,
+      payment: payment is Map
+          ? _paymentOf(payment, customerBalance: json['customer_balance'])
+          : null,
     );
   }
 
-  static PaidLinkPayment _paymentOf(Map<dynamic, dynamic> json) {
+  static PaidLinkPayment _paymentOf(
+    Map<dynamic, dynamic> json, {
+    Object? customerBalance,
+  }) {
     final transferDate = json['transfer_date'];
     return PaidLinkPayment(
       serverId: json['id'] as int,
@@ -132,6 +137,7 @@ class DioPaymentLinksRemote implements PaymentLinksRemote {
           ? _dayOf(DateTime.parse(transferDate))
           : null,
       needsReview: json['needs_review'] == true,
+      customerBalance: customerBalance == null ? null : _pesos(customerBalance),
     );
   }
 

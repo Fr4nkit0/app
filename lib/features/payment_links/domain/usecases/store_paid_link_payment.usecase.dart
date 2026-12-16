@@ -23,8 +23,8 @@ class StorePaidLinkPaymentUseCase {
   final TransactionRunner _transaction;
   final String Function() _newId;
 
-  /// Writes [payment], its ledger entry and the lowered balance in one
-  /// unit of work; never queues it for push. A payment already on the
+  /// Writes [payment], its ledger entry and the customer's balance as the
+  /// server reports it in one unit of work; never queues it for push. A payment already on the
   /// device by its server id (stored by an earlier look, or downloaded) is
   /// left as it is.
   Future<void> execute(PaymentLinkRequest request, PaidLinkPayment payment) =>
@@ -42,6 +42,7 @@ class StorePaidLinkPaymentUseCase {
             transferDate: transferDate == null
                 ? null
                 : TransferDate.dayOf(transferDate),
+            customerBalance: payment.customerBalance,
           ),
         );
       });

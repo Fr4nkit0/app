@@ -116,15 +116,34 @@ class PaymentLinkCharge {
   /// [PaymentLinkCreationFailed].
   Future<void> start() async {
     _set(const PaymentLinkCreating());
+    final PaymentLink link;
     try {
-      final link = await _create();
-      await _take(link);
-      if (_state.value is! PaymentLinkPaid) _follow();
+      link = await _create();
     } on PaymentLinkFailure catch (failure) {
       _set(PaymentLinkCreationFailed(failure));
+      return;
     } catch (_) {
       _set(const PaymentLinkCreationFailed(PaymentLinkUnavailable()));
+      return;
     }
+    try {
+      await _take(link);
+    } catch (_) {
+      // Paid already and its payment could not be stored: the link exists,
+      // so it is followed and the next look stores it.
+      _set(
+        PaymentLinkOpen(
+          PaymentLink(
+            uuid: link.uuid,
+            initPoint: link.initPoint,
+            amount: link.amount,
+            status: PaymentLinkStatus.pending,
+            expiresAt: link.expiresAt,
+          ),
+        ),
+      );
+    }
+    if (_state.value is! PaymentLinkPaid) _follow();
   }
 
   /// Cancels the link on the server. A link that is no longer waiting, or

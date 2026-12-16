@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:app/core/network/dio_client.dart';
@@ -50,7 +52,11 @@ final paymentLinkChargeFactoryProvider =
         remote: remote,
         serverCustomerId: repository.serverCustomerId,
         pushPending: pushPending,
-        storePaid: store.execute,
+        storePaid: (request, payment) async {
+          await store.execute(request, payment);
+          // The server did not say the balance: a download brings it.
+          if (payment.customerBalance == null) unawaited(pushPending());
+        },
       );
     });
 

@@ -259,6 +259,36 @@ void main() {
     expect(stored, hasLength(1));
   });
 
+  test('a link created already paid whose payment cannot be stored is '
+      'followed, not asked again', () {
+    fakeAsync((async) {
+      remote.creates.add(_link(PaymentLinkStatus.paid, payment: _payment));
+      remote.fetches.add(_link(PaymentLinkStatus.paid, payment: _payment));
+      var failing = true;
+      final charge = PaymentLinkCharge(
+        request: balance,
+        remote: remote,
+        serverCustomerId: (_) async => 29,
+        pushPending: () async {},
+        storePaid: (request, payment) async {
+          if (failing) throw StateError('disk full');
+          stored.add((request, payment));
+        },
+      )..start();
+      async.flushMicrotasks();
+
+      expect(charge.state.value, isA<PaymentLinkOpen>());
+
+      failing = false;
+      async.elapse(const Duration(seconds: 4));
+
+      expect(charge.state.value, isA<PaymentLinkPaid>());
+      expect(stored, hasLength(1));
+      expect(remote.createCalls, hasLength(1));
+      charge.dispose();
+    });
+  });
+
   test('cancel cancels the waiting link on the server (S6)', () async {
     remote.creates.add(_link(PaymentLinkStatus.pending));
     final charge = chargeOf(balance);

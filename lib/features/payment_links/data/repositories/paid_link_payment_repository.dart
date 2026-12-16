@@ -16,6 +16,7 @@ class PaidLinkPaymentRecord {
     required this.paidAt,
     this.saleId,
     this.transferDate,
+    this.customerBalance,
   });
 
   /// New local id of the payment.
@@ -36,6 +37,10 @@ class PaidLinkPaymentRecord {
 
   /// The day the transfer was made, at local midnight.
   final DateTime? transferDate;
+
+  /// The customer's balance on the server with this payment counted; null
+  /// when the server did not say.
+  final int? customerBalance;
 }
 
 /// Reads and writes what a Mercado Pago payment link needs on the device
@@ -50,8 +55,11 @@ abstract class PaidLinkPaymentRepository {
   Future<bool> hasPayment(int serverId);
 
   /// Writes [record] as a confirmed TRANSFER payment with its ledger entry
-  /// and lowers the customer balance by its amount. Nothing is queued for
-  /// push: the server already holds the payment.
+  /// and sets the customer balance to the server's one
+  /// ([PaidLinkPaymentRecord.customerBalance]) plus what is still pending
+  /// on the device. Without it the balance is left as it is: the next
+  /// download brings it. Nothing is queued for push: the server already
+  /// holds the payment.
   Future<void> store(PaidLinkPaymentRecord record);
 }
 
@@ -110,12 +118,13 @@ class DriftPaidLinkPaymentRepository implements PaidLinkPaymentRepository {
             description: const Value('Payment recorded'),
           ),
         );
-    // Unlike a downloaded payment, the local balance does not count it yet;
-    // the next download brings the server's balance, which does.
-    await _account.post(
-      record.customerId,
-      -record.amount,
-      lastEntryId: entryId,
-    );
+    // Never subtracted here: a download that ran since the payment was
+    // approved already counts it, and subtracting again would leave the
+    // customer with credit they do not have. The server's balance is the
+    // same whichever came first.
+    final customerBalance = record.customerBalance;
+    if (customerBalance != null) {
+      await _account.reconcile(record.customerId, customerBalance);
+    }
   }
 }

@@ -43,6 +43,7 @@ class PaidLinkPayment {
     required this.paidAt,
     this.transferDate,
     this.needsReview = false,
+    this.customerBalance,
   });
 
   final int serverId;
@@ -59,6 +60,10 @@ class PaidLinkPayment {
   /// The office has to look at it: another amount, or a link that was no
   /// longer valid (L6).
   final bool needsReview;
+
+  /// The customer's balance on the server once this payment counted, in
+  /// whole pesos; null when the server does not say.
+  final int? customerBalance;
 }
 
 /// A Mercado Pago checkout link the server created for a customer (S5).

@@ -102,12 +102,13 @@ void main() {
     });
 
     test('403 MERCADOPAGO_DISABLED is PaymentLinkDisabled (S8)', () {
-      final remote = remoteFailing(403, {
-        'error_code': 'MERCADOPAGO_DISABLED',
-      });
+      final remote = remoteFailing(403, {'error_code': 'MERCADOPAGO_DISABLED'});
 
       expect(
-        remote.create(serverCustomerId: 29, purpose: PaymentLinkPurpose.balance),
+        remote.create(
+          serverCustomerId: 29,
+          purpose: PaymentLinkPurpose.balance,
+        ),
         throwsA(isA<PaymentLinkDisabled>()),
       );
     });
@@ -142,7 +143,10 @@ void main() {
       );
 
       expect(
-        remote.create(serverCustomerId: 29, purpose: PaymentLinkPurpose.balance),
+        remote.create(
+          serverCustomerId: 29,
+          purpose: PaymentLinkPurpose.balance,
+        ),
         throwsA(isA<PaymentLinkOffline>()),
       );
     });
@@ -151,7 +155,10 @@ void main() {
       final remote = remoteFailing(500, {'message': 'boom'});
 
       expect(
-        remote.create(serverCustomerId: 29, purpose: PaymentLinkPurpose.balance),
+        remote.create(
+          serverCustomerId: 29,
+          purpose: PaymentLinkPurpose.balance,
+        ),
         throwsA(isA<PaymentLinkUnavailable>()),
       );
     });
@@ -168,7 +175,10 @@ void main() {
       );
 
       expect(
-        remote.create(serverCustomerId: 29, purpose: PaymentLinkPurpose.balance),
+        remote.create(
+          serverCustomerId: 29,
+          purpose: PaymentLinkPurpose.balance,
+        ),
         throwsA(isA<PaymentLinkUnavailable>()),
       );
     });
@@ -209,6 +219,29 @@ void main() {
       expect(payment.paidAt, DateTime.utc(2026, 12, 16, 13, 5));
       expect(payment.transferDate, DateTime(2026, 12, 16));
       expect(payment.needsReview, isTrue);
+      expect(payment.customerBalance, isNull);
+    });
+
+    test('reads the customer balance of a paid link', () async {
+      final remote = remoteAnswering(
+        (_) => FakeHttpAdapter.json(200, {
+          'data': {
+            ..._link(
+              status: 'PAID',
+              payment: {
+                'id': 901,
+                'amount': '5400.00',
+                'paid_at': '2026-12-16T13:05:00Z',
+              },
+            ),
+            'customer_balance': '754200.00',
+          },
+        }),
+      );
+
+      final link = await remote.fetch('link-1');
+
+      expect(link.payment!.customerBalance, 754200);
     });
 
     test('reads every status; an unknown one is pending', () async {
