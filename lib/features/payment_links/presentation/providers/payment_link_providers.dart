@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:app/core/network/dio_client.dart';
+import 'package:app/core/providers/feature_flags_provider.dart';
+import 'package:app/core/providers/online_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/payment_links/data/remote/payment_links_remote.dart';
@@ -51,3 +53,12 @@ final paymentLinkChargeFactoryProvider =
         storePaid: store.execute,
       );
     });
+
+/// Whether a transfer can be charged with a Mercado Pago QR now (S2, S9):
+/// [mercadoPagoLinksEnabledProvider] on and the device online, checked
+/// once while it is watched. Without the flag the network is not asked.
+final mercadoPagoAvailableProvider = FutureProvider.autoDispose<bool>(
+  (ref) async =>
+      ref.watch(mercadoPagoLinksEnabledProvider) &&
+      await ref.watch(isOnlineProvider)(),
+);

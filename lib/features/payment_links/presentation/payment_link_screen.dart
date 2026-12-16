@@ -34,13 +34,21 @@ class PaymentLinkScreen extends ConsumerStatefulWidget {
     required PaymentLinkRequest request,
     required String customerName,
   }) async =>
-      await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) =>
-              PaymentLinkScreen(request: request, customerName: customerName),
-        ),
-      ) ??
+      await Navigator.of(
+        context,
+      ).push<bool>(route(request: request, customerName: customerName)) ??
       false;
+
+  /// The route of the screen for [request], for a caller that pushes it on
+  /// a navigator it kept (its own context may be gone by then); it pops
+  /// `true` when the link was paid.
+  static Route<bool> route({
+    required PaymentLinkRequest request,
+    required String customerName,
+  }) => MaterialPageRoute<bool>(
+    builder: (_) =>
+        PaymentLinkScreen(request: request, customerName: customerName),
+  );
 
   @override
   ConsumerState<PaymentLinkScreen> createState() => _PaymentLinkScreenState();
