@@ -64,6 +64,19 @@ final driverExpensesEnabledProvider = Provider<bool>(
   (ref) => driverExpensesEnabled,
 );
 
+/// `--dart-define=MERCADOPAGO_LINKS=true` turns on
+/// [mercadoPagoLinksEnabledProvider].
+const bool mercadoPagoLinksEnabled = bool.fromEnvironment('MERCADOPAGO_LINKS');
+
+/// Whether a transfer can be charged with a Mercado Pago QR (a payment
+/// link the server creates) instead of being recorded by hand. Off by
+/// default in every build until the server that creates the links is in
+/// production; only `--dart-define=MERCADOPAGO_LINKS=true` turns it on.
+/// Off, nothing changes in the app. Tests override it.
+final mercadoPagoLinksEnabledProvider = Provider<bool>(
+  (ref) => mercadoPagoLinksEnabled,
+);
+
 /// `--dart-define=RENTAL_PREPAYMENTS=true` turns on
 /// [rentalPrepaymentsEnabledProvider].
 const bool rentalPrepaymentsEnabled = bool.fromEnvironment(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/presentation/failure_message.dart';
 import 'package:flutter/material.dart';
@@ -24,6 +26,9 @@ import 'package:app/features/inventory/presentation/widgets/skeleton_exchange.da
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/providers/feature_flags_provider.dart';
+import 'package:app/features/payment_links/domain/payment_link_charge.dart';
+import 'package:app/features/payment_links/presentation/payment_link_screen.dart';
+import 'package:app/features/payment_links/presentation/providers/payment_link_providers.dart';
 import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/payments/presentation/widgets/amount_field.dart';
@@ -35,9 +40,22 @@ import 'package:app/features/sales/presentation/widgets/received_breakdown_note.
 class SaleStep3Screen extends ConsumerWidget {
   const SaleStep3Screen({super.key});
 
+  static const chargeTransferByQrKey = Key('sale-step3-charge-transfer-by-qr');
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = ref.watch(saleDraftProvider);
+    // The Mercado Pago QR is offered only with the flag on and the device
+    // online, checked when the step opens (S2); until then, not offered.
+    final mercadoPagoAvailable =
+        ref.watch(mercadoPagoAvailableProvider).value ?? false;
+    // Not available (anymore): the transfer goes by hand, as without the QR.
+    ref.listen(mercadoPagoAvailableProvider, (_, next) {
+      if (next.value == false &&
+          ref.read(saleDraftProvider).chargeTransferByQr) {
+        ref.read(saleDraftProvider.notifier).setChargeTransferByQr(false);
+      }
+    });
     // Every unit from the units in favor: a rental delivery, with no payment
     // method (S1).
     final isRentalDelivery = ref.watch(saleIsRentalDeliveryProvider);
@@ -112,6 +130,13 @@ class SaleStep3Screen extends ConsumerWidget {
                                   const SizedBox(height: 10),
                                   _PaymentGrid(draft: draft),
                                   const SizedBox(height: 12),
+                                  if (mercadoPagoAvailable)
+                                    _QrTransferSection(
+                                      draft: draft,
+                                      onChanged: ref
+                                          .read(saleDraftProvider.notifier)
+                                          .setChargeTransferByQr,
+                                    ),
                                   _CollectedAmountSection(
                                     draft: draft,
                                     balance: balance,
@@ -123,7 +148,8 @@ class SaleStep3Screen extends ConsumerWidget {
                                   ),
                                   // Live remaining indicator
                                   if (draft.paymentMethod ==
-                                      PaymentMethod.mixed)
+                                          PaymentMethod.mixed &&
+                                      !draft.chargesTransferByQr)
                                     _RemainingIndicator(
                                       draft: draft,
                                       balance: balance,
@@ -441,7 +467,10 @@ class _CollectedAmountSection extends ConsumerWidget {
     final method = draft.paymentMethod;
     final collects =
         method == PaymentMethod.cash || method == PaymentMethod.transfer;
-    if (!collects || draft.amountDue == 0) return const SizedBox.shrink();
+    // By QR the transfer charges exactly the amount due (S10).
+    if (!collects || draft.amountDue == 0 || draft.chargesTransferByQr) {
+      return const SizedBox.shrink();
+    }
     final owed = balance > 0 ? balance : 0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -462,7 +491,8 @@ class _CollectedAmountSection extends ConsumerWidget {
 // ─── "Fecha de la transferencia" (S1, #15) ────────────────────────────────────
 
 /// The day the transfer part was made or notified, set to today; only with
-/// [transferDateEnabledProvider] on and a transfer or mixed payment.
+/// [transferDateEnabledProvider] on and a transfer or mixed payment recorded
+/// by hand: a transfer by QR gets its day from Mercado Pago.
 class _TransferDateSection extends ConsumerWidget {
   const _TransferDateSection({required this.draft});
 
@@ -473,7 +503,9 @@ class _TransferDateSection extends ConsumerWidget {
     final method = draft.paymentMethod;
     final hasTransfer =
         method == PaymentMethod.transfer || method == PaymentMethod.mixed;
-    if (!ref.watch(transferDateEnabledProvider) || !hasTransfer) {
+    if (!ref.watch(transferDateEnabledProvider) ||
+        !hasTransfer ||
+        draft.chargesTransferByQr) {
       return const SizedBox.shrink();
     }
     final today = ref.watch(clockProvider)();
@@ -483,6 +515,57 @@ class _TransferDateSection extends ConsumerWidget {
         value: draft.transferDate ?? TransferDate.dayOf(today),
         today: today,
         onChanged: ref.read(saleDraftProvider.notifier).setTransferDate,
+      ),
+    );
+  }
+}
+
+// ─── "Cobrar la transferencia con QR de Mercado Pago" (S2, S3, S4) ──────────
+
+/// The driver's choice to charge the transfer part with a Mercado Pago QR
+/// instead of recording it by hand; only for a transfer or mixed payment.
+/// On, it says what the QR charges, which stays as debt until it is paid.
+class _QrTransferSection extends StatelessWidget {
+  const _QrTransferSection({required this.draft, required this.onChanged});
+
+  final SaleDraftState draft;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final method = draft.paymentMethod;
+    if (method != PaymentMethod.transfer && method != PaymentMethod.mixed) {
+      return const SizedBox.shrink();
+    }
+    final on = draft.chargesTransferByQr;
+    final amount = draft.qrAmount;
+    final String? note;
+    if (!on) {
+      note = null;
+    } else if (amount > 0) {
+      note = 'Por QR: ${formatMoney(amount)}. Queda fiado hasta que pague.';
+    } else if (draft.qrCashPart > 0) {
+      note = 'El efectivo cubre la venta: no queda nada para el QR.';
+    } else {
+      note = 'No queda nada para cobrar por QR.';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SwitchListTile(
+        key: SaleStep3Screen.chargeTransferByQrKey,
+        contentPadding: EdgeInsets.zero,
+        secondary: const Icon(Icons.qr_code_2_rounded),
+        title: const Text('Cobrar la transferencia con QR de Mercado Pago'),
+        subtitle: note == null
+            ? null
+            : Text(
+                note,
+                style: amount > 0
+                    ? null
+                    : TextStyle(color: context.marilin.destructive),
+              ),
+        value: on,
+        onChanged: onChanged,
       ),
     );
   }
@@ -747,6 +830,8 @@ class _MixedAmountsSectionState extends ConsumerState<_MixedAmountsSection> {
   @override
   Widget build(BuildContext context) {
     final isMixed = widget.draft.paymentMethod == PaymentMethod.mixed;
+    // By QR only the cash part is typed: the QR charges the rest (S10).
+    final byQr = widget.draft.chargesTransferByQr;
     final primary = Theme.of(context).extension<SalesTokens>()!.primary;
 
     return AnimatedSize(
@@ -762,34 +847,38 @@ class _MixedAmountsSectionState extends ConsumerState<_MixedAmountsSection> {
                   // What beyond the sale pays (S6).
                   if (widget.balance > 0) OwedDebtNote(owed: widget.balance),
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ActionChip(
-                        label: const Text('Todo en efectivo'),
-                        onPressed: () => _fillAll(cash: true),
-                      ),
-                      ActionChip(
-                        label: const Text('Todo por transferencia'),
-                        onPressed: () => _fillAll(cash: false),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
+                  if (!byQr) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ActionChip(
+                          label: const Text('Todo en efectivo'),
+                          onPressed: () => _fillAll(cash: true),
+                        ),
+                        ActionChip(
+                          label: const Text('Todo por transferencia'),
+                          onPressed: () => _fillAll(cash: false),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   AmountField(
                     focusColor: primary,
                     label: 'Efectivo',
                     controller: _cashController,
                     onChanged: _onCashChanged,
                   ),
-                  const SizedBox(height: 10),
-                  AmountField(
-                    focusColor: primary,
-                    label: 'Transferencia',
-                    controller: _transferController,
-                    onChanged: _onTransferChanged,
-                  ),
+                  if (!byQr) ...[
+                    const SizedBox(height: 10),
+                    AmountField(
+                      focusColor: primary,
+                      label: 'Transferencia',
+                      controller: _transferController,
+                      onChanged: _onTransferChanged,
+                    ),
+                  ],
                   const SizedBox(height: 12),
                 ],
               ),
@@ -947,10 +1036,14 @@ class _FooterState extends ConsumerState<_Footer> {
     final isRentalDelivery = _isRentalDelivery;
     final draft = this.draft;
     final notifier = ref.read(saleDraftProvider.notifier);
+    // The transfer part goes by Mercado Pago QR (S4, S10): the driver
+    // already chose to leave it as debt until it is paid, so no question
+    // about money left as debt or credit is asked.
+    final byQr = !isRentalDelivery && draft.chargesTransferByQr;
     // S6: money beyond the sale and the whole debt asks first, it may be a
     // typing error; correcting stays here and saves nothing.
     final breakdown = draft.receivedBreakdown(widget.balance);
-    if (!isRentalDelivery && breakdown.credit > 0) {
+    if (!isRentalDelivery && !byQr && breakdown.credit > 0) {
       final owed = widget.balance > 0 ? widget.balance : 0;
       final keep = await confirmLeavingCredit(
         context,
@@ -963,7 +1056,7 @@ class _FooterState extends ConsumerState<_Footer> {
     }
     // S4: a partial sale asks first; cancelling stays on this step and
     // saves nothing.
-    if (!isRentalDelivery && draft.isPartialPayment) {
+    if (!isRentalDelivery && !byQr && draft.isPartialPayment) {
       final confirmed = await confirmPartialPayment(
         context,
         draft.unpaidAmount,
@@ -974,6 +1067,7 @@ class _FooterState extends ConsumerState<_Footer> {
     // Fiado collects nothing: a wrong tap on it would grow the debt
     // unnoticed, so it asks first (field-test-6 S1).
     if (!isRentalDelivery &&
+        !byQr &&
         draft.paymentMethod == PaymentMethod.credit &&
         draft.amountDue > 0) {
       final confirmed = await confirmCreditSale(
@@ -1021,8 +1115,9 @@ class _FooterState extends ConsumerState<_Footer> {
     }
 
     setState(() => _saving = true);
+    final String? saleId;
     try {
-      await notifier.commit();
+      saleId = await notifier.commit();
     } catch (e) {
       if (mounted) {
         TopToast.showError(
@@ -1049,6 +1144,24 @@ class _FooterState extends ConsumerState<_Footer> {
       TopToast.showSuccess(
         context,
         isRentalDelivery ? 'Entrega registrada' : 'Venta registrada con éxito',
+      );
+    }
+    // The sale is saved with the QR part as debt: now the link is asked
+    // for it, on top of where the sale went back to (S4). This screen is
+    // gone, so the route outlives it.
+    final customer = draft.customer;
+    if (byQr && saleId != null && customer != null) {
+      unawaited(
+        navigator.push(
+          PaymentLinkScreen.route(
+            request: PaymentLinkRequest.sale(
+              customerId: customer.id,
+              saleId: saleId,
+              amount: draft.qrAmount,
+            ),
+            customerName: customer.name,
+          ),
+        ),
       );
     }
     return true;

@@ -54,6 +54,12 @@ class SaleDraftState {
   /// customer or with RENTAL_PREPAYMENTS off.
   final Set<String> rentalProducts;
 
+  /// Whether the driver chose to charge the transfer part with a Mercado
+  /// Pago QR (S2, S4): the sale is saved with that part as debt and the
+  /// link is asked for it afterwards. Only meaningful with a transfer or
+  /// mixed payment; see [chargesTransferByQr].
+  final bool chargeTransferByQr;
+
   const SaleDraftState({
     this.customer,
     this.visitId,
@@ -69,6 +75,7 @@ class SaleDraftState {
     this.unitsInFavor = const {},
     this.useUnitsInFavor = true,
     this.rentalProducts = const {},
+    this.chargeTransferByQr = false,
   });
 
   /// The methods paid on the spot: the money handed over pays the sale and,
@@ -94,6 +101,7 @@ class SaleDraftState {
     Map<String, int>? unitsInFavor,
     bool? useUnitsInFavor,
     Set<String>? rentalProducts,
+    bool? chargeTransferByQr,
     bool clearCustomer = false,
     bool clearRouteStopId = false,
     bool clearPaymentMethod = false,
@@ -119,6 +127,7 @@ class SaleDraftState {
       unitsInFavor: unitsInFavor ?? this.unitsInFavor,
       useUnitsInFavor: useUnitsInFavor ?? this.useUnitsInFavor,
       rentalProducts: rentalProducts ?? this.rentalProducts,
+      chargeTransferByQr: chargeTransferByQr ?? this.chargeTransferByQr,
     );
   }
 
@@ -205,6 +214,8 @@ class SaleDraftState {
   /// 0 for credit and route and for a partial payment.
   int get extraReceived {
     if (!debtMethods.contains(paymentMethod)) return 0;
+    // The QR charges exactly what the sale owes (S10).
+    if (chargesTransferByQr) return 0;
     final extra = collectedAmount - amountDue;
     return extra > 0 ? extra : 0;
   }
@@ -232,11 +243,34 @@ class SaleDraftState {
   /// rest; a mixed payment with nothing typed yet is not partial.
   bool get isPartialPayment => collectedAmount > 0 && unpaidAmount > 0;
 
+  /// Whether the transfer part goes by Mercado Pago QR: chosen, with a
+  /// transfer or mixed payment.
+  bool get chargesTransferByQr =>
+      chargeTransferByQr &&
+      (paymentMethod == PaymentMethod.transfer ||
+          paymentMethod == PaymentMethod.mixed);
+
+  /// The cash handed over on the spot when the transfer part goes by QR:
+  /// the cash part of a mixed payment, nothing on a transfer.
+  int get qrCashPart =>
+      paymentMethod == PaymentMethod.mixed ? (cashAmount ?? 0) : 0;
+
+  /// What the QR charges (S10): the [amountDue] minus the [qrCashPart],
+  /// whatever transfer amount was typed; 0 without the QR, or when the cash
+  /// leaves nothing for it.
+  int get qrAmount {
+    if (!chargesTransferByQr) return 0;
+    final amount = amountDue - qrCashPart;
+    return amount > 0 ? amount : 0;
+  }
+
   /// A sale paid on the spot needs something handed over unless the credit
   /// applied covers it all; any amount above the [amountDue] pays previous
-  /// debt or stays as credit.
+  /// debt or stays as credit. With the transfer part by QR, the QR must
+  /// have something to charge.
   bool get isValidPayment => switch (paymentMethod) {
     null => false,
+    _ when chargesTransferByQr => qrAmount > 0 && qrCashPart >= 0,
     PaymentMethod.cash ||
     PaymentMethod.transfer ||
     PaymentMethod.mixed => collectedAmount > 0 || amountDue == 0,

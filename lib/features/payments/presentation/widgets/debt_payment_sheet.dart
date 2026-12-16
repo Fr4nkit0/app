@@ -8,6 +8,17 @@ import 'package:app/features/payments/presentation/widgets/transfer_date_field.d
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/presentation/widgets/payment_method_icon.dart';
 
+/// A [PaymentSplit] whose transfer part is charged with a Mercado Pago QR
+/// instead of being recorded by hand (S2): only its [cash] part is
+/// registered at once; the [transfer] goes into the payment link. It
+/// carries no transfer date: Mercado Pago reports it.
+class QrPaymentSplit extends PaymentSplit {
+  const QrPaymentSplit({super.cash, required super.transfer});
+
+  @override
+  String toString() => 'QrPaymentSplit(cash: $cash, transfer: $transfer)';
+}
+
 /// Bottom sheet to pay an existing debt; pops the chosen [PaymentSplit].
 ///
 /// Opened by `registerDebtPayment` with [showModalBottomSheet].
@@ -15,9 +26,19 @@ import 'package:app/features/sales/presentation/widgets/payment_method_icon.dart
 /// With [transferDateEnabled] (S1, #15) a transfer or mixed payment also
 /// shows "Fecha de la transferencia", set to [today]; the split carries it
 /// only when it has a transfer part.
+///
+/// With [mercadoPagoAvailable] (S2, S3) Transferencia and Mixto also offer
+/// "Cobrar con QR de Mercado Pago", which pops a [QrPaymentSplit]: the
+/// typed transfer (the whole debt when empty) or, in Mixto, the typed
+/// transfer part, which must be above 0 with cash + transfer within the
+/// debt. The manual buttons stay as they are.
 class DebtPaymentSheet extends StatefulWidget {
   final int totalDebt;
   final bool transferDateEnabled;
+
+  /// Whether a transfer can be charged with a Mercado Pago QR: the flag is
+  /// on and the device is online.
+  final bool mercadoPagoAvailable;
 
   /// The day the payment is registered; now when not given.
   final DateTime? today;
@@ -26,6 +47,7 @@ class DebtPaymentSheet extends StatefulWidget {
     super.key,
     required this.totalDebt,
     this.transferDateEnabled = false,
+    this.mercadoPagoAvailable = false,
     this.today,
   });
 
@@ -72,6 +94,32 @@ class _DebtPaymentSheetState extends State<DebtPaymentSheet> {
         return false;
     }
   }
+
+  /// What the QR would charge; null when it cannot be offered or the
+  /// amounts do not allow it.
+  QrPaymentSplit? get _qrSplit {
+    if (!widget.mercadoPagoAvailable) return null;
+    final cash = AmountField.parseAmount(_cashController.text) ?? 0;
+    final transfer = AmountField.parseAmount(_transferController.text) ?? 0;
+    switch (_selectedMethod) {
+      case PaymentMethod.transfer:
+        final amount = transfer > 0 ? transfer : widget.totalDebt;
+        return amount > 0 && amount <= widget.totalDebt
+            ? QrPaymentSplit(transfer: amount)
+            : null;
+      case PaymentMethod.mixed:
+        return transfer > 0 && cash + transfer <= widget.totalDebt
+            ? QrPaymentSplit(cash: cash, transfer: transfer)
+            : null;
+      default:
+        return null;
+    }
+  }
+
+  bool get _offersQr =>
+      widget.mercadoPagoAvailable &&
+      (_selectedMethod == PaymentMethod.transfer ||
+          _selectedMethod == PaymentMethod.mixed);
 
   bool get _canPayFull {
     switch (_selectedMethod) {
@@ -271,6 +319,7 @@ class _DebtPaymentSheetState extends State<DebtPaymentSheet> {
                 ),
               ],
             ],
+            if (_offersQr) ...[const SizedBox(height: 20), _buildQrButton()],
             const SizedBox(height: 20),
             SizedBox(
               height: 56,
@@ -321,6 +370,43 @@ class _DebtPaymentSheetState extends State<DebtPaymentSheet> {
                     color: context.marilin.textMuted,
                   ),
                 ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQrButton() {
+    final split = _qrSplit;
+    final primary = MarilinColors.brandBlue;
+    return SizedBox(
+      height: 56,
+      child: OutlinedButton(
+        onPressed: split == null
+            ? null
+            : () => Navigator.of(context).pop(split),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: primary,
+          side: BorderSide(
+            color: split == null ? context.marilin.border : primary,
+            width: 2,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.qr_code_2_rounded),
+            SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Cobrar con QR de Mercado Pago',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
               ),
             ),
           ],

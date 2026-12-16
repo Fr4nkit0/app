@@ -271,7 +271,19 @@ class SaleDraft extends Notifier<SaleDraftState> {
       paymentMethod: method,
       clearCashAmount: true,
       clearTransferAmount: true,
+      // The QR charges a transfer part: gone with it.
+      chargeTransferByQr: state.chargeTransferByQr && _hasTransferPart(method),
     );
+  }
+
+  static bool _hasTransferPart(PaymentMethod? method) =>
+      method == PaymentMethod.transfer || method == PaymentMethod.mixed;
+
+  /// Charges the transfer part with a Mercado Pago QR instead of recording
+  /// it by hand (S2, S3); only with a transfer or mixed payment.
+  void setChargeTransferByQr(bool charge) {
+    if (charge && !_hasTransferPart(state.paymentMethod)) return;
+    state = state.copyWith(chargeTransferByQr: charge);
   }
 
   /// What the customer hands over on a cash or transfer sale: below the
@@ -301,46 +313,22 @@ class SaleDraft extends Notifier<SaleDraftState> {
 
   /// Saves the draft: a sale, or a rental delivery when
   /// [saleIsRentalDeliveryProvider] says so (S1), which needs no payment
-  /// method.
-  Future<void> commit() async {
+  /// method. Resolves to the saved sale's id; null when nothing was saved
+  /// or a rental delivery was.
+  ///
+  /// With the transfer part by QR ([SaleDraftState.chargesTransferByQr],
+  /// S4, S10) that part stays as debt until the link is paid: the sale is
+  /// saved as Fiado, or as a partial cash sale of the cash part of a mixed
+  /// payment; never with a transfer payment.
+  Future<String?> commit() async {
     final draft = state;
     if (_isRentalDelivery(draft)) {
       await _commitRentalDelivery(draft);
-      return;
+      return null;
     }
-    if (!draft.canConfirm) return;
+    if (!draft.canConfirm) return null;
 
-    final method = draft.paymentMethod!;
-    final isMixed = method == PaymentMethod.mixed;
-    // A cash or transfer sale carries its amount only when partial; paid in
-    // full, with or without money beyond it, it is saved as before and the
-    // use case books the extra on the customer's account.
-    final partial = draft.isPartialPayment;
-    // Only with the flag on and a transfer part: the day chosen, or today.
-    final datesTransfer =
-        ref.read(transferDateEnabledProvider) &&
-        (method == PaymentMethod.transfer || isMixed);
-
-    final sale = Sale(
-      id: const Uuid().v4(),
-      customer: draft.customer!,
-      // With the units each line takes from the customer's units in favor.
-      items: draft.lines,
-      total: draft.total,
-      paymentMethod: method,
-      date: DateTime.now(),
-      cashAmount: isMixed || (partial && method == PaymentMethod.cash)
-          ? draft.cashAmount
-          : null,
-      transferAmount: isMixed || (partial && method == PaymentMethod.transfer)
-          ? draft.transferAmount
-          : null,
-      visitId: draft.visitId,
-      creditApplied: draft.creditApplied,
-      transferDate: datesTransfer
-          ? draft.transferDate ?? TransferDate.dayOf(ref.read(clockProvider)())
-          : null,
-    );
+    final sale = draft.chargesTransferByQr ? _qrSale(draft) : _sale(draft);
 
     final movements = draft.toContainerMovements(
       draft.customer!.id,
@@ -362,6 +350,59 @@ class SaleDraft extends Notifier<SaleDraftState> {
     _stopFollowingBalance();
     _stopFollowingUnits();
     state = const SaleDraftState();
+    return sale.id;
+  }
+
+  /// The sale of [draft] whose transfer part goes by QR: what is handed
+  /// over on the spot is only the cash part, if any.
+  Sale _qrSale(SaleDraftState draft) {
+    final cash = draft.qrCashPart;
+    return Sale(
+      id: const Uuid().v4(),
+      customer: draft.customer!,
+      items: draft.lines,
+      total: draft.total,
+      paymentMethod: cash > 0 ? PaymentMethod.cash : PaymentMethod.credit,
+      date: DateTime.now(),
+      cashAmount: cash > 0 ? cash : null,
+      visitId: draft.visitId,
+      creditApplied: draft.creditApplied,
+    );
+  }
+
+  /// The sale of [draft] paid on the spot by its method, or not at all.
+  Sale _sale(SaleDraftState draft) {
+    final method = draft.paymentMethod!;
+    final isMixed = method == PaymentMethod.mixed;
+    // A cash or transfer sale carries its amount only when partial; paid in
+    // full, with or without money beyond it, it is saved as before and the
+    // use case books the extra on the customer's account.
+    final partial = draft.isPartialPayment;
+    // Only with the flag on and a transfer part: the day chosen, or today.
+    final datesTransfer =
+        ref.read(transferDateEnabledProvider) &&
+        (method == PaymentMethod.transfer || isMixed);
+
+    return Sale(
+      id: const Uuid().v4(),
+      customer: draft.customer!,
+      // With the units each line takes from the customer's units in favor.
+      items: draft.lines,
+      total: draft.total,
+      paymentMethod: method,
+      date: DateTime.now(),
+      cashAmount: isMixed || (partial && method == PaymentMethod.cash)
+          ? draft.cashAmount
+          : null,
+      transferAmount: isMixed || (partial && method == PaymentMethod.transfer)
+          ? draft.transferAmount
+          : null,
+      visitId: draft.visitId,
+      creditApplied: draft.creditApplied,
+      transferDate: datesTransfer
+          ? draft.transferDate ?? TransferDate.dayOf(ref.read(clockProvider)())
+          : null,
+    );
   }
 
   bool _isRentalDelivery(SaleDraftState draft) =>
