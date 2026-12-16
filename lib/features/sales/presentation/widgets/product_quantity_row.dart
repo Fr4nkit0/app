@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:app/core/theme/sales_tokens.dart';
 import 'package:app/features/products/domain/models/product.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/widgets/product_glyph.dart';
 
 /// Pure presentational widget for a product row with quantity stepper.
 /// Has zero Riverpod dependency — all state and actions come from the parent.
@@ -90,9 +91,13 @@ class ProductQuantityRow extends StatelessWidget {
                           : cs.surfaceContainerHigh,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(
-                      Icons.water_drop_rounded,
-                      size: 22,
+                    alignment: Alignment.center,
+                    child: ProductGlyphIcon(
+                      ProductGlyph.resolve(
+                        code: product.containerType,
+                        label: product.name,
+                      ),
+                      size: 24,
                       color: hasQuantity ? primary : cs.outline,
                     ),
                   ),

@@ -1,6 +1,7 @@
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/core/presentation/failure_message.dart';
 import 'package:flutter/material.dart';
+import 'package:app/core/widgets/product_glyph.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/features/rentals/domain/rental_summary.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
@@ -541,9 +542,12 @@ class SaleStep3ClientCard extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 4),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.water_drop_outlined,
-                    size: 13,
+                  ProductGlyphIcon(
+                    ProductGlyph.resolve(
+                      code: item.product.containerType,
+                      label: item.product.name,
+                    ),
+                    size: 14,
                     color: context.marilin.textMuted,
                   ),
                   const SizedBox(width: 6),

@@ -3,6 +3,7 @@ import 'package:app/core/utils/whatsapp_link.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:flutter/material.dart';
+import 'package:app/core/widgets/product_glyph.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -34,7 +35,6 @@ import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/domain/models/customer_container_balance.dart';
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
-import 'package:app/features/inventory/presentation/widgets/container_return_dialog.dart';
 import 'package:app/features/inventory/presentation/widgets/register_container_return_dialog.dart';
 import 'package:app/core/widgets/error_state.dart';
 import 'package:app/core/widgets/top_toast.dart';
@@ -600,7 +600,10 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                                         if (index > 0)
                                           const SizedBox(height: 8),
                                         _buildProfileCustodyRow(
-                                          icon: containerTypeIcon(index),
+                                          glyph: ProductGlyph.resolve(
+                                            code: type.code,
+                                            label: type.label,
+                                          ),
                                           label: type.label,
                                           count: custody[type.code] ?? 0,
                                         ),
@@ -1035,7 +1038,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   Widget _buildProfileCustodyRow({
-    required IconData icon,
+    required ProductGlyph glyph,
     required String label,
     required int count,
   }) {
@@ -1052,7 +1055,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                 : context.marilin.fill,
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, size: 14, color: color),
+          child: ProductGlyphIcon(glyph, size: 14, color: color),
         ),
         const SizedBox(width: 8),
         Expanded(

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:app/core/widgets/product_glyph.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/inventory/domain/custody.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
-import 'package:app/features/inventory/presentation/widgets/container_return_dialog.dart';
 import 'package:app/features/inventory/presentation/widgets/register_container_return_dialog.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
@@ -135,9 +135,9 @@ class VisitContainerBadges extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        for (final (index, type) in containerTypes.indexed)
+        for (final type in containerTypes)
           VisitContainerBadge(
-            icon: containerTypeIcon(index),
+            glyph: ProductGlyph.resolve(code: type.code, label: type.label),
             label: type.label,
             count: custody[type.code] ?? 0,
           ),
@@ -149,12 +149,12 @@ class VisitContainerBadges extends StatelessWidget {
 class VisitContainerBadge extends StatelessWidget {
   const VisitContainerBadge({
     super.key,
-    required this.icon,
+    required this.glyph,
     required this.label,
     required this.count,
   });
 
-  final IconData icon;
+  final ProductGlyph glyph;
   final String label;
   final int count;
 
@@ -182,7 +182,7 @@ class VisitContainerBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: textColor),
+          ProductGlyphIcon(glyph, size: 14, color: textColor),
           const SizedBox(width: 4),
           // Never cut: wider than the row, it breaks into lines.
           Flexible(
