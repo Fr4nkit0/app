@@ -45,9 +45,17 @@ Future<void> _writeV16Database(File file) async {
   await legacy.close();
 }
 
+/// Takes a current database back to version 37: without the weekly folders
+/// cache (S6).
+Future<void> _dropV38(AppDatabase db) async {
+  await db.customStatement('DROP TABLE folder_entries');
+  await db.customStatement('DROP TABLE folder_days');
+}
+
 /// Takes a current database back to version 36: without
 /// `route_stops.added_by_driver` (S5).
 Future<void> _dropV37(AppDatabase db) async {
+  await _dropV38(db);
   await db.customStatement(
     'ALTER TABLE route_stops DROP COLUMN added_by_driver',
   );
@@ -195,11 +203,11 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('the schema version is 37', () {
+  test('the schema version is 38', () {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 37);
+    expect(db.schemaVersion, 38);
   });
 
   test('a fresh install creates every table with the current columns and '
@@ -850,6 +858,50 @@ void main() {
       (await _columnTypes(db, 'route_stops'))['added_by_driver'],
       'INTEGER',
     );
+  });
+
+  test('a version 37 database keeps its rows and gains the empty weekly '
+      'folders cache (S6)', () async {
+    final v37 = AppDatabase(NativeDatabase(file));
+    await _dropV38(v37);
+    await v37.customStatement(
+      "INSERT INTO customers (customer_id, name, server_id) "
+      "VALUES ('c-1', 'Ana', 11)",
+    );
+    expect(await _columns(v37, 'folder_days'), isEmpty);
+    expect(await _columns(v37, 'folder_entries'), isEmpty);
+    await v37.customStatement('PRAGMA user_version = 37');
+    await v37.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await _userVersion(db), db.schemaVersion);
+    await _expectCurrentSchema(db);
+    expect(
+      [for (final c in await db.select(db.customerTable).get()) c.serverId],
+      [11],
+    );
+    expect(await db.select(db.folderDayTable).get(), isEmpty);
+    expect(await db.select(db.folderEntryTable).get(), isEmpty);
+    expect(await _columnTypes(db, 'folder_entries'), {
+      'day_of_week': 'INTEGER',
+      'folder_order': 'INTEGER',
+      'server_customer_id': 'INTEGER',
+      'placed': 'INTEGER',
+      'name': 'TEXT',
+      'street': 'TEXT',
+      'neighborhood': 'TEXT',
+      'window_start': 'TEXT',
+      'window_end': 'TEXT',
+    });
+    expect(await _columnTypes(db, 'folder_days'), {
+      'day_of_week': 'INTEGER',
+      'last_change_by': 'TEXT',
+      'last_change_source': 'TEXT',
+      'last_change_at': 'INTEGER',
+      'fetched_at': 'INTEGER',
+    });
   });
 
   test('an older development database is rebuilt empty with the current '
