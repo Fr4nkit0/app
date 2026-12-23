@@ -2946,6 +2946,21 @@ class $RouteStopTableTable extends RouteStopTable
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _addedByDriverMeta = const VerificationMeta(
+    'addedByDriver',
+  );
+  @override
+  late final GeneratedColumn<bool> addedByDriver = GeneratedColumn<bool>(
+    'added_by_driver',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("added_by_driver" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -2969,6 +2984,7 @@ class $RouteStopTableTable extends RouteStopTable
     scheduledVisitId,
     isCover,
     coveredDriverName,
+    addedByDriver,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3146,6 +3162,15 @@ class $RouteStopTableTable extends RouteStopTable
         ),
       );
     }
+    if (data.containsKey('added_by_driver')) {
+      context.handle(
+        _addedByDriverMeta,
+        addedByDriver.isAcceptableOrUnknown(
+          data['added_by_driver']!,
+          _addedByDriverMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3239,6 +3264,10 @@ class $RouteStopTableTable extends RouteStopTable
         DriftSqlType.string,
         data['${effectivePrefix}covered_driver_name'],
       ),
+      addedByDriver: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}added_by_driver'],
+      )!,
     );
   }
 
@@ -3289,6 +3318,10 @@ class RouteStopTableData extends DataClass
 
   /// The owner driver's display name of a covered stop.
   final String? coveredDriverName;
+
+  /// True for a stop the driver added to today's route from the app (S5):
+  /// created by the app (a client uuid) and not a reschedule. Display only.
+  final bool addedByDriver;
   const RouteStopTableData({
     required this.createdAt,
     required this.lastModifiedDate,
@@ -3311,6 +3344,7 @@ class RouteStopTableData extends DataClass
     this.scheduledVisitId,
     required this.isCover,
     this.coveredDriverName,
+    required this.addedByDriver,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3356,6 +3390,7 @@ class RouteStopTableData extends DataClass
     if (!nullToAbsent || coveredDriverName != null) {
       map['covered_driver_name'] = Variable<String>(coveredDriverName);
     }
+    map['added_by_driver'] = Variable<bool>(addedByDriver);
     return map;
   }
 
@@ -3400,6 +3435,7 @@ class RouteStopTableData extends DataClass
       coveredDriverName: coveredDriverName == null && nullToAbsent
           ? const Value.absent()
           : Value(coveredDriverName),
+      addedByDriver: Value(addedByDriver),
     );
   }
 
@@ -3438,6 +3474,7 @@ class RouteStopTableData extends DataClass
       coveredDriverName: serializer.fromJson<String?>(
         json['coveredDriverName'],
       ),
+      addedByDriver: serializer.fromJson<bool>(json['addedByDriver']),
     );
   }
   @override
@@ -3467,6 +3504,7 @@ class RouteStopTableData extends DataClass
       'scheduledVisitId': serializer.toJson<int?>(scheduledVisitId),
       'isCover': serializer.toJson<bool>(isCover),
       'coveredDriverName': serializer.toJson<String?>(coveredDriverName),
+      'addedByDriver': serializer.toJson<bool>(addedByDriver),
     };
   }
 
@@ -3492,6 +3530,7 @@ class RouteStopTableData extends DataClass
     Value<int?> scheduledVisitId = const Value.absent(),
     bool? isCover,
     Value<String?> coveredDriverName = const Value.absent(),
+    bool? addedByDriver,
   }) => RouteStopTableData(
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
@@ -3526,6 +3565,7 @@ class RouteStopTableData extends DataClass
     coveredDriverName: coveredDriverName.present
         ? coveredDriverName.value
         : this.coveredDriverName,
+    addedByDriver: addedByDriver ?? this.addedByDriver,
   );
   RouteStopTableData copyWithCompanion(RouteStopTableCompanion data) {
     return RouteStopTableData(
@@ -3572,6 +3612,9 @@ class RouteStopTableData extends DataClass
       coveredDriverName: data.coveredDriverName.present
           ? data.coveredDriverName.value
           : this.coveredDriverName,
+      addedByDriver: data.addedByDriver.present
+          ? data.addedByDriver.value
+          : this.addedByDriver,
     );
   }
 
@@ -3598,7 +3641,8 @@ class RouteStopTableData extends DataClass
           ..write('note: $note, ')
           ..write('scheduledVisitId: $scheduledVisitId, ')
           ..write('isCover: $isCover, ')
-          ..write('coveredDriverName: $coveredDriverName')
+          ..write('coveredDriverName: $coveredDriverName, ')
+          ..write('addedByDriver: $addedByDriver')
           ..write(')'))
         .toString();
   }
@@ -3626,6 +3670,7 @@ class RouteStopTableData extends DataClass
     scheduledVisitId,
     isCover,
     coveredDriverName,
+    addedByDriver,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -3651,7 +3696,8 @@ class RouteStopTableData extends DataClass
           other.note == this.note &&
           other.scheduledVisitId == this.scheduledVisitId &&
           other.isCover == this.isCover &&
-          other.coveredDriverName == this.coveredDriverName);
+          other.coveredDriverName == this.coveredDriverName &&
+          other.addedByDriver == this.addedByDriver);
 }
 
 class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
@@ -3676,6 +3722,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
   final Value<int?> scheduledVisitId;
   final Value<bool> isCover;
   final Value<String?> coveredDriverName;
+  final Value<bool> addedByDriver;
   final Value<int> rowid;
   const RouteStopTableCompanion({
     this.createdAt = const Value.absent(),
@@ -3699,6 +3746,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     this.scheduledVisitId = const Value.absent(),
     this.isCover = const Value.absent(),
     this.coveredDriverName = const Value.absent(),
+    this.addedByDriver = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RouteStopTableCompanion.insert({
@@ -3723,6 +3771,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     this.scheduledVisitId = const Value.absent(),
     this.isCover = const Value.absent(),
     this.coveredDriverName = const Value.absent(),
+    this.addedByDriver = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : routeId = Value(routeId),
        customerId = Value(customerId),
@@ -3750,6 +3799,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     Expression<int>? scheduledVisitId,
     Expression<bool>? isCover,
     Expression<String>? coveredDriverName,
+    Expression<bool>? addedByDriver,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3776,6 +3826,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
       if (scheduledVisitId != null) 'scheduled_visit_id': scheduledVisitId,
       if (isCover != null) 'is_cover': isCover,
       if (coveredDriverName != null) 'covered_driver_name': coveredDriverName,
+      if (addedByDriver != null) 'added_by_driver': addedByDriver,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3802,6 +3853,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     Value<int?>? scheduledVisitId,
     Value<bool>? isCover,
     Value<String?>? coveredDriverName,
+    Value<bool>? addedByDriver,
     Value<int>? rowid,
   }) {
     return RouteStopTableCompanion(
@@ -3827,6 +3879,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
       scheduledVisitId: scheduledVisitId ?? this.scheduledVisitId,
       isCover: isCover ?? this.isCover,
       coveredDriverName: coveredDriverName ?? this.coveredDriverName,
+      addedByDriver: addedByDriver ?? this.addedByDriver,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3901,6 +3954,9 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     if (coveredDriverName.present) {
       map['covered_driver_name'] = Variable<String>(coveredDriverName.value);
     }
+    if (addedByDriver.present) {
+      map['added_by_driver'] = Variable<bool>(addedByDriver.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3931,6 +3987,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
           ..write('scheduledVisitId: $scheduledVisitId, ')
           ..write('isCover: $isCover, ')
           ..write('coveredDriverName: $coveredDriverName, ')
+          ..write('addedByDriver: $addedByDriver, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -27258,6 +27315,7 @@ typedef $$RouteStopTableTableCreateCompanionBuilder =
       Value<int?> scheduledVisitId,
       Value<bool> isCover,
       Value<String?> coveredDriverName,
+      Value<bool> addedByDriver,
       Value<int> rowid,
     });
 typedef $$RouteStopTableTableUpdateCompanionBuilder =
@@ -27283,6 +27341,7 @@ typedef $$RouteStopTableTableUpdateCompanionBuilder =
       Value<int?> scheduledVisitId,
       Value<bool> isCover,
       Value<String?> coveredDriverName,
+      Value<bool> addedByDriver,
       Value<int> rowid,
     });
 
@@ -27516,6 +27575,11 @@ class $$RouteStopTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get addedByDriver => $composableBuilder(
+    column: $table.addedByDriver,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$RouteTableTableFilterComposer get routeId {
     final $$RouteTableTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -27735,6 +27799,11 @@ class $$RouteStopTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get addedByDriver => $composableBuilder(
+    column: $table.addedByDriver,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$RouteTableTableOrderingComposer get routeId {
     final $$RouteTableTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -27884,6 +27953,11 @@ class $$RouteStopTableTableAnnotationComposer
 
   GeneratedColumn<String> get coveredDriverName => $composableBuilder(
     column: $table.coveredDriverName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get addedByDriver => $composableBuilder(
+    column: $table.addedByDriver,
     builder: (column) => column,
   );
 
@@ -28066,6 +28140,7 @@ class $$RouteStopTableTableTableManager
                 Value<int?> scheduledVisitId = const Value.absent(),
                 Value<bool> isCover = const Value.absent(),
                 Value<String?> coveredDriverName = const Value.absent(),
+                Value<bool> addedByDriver = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RouteStopTableCompanion(
                 createdAt: createdAt,
@@ -28089,6 +28164,7 @@ class $$RouteStopTableTableTableManager
                 scheduledVisitId: scheduledVisitId,
                 isCover: isCover,
                 coveredDriverName: coveredDriverName,
+                addedByDriver: addedByDriver,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -28114,6 +28190,7 @@ class $$RouteStopTableTableTableManager
                 Value<int?> scheduledVisitId = const Value.absent(),
                 Value<bool> isCover = const Value.absent(),
                 Value<String?> coveredDriverName = const Value.absent(),
+                Value<bool> addedByDriver = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RouteStopTableCompanion.insert(
                 createdAt: createdAt,
@@ -28137,6 +28214,7 @@ class $$RouteStopTableTableTableManager
                 scheduledVisitId: scheduledVisitId,
                 isCover: isCover,
                 coveredDriverName: coveredDriverName,
+                addedByDriver: addedByDriver,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

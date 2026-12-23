@@ -98,12 +98,13 @@ class AppDatabase extends _$AppDatabase {
   /// `customer_rentals.prepaid_periods`, `paid_until` and `next_due_on`;
   /// 35 adds `pending_changes.reference_retries` (0 for the existing ones);
   /// 36 adds the downloaded history cache (`customer_history_records`,
-  /// `customer_history_states`).
+  /// `customer_history_states`); 37 adds `route_stops.added_by_driver`
+  /// (false for the existing ones).
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 36;
+  int get schemaVersion => 37;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -199,6 +200,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 36) {
         await m.createTable(customerHistoryRecordTable);
         await m.createTable(customerHistoryStateTable);
+      }
+      // 36 -> 37: the mark of a stop the driver added to today's route
+      // (S5); existing stops are not marked.
+      if (from < 37) {
+        await m.addColumn(routeStopTable, routeStopTable.addedByDriver);
       }
       return;
     }

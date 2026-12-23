@@ -65,6 +65,7 @@ class StopApplier implements PullApplier {
         rescheduledFromDate: _rescheduledFromDate(s),
         isCover: _isCover(s),
         coveredDriverName: _coveredDriverName(s),
+        addedByDriver: _addedByDriver(s),
         scheduledVisitId: s.containsKey('scheduled_visit_id')
             ? Value(s['scheduled_visit_id'] as int?)
             : const Value.absent(),
@@ -130,6 +131,7 @@ class StopApplier implements PullApplier {
         rescheduledFromDate: _rescheduledFromDate(s),
         isCover: _isCover(s),
         coveredDriverName: _coveredDriverName(s),
+        addedByDriver: _addedByDriver(s),
         serverId: Value(serverId),
       );
       final existing = await (_db.select(
@@ -208,6 +210,14 @@ class StopApplier implements PullApplier {
   static Value<String?> _coveredDriverName(Json s) =>
       s.containsKey('covered_driver_name')
       ? Value(s['covered_driver_name'] as String?)
+      : const Value.absent();
+
+  /// A stop the app added to the route (S5): created by the app (a client
+  /// uuid) and not a reschedule. A server older than client uuids on the
+  /// bootstrap sends no key: the stored mark stays, and a new stop is not
+  /// marked.
+  static Value<bool> _addedByDriver(Json s) => s.containsKey('client_uuid')
+      ? Value(s['client_uuid'] != null && s['is_rescheduled_from'] == null)
       : const Value.absent();
 
   static String _status(String? serverStatus) => switch (serverStatus) {

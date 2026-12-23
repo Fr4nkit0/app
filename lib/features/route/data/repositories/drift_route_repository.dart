@@ -214,6 +214,7 @@ class DriftRouteRepository
             note: isRequested ? requestedRow!.note : null,
             isCover: isCover,
             coveredDriverName: isCover ? coverRow!.coveredDriverName : null,
+            addedByDriver: stopRow.addedByDriver,
             timeWindow: timeWindows[custRow.customerId],
             routeNumber: routeNumberById[stopRow.routeStopId],
           ),
@@ -698,6 +699,7 @@ class DriftRouteRepository
             sequence: (last ?? 0) + 1,
             scheduledAt: at,
             scheduledTime: Value(time),
+            addedByDriver: const Value(true),
           ),
         );
     await _queue.enqueue(

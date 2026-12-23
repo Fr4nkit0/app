@@ -45,9 +45,18 @@ Future<void> _writeV16Database(File file) async {
   await legacy.close();
 }
 
+/// Takes a current database back to version 36: without
+/// `route_stops.added_by_driver` (S5).
+Future<void> _dropV37(AppDatabase db) async {
+  await db.customStatement(
+    'ALTER TABLE route_stops DROP COLUMN added_by_driver',
+  );
+}
+
 /// Takes a current database back to version 35: without the downloaded
 /// history cache (S3).
 Future<void> _dropV36(AppDatabase db) async {
+  await _dropV37(db);
   await db.customStatement('DROP TABLE customer_history_records');
   await db.customStatement('DROP TABLE customer_history_states');
 }
@@ -186,11 +195,11 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('the schema version is 36', () {
+  test('the schema version is 37', () {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 36);
+    expect(db.schemaVersion, 37);
   });
 
   test('a fresh install creates every table with the current columns and '
@@ -776,7 +785,7 @@ void main() {
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
 
-    expect(await _userVersion(db), 36);
+    expect(await _userVersion(db), db.schemaVersion);
     await _expectCurrentSchema(db);
     expect((await db.select(db.customerTable).getSingle()).serverId, 10);
     expect((await db.select(db.paymentTable).getSingle()).amount, 4000);
@@ -801,6 +810,46 @@ void main() {
       'fully_downloaded': 'INTEGER',
       'last_fetched_at': 'INTEGER',
     });
+  });
+
+  test('a version 36 database keeps its route stops, which gain '
+      'added_by_driver false (S5)', () async {
+    final v36 = AppDatabase(NativeDatabase(file));
+    await _dropV37(v36);
+    expect(
+      await _columns(v36, 'route_stops'),
+      isNot(contains('added_by_driver')),
+    );
+    await v36.customStatement(
+      "INSERT INTO customers (customer_id, name) VALUES ('c-1', 'Ana')",
+    );
+    await v36.customStatement(
+      "INSERT INTO routes (route_id, route_date) VALUES ('r-1', '2026-12-22')",
+    );
+    await v36.customStatement(
+      'INSERT INTO route_stops (route_stop_id, route_id, customer_id, '
+      'sequence, scheduled_at, server_id) VALUES '
+      "('s-1', 'r-1', 'c-1', 1, 0, 71), ('s-2', 'r-1', 'c-1', 2, 0, NULL)",
+    );
+    await v36.customStatement('PRAGMA user_version = 36');
+    await v36.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await _userVersion(db), db.schemaVersion);
+    await _expectCurrentSchema(db);
+    final stops = await (db.select(
+      db.routeStopTable,
+    )..orderBy([(t) => OrderingTerm.asc(t.sequence)])).get();
+    expect(
+      [for (final s in stops) (s.routeStopId, s.serverId, s.addedByDriver)],
+      [('s-1', 71, false), ('s-2', null, false)],
+    );
+    expect(
+      (await _columnTypes(db, 'route_stops'))['added_by_driver'],
+      'INTEGER',
+    );
   });
 
   test('an older development database is rebuilt empty with the current '

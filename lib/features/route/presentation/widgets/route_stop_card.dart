@@ -7,6 +7,7 @@ import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/widgets/address_reference_text.dart';
 import 'package:app/features/route/presentation/widgets/stop_cover_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_requested_label.dart';
+import 'package:app/features/route/presentation/widgets/stop_added_today_label.dart';
 import 'package:app/features/route/presentation/widgets/stop_reschedule_label.dart';
 import 'package:app/features/rentals/presentation/widgets/rental_summary_label.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
@@ -200,6 +201,7 @@ class RouteStopCard extends StatelessWidget {
                               StopCoverLabel(stop: stop),
                               StopRequestedLabel(stop: stop),
                               StopRescheduleLabel(stop: stop),
+                              StopAddedTodayLabel(stop: stop),
                               if (rentalSummary case final summary?)
                                 RentalSummaryLabel(text: summary),
                               if (visitLine != null) ...[

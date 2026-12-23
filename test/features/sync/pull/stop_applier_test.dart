@@ -61,6 +61,42 @@ void main() {
   )..where((t) => t.serverId.equals(serverId))).getSingle();
 
   group('pull', () {
+    Future<void> markStop(String id) =>
+        (db.update(db.routeStopTable)..where((t) => t.routeStopId.equals(id)))
+            .write(const RouteStopTableCompanion(addedByDriver: Value(true)));
+
+    test('a stored mark is cleared when the server sends client_uuid null, '
+        'and a uuid stop rescheduled from a stop not on the device is '
+        'unmarked (S5)', () async {
+      await seedStop('stop-a', serverId: 81);
+      await markStop('stop-a');
+
+      await StopApplier(db).applyChanges({
+        'route_stops': [
+          stop(id: 81),
+          stop(id: 82, clientUuid: 'u-82', rescheduledFrom: 9999),
+        ],
+      }, await pullContext(db));
+
+      expect((await stopWithServerId(81)).addedByDriver, isFalse);
+      expect((await stopWithServerId(82)).addedByDriver, isFalse);
+    });
+
+    test(
+      'a device-added stop linked by its uuid keeps its mark (S5)',
+      () async {
+        await seedStop('uuid-x');
+        await markStop('uuid-x');
+
+        await StopApplier(db).applyChanges({
+          'route_stops': [stop(id: 80, clientUuid: 'uuid-x')],
+        }, await pullContext(db));
+
+        final linked = await stopWithServerId(80);
+        expect((linked.routeStopId, linked.addedByDriver), ('uuid-x', true));
+      },
+    );
+
     test(
       'adds a new stop at the end of its route and links one created on the device',
       () async {
@@ -288,6 +324,47 @@ void main() {
       expect(row.rescheduledFromDate, isNull);
     });
 
+    test('marks a stop the app added: a client uuid and no reschedule '
+        '(S5)', () async {
+      await seedStop('stop-from', serverId: 70);
+
+      await StopApplier(db).applyChanges({
+        'route_stops': [
+          stop(id: 71, clientUuid: 'uuid-added'),
+          stop(id: 72, clientUuid: 'uuid-moved', rescheduledFrom: 70),
+          stop(id: 73),
+          {...stop(id: 74)}..remove('client_uuid'),
+        ],
+      }, await pullContext(db));
+
+      expect((await stopWithServerId(71)).addedByDriver, isTrue);
+      expect((await stopWithServerId(72)).addedByDriver, isFalse);
+      expect((await stopWithServerId(73)).addedByDriver, isFalse);
+      expect((await stopWithServerId(74)).addedByDriver, isFalse);
+    });
+
+    test('does not mark a stop with an unsent change and keeps the mark when '
+        'the server sends no client uuid (S5)', () async {
+      await seedStop('stop-unsent', serverId: 71);
+      await enqueueUnsent(db, PendingEntity.routeStop, 'stop-unsent');
+      await seedStop('stop-added', serverId: 72);
+      await (db.update(db.routeStopTable)
+            ..where((t) => t.routeStopId.equals('stop-added')))
+          .write(const RouteStopTableCompanion(addedByDriver: Value(true)));
+
+      await StopApplier(db).applyChanges({
+        'route_stops': [
+          stop(id: 71, clientUuid: 'stop-unsent'),
+          {...stop(id: 72, status: 'FINISHED')}..remove('client_uuid'),
+        ],
+      }, await pullContext(db));
+
+      expect((await stopWithServerId(71)).addedByDriver, isFalse);
+      final kept = await stopWithServerId(72);
+      expect(kept.status, 'done');
+      expect(kept.addedByDriver, isTrue);
+    });
+
     test('skips a stop whose route or customer is not on the device', () async {
       await StopApplier(db).applyChanges({
         'route_stops': [
@@ -413,6 +490,31 @@ void main() {
         DateTime(2026, 10, 17),
       );
       expect((await stopWithServerId(72)).rescheduledFromDate, isNull);
+    });
+
+    test('marks a stop the app added: a client uuid and no reschedule; a '
+        'missing key leaves the stored mark (S5)', () async {
+      await seedStop('stop-1', serverId: 74);
+      await (db.update(db.routeStopTable)
+            ..where((t) => t.routeStopId.equals('stop-1')))
+          .write(const RouteStopTableCompanion(addedByDriver: Value(true)));
+      final context = await bootstrapContext(db);
+      context.ids.recordCustomer(11, 'cust-1');
+
+      await StopApplier(db).replaceRoute('route-1', [
+        stop(id: 70),
+        stop(id: 71, clientUuid: 'uuid-added'),
+        stop(id: 72, clientUuid: 'uuid-moved', rescheduledFrom: 70),
+        stop(id: 73),
+        {...stop(id: 74)}..remove('client_uuid'),
+        {...stop(id: 75)}..remove('client_uuid'),
+      ], context);
+
+      expect((await stopWithServerId(71)).addedByDriver, isTrue);
+      expect((await stopWithServerId(72)).addedByDriver, isFalse);
+      expect((await stopWithServerId(73)).addedByDriver, isFalse);
+      expect((await stopWithServerId(74)).addedByDriver, isTrue);
+      expect((await stopWithServerId(75)).addedByDriver, isFalse);
     });
 
     test('skips a stop whose customer is not in the same download', () async {
