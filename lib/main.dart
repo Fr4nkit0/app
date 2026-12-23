@@ -8,7 +8,7 @@ import 'package:app/core/navigation/root_shell.dart';
 import 'package:app/core/notifications/local_phone_notifications.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/core/theme/theme_mode_controller.dart';
-import 'package:app/features/customers/presentation/screens/customer_list_screen.dart';
+import 'package:app/features/folders/presentation/screens/folders_screen.dart';
 import 'package:app/features/history/presentation/screens/history_screen.dart';
 import 'package:app/features/products/presentation/widgets/low_stock_notifications_host.dart';
 import 'package:app/features/route/presentation/screens/route_day_screen.dart';
@@ -98,7 +98,7 @@ class _RootShell extends StatelessWidget {
         child: RootShell(
           pages: [
             RouteDayScreen(),
-            CustomerListScreen(),
+            FoldersScreen(),
             TruckScreen(),
             HistoryScreen(),
           ],

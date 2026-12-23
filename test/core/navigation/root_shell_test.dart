@@ -11,7 +11,7 @@ void main() {
         home: const RootShell(
           pages: [
             Text('route page'),
-            Text('customers page'),
+            Text('folders page'),
             Text('truck page'),
             Text('history page'),
           ],
@@ -26,7 +26,7 @@ void main() {
       .elementAt(i)
       .label;
 
-  testWidgets('has four tabs: Ruta, Clientes, Carga and Historial', (
+  testWidgets('has four tabs: Ruta, Carpetas, Camión and Historial', (
     tester,
   ) async {
     await pumpShell(tester);
@@ -34,7 +34,31 @@ void main() {
     expect(find.byType(NavigationDestination), findsNWidgets(4));
     expect(
       [for (var i = 0; i < 4; i++) label(tester, i)],
-      ['Ruta', 'Clientes', 'Camión', 'Historial'],
+      ['Ruta', 'Carpetas', 'Camión', 'Historial'],
+    );
+  });
+
+  testWidgets('Carpetas has a folder icon and shows the folders page (S6)', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+
+    final bar = find.byType(NavigationBar);
+    expect(
+      find.descendant(of: bar, matching: find.text('Clientes')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: bar, matching: find.byIcon(Icons.folder_outlined)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.descendant(of: bar, matching: find.text('Carpetas')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
+    expect(
+      find.descendant(of: bar, matching: find.byIcon(Icons.folder)),
+      findsOneWidget,
     );
   });
 
@@ -66,5 +90,35 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 3);
+  });
+
+  testWidgets('each page knows whether its tab is the one showing', (
+    tester,
+  ) async {
+    Widget probe(String name) => Builder(
+      builder: (context) =>
+          Text('$name ${RootShellTab.isActiveAt(context) ? 'on' : 'off'}'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: RootShell(
+          pages: [
+            probe('route'),
+            probe('folders'),
+            probe('truck'),
+            probe('history'),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('route on'), findsOneWidget);
+    expect(find.text('folders off', skipOffstage: false), findsOneWidget);
+
+    await tester.tap(find.text('Carpetas'));
+    await tester.pumpAndSettle();
+    expect(find.text('route off', skipOffstage: false), findsOneWidget);
+    expect(find.text('folders on'), findsOneWidget);
   });
 }
