@@ -343,6 +343,9 @@ class _FailingStops implements NewCustomerStopRepository {
   Future<bool> hasTodayRoute() async => true;
 
   @override
+  Future<String?> todayStopIdOf(String customerId) async => null;
+
+  @override
   Future<String?> addNewCustomerStop(String customerId, DateTime at) =>
       throw Exception('disk full');
 }
