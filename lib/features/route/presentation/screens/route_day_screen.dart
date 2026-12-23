@@ -6,6 +6,7 @@ import 'package:app/core/widgets/error_state.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
+import 'package:app/features/route/presentation/screens/add_stop_screen.dart';
 import 'package:app/features/route/presentation/screens/route_reorder_screen.dart';
 import 'package:app/features/customers/presentation/screens/create_customer_screens.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
@@ -34,6 +35,7 @@ class RouteDayScreen extends ConsumerStatefulWidget {
 
   static const searchFieldKey = Key('route-search-field');
   static const newCustomerKey = Key('route-new-customer');
+  static const addStopKey = Key('route-add-stop');
 
   @override
   ConsumerState<RouteDayScreen> createState() => _RouteDayScreenState();
@@ -247,6 +249,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                             Flexible(
                               child: TextButton.icon(
                                 key: RouteDayScreen.newCustomerKey,
+                                style: _compactAction,
                                 onPressed: () => Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     builder: (_) => const CreateCustomerScreen(
@@ -264,6 +267,27 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                                 ),
                               ),
                             ),
+                            // An existing customer joins today's route and
+                            // its visit opens (S4).
+                            Flexible(
+                              child: TextButton.icon(
+                                key: RouteDayScreen.addStopKey,
+                                style: _compactAction,
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const AddStopScreen(),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.add_location_alt_rounded,
+                                ),
+                                label: const Text(
+                                  'Sumar parada',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
                             if (allStops
                                     .where(
                                       (s) => s.status == StopStatus.pending,
@@ -272,6 +296,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                                 2)
                               Flexible(
                                 child: TextButton.icon(
+                                  style: _compactAction,
                                   onPressed: () => Navigator.of(context).push(
                                     MaterialPageRoute<void>(
                                       builder: (_) =>
@@ -421,6 +446,12 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
     );
   }
 }
+
+/// The Ruta actions share one line (S4): a tighter padding leaves their
+/// labels more room on a narrow phone.
+final _compactAction = TextButton.styleFrom(
+  padding: const EdgeInsets.symmetric(horizontal: 8),
+);
 
 /// A stable key for [group]'s header in the «Reprogramadas» list.
 String _rescheduledSectionKey(RescheduledStopGroup group) =>

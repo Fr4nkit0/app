@@ -1,0 +1,327 @@
+import 'package:drift/drift.dart' as drift;
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:app/core/providers/clock_provider.dart';
+import 'package:app/core/services/database.helper.dart';
+import 'package:app/core/theme/app.theme.dart';
+import 'package:app/features/auth/auth_controller.dart';
+import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/route/domain/models/route_stop.dart';
+import 'package:app/features/route/domain/models/stop_status.dart';
+import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
+import 'package:app/features/route/presentation/screens/add_stop_screen.dart';
+import 'package:app/features/route/presentation/screens/route_day_screen.dart';
+import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/sync/domain/models/sync_status.dart';
+import 'package:app/features/sync/presentation/providers/sync_providers.dart';
+import 'package:app/features/visits/presentation/screens/visit_screen.dart';
+
+import '../../../support/real_fonts.dart';
+
+class _SignedIn extends AuthController {
+  @override
+  AuthState build() =>
+      AuthState(isAuthenticated: true, displayName: 'Esteban Benítez');
+}
+
+RouteStop _stop(String id) => RouteStop(
+  id: id,
+  customer: Customer(
+    id: 'c-$id',
+    name: 'Cliente $id',
+    addresses: const [],
+    preferences: const [],
+  ),
+  status: StopStatus.pending,
+  scheduledAt: DateTime(2026, 12, 2, 9),
+);
+
+/// Lets the in-memory database answer; its queries run outside fake time.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
+/// Lets the toasts expire and drops the tree; Drift schedules a
+/// zero-duration timer when a watched query is cancelled.
+Future<void> _unmount(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 5));
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(Duration.zero);
+}
+
+/// S4: "Sumar parada" in Ruta searches an existing customer and visits it
+/// now, as the profile's "Visitar ahora" does (S3).
+void main() {
+  late AppDatabase db;
+  final now = DateTime(2026, 12, 2, 10, 30);
+
+  setUpAll(() async {
+    expect(await loadRealFonts(), isTrue);
+  });
+  setUp(() async {
+    FlutterSecureStorage.setMockInitialValues({});
+    db = AppDatabase(NativeDatabase.memory());
+    for (final (id, name, enabled) in [
+      ('cust-1', 'Sanatorio Belgrano', true),
+      ('cust-2', 'Kiosco Norte', true),
+      ('cust-3', 'Kiosco Viejo', false),
+    ]) {
+      await db
+          .into(db.customerTable)
+          .insert(
+            CustomerTableCompanion.insert(
+              customerId: drift.Value(id),
+              name: name,
+              enabled: drift.Value(enabled),
+            ),
+          );
+    }
+    await db
+        .into(db.customerAddressTable)
+        .insert(
+          CustomerAddressTableCompanion.insert(
+            addressId: const drift.Value('a-2'),
+            customerId: const drift.Value('cust-2'),
+            street: const drift.Value('Mitre 450'),
+            isPrimary: const drift.Value(true),
+          ),
+        );
+  });
+  tearDown(() => db.close());
+
+  Future<void> addTodayRoute() => db
+      .into(db.routeTable)
+      .insert(
+        RouteTableCompanion.insert(
+          routeId: const drift.Value('r-1'),
+          route_date: '2026-12-02',
+          serverId: const drift.Value(7),
+        ),
+      );
+
+  Future<void> addStop(String id, String customerId, int sequence) => db
+      .into(db.routeStopTable)
+      .insert(
+        RouteStopTableCompanion.insert(
+          routeStopId: drift.Value(id),
+          routeId: 'r-1',
+          customerId: customerId,
+          sequence: sequence,
+          position: drift.Value(sequence),
+          scheduledAt: DateTime(2026, 12, 2, 8),
+          serverId: drift.Value(70 + sequence),
+        ),
+      );
+
+  Future<List<RouteStopTableData>> stopsOf(String customerId) => (db.select(
+    db.routeStopTable,
+  )..where((t) => t.customerId.equals(customerId))).get();
+
+  Future<List<PendingChangeTableData>> pendingChanges() =>
+      db.select(db.pendingChangeTable).get();
+
+  /// Opens the search from a host page, as Ruta does.
+  Future<void> openSearch(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          clockProvider.overrideWithValue(() => now),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AddStopScreen(),
+                  ),
+                ),
+                child: const Text('Ruta'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Ruta'));
+    await _settle(tester);
+  }
+
+  Future<void> search(WidgetTester tester, String query) async {
+    await tester.enterText(find.byKey(AddStopScreen.searchFieldKey), query);
+    // The search waits for the driver to stop typing.
+    await tester.pump(const Duration(milliseconds: 500));
+    await _settle(tester);
+  }
+
+  /// The tile of [customerId], which must show [name].
+  Finder tileOf(String customerId, String name) => find.ancestor(
+    of: find.text(name, findRichText: true),
+    matching: find.byKey(AddStopScreen.tileKeyOf(customerId)),
+  );
+
+  Future<void> pumpRoute(
+    WidgetTester tester,
+    List<RouteStop> stops, {
+    double textScale = 1,
+  }) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          clockProvider.overrideWithValue(() => now),
+          authControllerProvider.overrideWith(_SignedIn.new),
+          syncStatusProvider.overrideWith(
+            (ref) => Stream.value(
+              const SyncStatus(lastResult: SyncCycleResult.success),
+            ),
+          ),
+          syncRunningProvider.overrideWith((ref) => Stream.value(false)),
+          routeAllStopsProvider.overrideWith((ref) => Stream.value(stops)),
+          routeDayProvider.overrideWith((ref) => Stream.value(stops)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: const RouteDayScreen(),
+        ),
+      ),
+    );
+    await _settle(tester);
+  }
+
+  testWidgets('Ruta offers "Sumar parada", which opens the customer '
+      'search', (tester) async {
+    await pumpRoute(tester, const []);
+
+    expect(find.text('Sumar parada'), findsOneWidget);
+    await tester.tap(find.byKey(RouteDayScreen.addStopKey));
+    await _settle(tester);
+
+    expect(find.byType(AddStopScreen), findsOneWidget);
+    await _unmount(tester);
+  });
+
+  testWidgets('the three Ruta actions fit one line at 360 dp and text '
+      'x1.3', (tester) async {
+    await pumpRoute(tester, [_stop('1'), _stop('2')], textScale: 1.3);
+
+    expect(find.byKey(RouteDayScreen.newCustomerKey), findsOneWidget);
+    expect(find.byKey(RouteDayScreen.addStopKey), findsOneWidget);
+    expect(find.byIcon(Icons.swap_vert_rounded), findsOneWidget);
+    final y = tester.getCenter(find.byKey(RouteDayScreen.addStopKey)).dy;
+    expect(
+      tester.getCenter(find.byKey(RouteDayScreen.newCustomerKey)).dy,
+      moreOrLessEquals(y, epsilon: 1),
+    );
+    final row = tester.getRect(
+      find
+          .ancestor(
+            of: find.byKey(RouteDayScreen.addStopKey),
+            matching: find.byType(Row),
+          )
+          .first,
+    );
+    expect(row.right, lessThanOrEqualTo(360));
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
+
+  testWidgets('selecting a customer without a stop today adds it to '
+      'today\'s route once and opens the new stop\'s visit', (tester) async {
+    await addTodayRoute();
+    await addStop('s-1', 'cust-1', 1);
+    await openSearch(tester);
+
+    await search(tester, 'kiosco');
+
+    // Only enabled customers are offered.
+    expect(tileOf('cust-2', 'Kiosco Norte'), findsOneWidget);
+    expect(find.text('Kiosco Viejo', findRichText: true), findsNothing);
+    expect(find.text('Sanatorio Belgrano', findRichText: true), findsNothing);
+    expect(find.text('En la ruta de hoy'), findsNothing);
+
+    // A second tap while the first runs adds nothing more.
+    await tester.tap(tileOf('cust-2', 'Kiosco Norte'));
+    await tester.tap(tileOf('cust-2', 'Kiosco Norte'), warnIfMissed: false);
+    await _settle(tester);
+
+    final added = (await tester.runAsync(() => stopsOf('cust-2')))!;
+    expect(added, hasLength(1));
+    expect(added.single.status, 'pending');
+    final visit = tester.widget<VisitScreen>(find.byType(VisitScreen));
+    expect(visit.stopId, added.single.routeStopId);
+    expect(find.byType(AddStopScreen), findsNothing);
+    final changes = (await tester.runAsync(pendingChanges))!;
+    expect(changes.map((c) => c.entity), [
+      PendingEntity.routeStop.wireName,
+      PendingEntity.routeStopOrder.wireName,
+    ]);
+    await _unmount(tester);
+  });
+
+  testWidgets('a customer already on today\'s route is marked and opens its '
+      'stop without writing', (tester) async {
+    await addTodayRoute();
+    await addStop('s-1', 'cust-1', 1);
+    await addStop('s-2', 'cust-2', 2);
+    await openSearch(tester);
+
+    await search(tester, 'mitre');
+
+    expect(tileOf('cust-2', 'Kiosco Norte'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: tileOf('cust-2', 'Kiosco Norte'),
+        matching: find.text('En la ruta de hoy'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(tileOf('cust-2', 'Kiosco Norte'));
+    await _settle(tester);
+
+    final visit = tester.widget<VisitScreen>(find.byType(VisitScreen));
+    expect(visit.stopId, 's-2');
+    expect((await tester.runAsync(() => stopsOf('cust-2')))!, hasLength(1));
+    expect((await tester.runAsync(pendingChanges))!, isEmpty);
+    await _unmount(tester);
+  });
+
+  testWidgets('without a route of today the tap says so and writes '
+      'nothing', (tester) async {
+    await openSearch(tester);
+
+    await search(tester, 'sanatorio');
+    await tester.tap(tileOf('cust-1', 'Sanatorio Belgrano'));
+    await _settle(tester);
+
+    expect(find.text('No tenés una ruta de hoy para sumarlo.'), findsOneWidget);
+    expect(find.byType(VisitScreen), findsNothing);
+    expect(find.byType(AddStopScreen), findsOneWidget);
+    expect((await tester.runAsync(() => stopsOf('cust-1')))!, isEmpty);
+    expect((await tester.runAsync(pendingChanges))!, isEmpty);
+    await _unmount(tester);
+  });
+}
