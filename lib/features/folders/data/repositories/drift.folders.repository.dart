@@ -4,21 +4,28 @@ import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/services/table_changes.dart';
 import 'package:app/features/folders/data/repositories/folders.repository.dart';
 import 'package:app/features/folders/domain/models/folder.dart';
+import 'package:app/features/payments/data/repositories/customer_account.dart';
 
-/// [FoldersRepository] over the `folder_days` and `folder_entries` cache.
+/// [FoldersRepository] over the `folder_days` and `folder_entries` cache,
+/// joined to the device customers by server id for their profile link,
+/// phone, debt and address reference (S13).
 ///
 /// It opens no transaction: the refresh use case replaces the snapshot in
 /// one unit of work (ADR 0001).
 class DriftFoldersRepository implements FoldersRepository {
-  DriftFoldersRepository(this._db);
+  DriftFoldersRepository(this._db) : _account = CustomerAccount(_db);
 
   final AppDatabase _db;
+  final CustomerAccount _account;
 
+  // A sale, a payment or an address edit updates the cards (S13).
   @override
   Stream<FolderSnapshot?> watchSnapshot() => watchTables(_db, [
     _db.folderDayTable,
     _db.folderEntryTable,
     _db.customerTable,
+    _account.watchedTable,
+    _db.customerAddressTable,
   ]).asyncMap((_) => _snapshot());
 
   @override
@@ -71,9 +78,18 @@ class DriftFoldersRepository implements FoldersRepository {
               (t) => OrderingTerm.asc(t.folderOrder),
             ]))
             .get();
-    final localIds = await _localIds({
+    final locals = await _localCustomers({
       for (final e in entries) e.serverCustomerId,
     });
+    final localIds = [for (final c in locals.values) c.customerId];
+    final balances = localIds.isEmpty
+        ? const <String, int>{}
+        : await _account.balancesOf(localIds);
+    final references = await _primaryReferences(localIds);
+    int debtOf(String? customerId) => switch (balances[customerId]) {
+      final balance? when balance > 0 => balance,
+      _ => 0,
+    };
     return FolderSnapshot(
       fetchedAt: days.first.fetchedAt,
       days: [
@@ -99,7 +115,11 @@ class DriftFoldersRepository implements FoldersRepository {
                     neighborhood: e.neighborhood,
                     windowStart: e.windowStart,
                     windowEnd: e.windowEnd,
-                    localCustomerId: localIds[e.serverCustomerId],
+                    localCustomerId: locals[e.serverCustomerId]?.customerId,
+                    phone: locals[e.serverCustomerId]?.phone,
+                    debtAmount: debtOf(locals[e.serverCustomerId]?.customerId),
+                    visualReference:
+                        references[locals[e.serverCustomerId]?.customerId],
                   ),
             ],
           ),
@@ -107,12 +127,31 @@ class DriftFoldersRepository implements FoldersRepository {
     );
   }
 
-  /// The local id of each customer on the device with one of [serverIds].
-  Future<Map<int, String>> _localIds(Set<int> serverIds) async {
+  /// Each customer on the device with one of [serverIds], by server id.
+  Future<Map<int, CustomerTableData>> _localCustomers(
+    Set<int> serverIds,
+  ) async {
     if (serverIds.isEmpty) return const {};
     final rows = await (_db.select(
       _db.customerTable,
     )..where((t) => t.serverId.isIn(serverIds))).get();
-    return {for (final r in rows) r.serverId!: r.customerId};
+    return {for (final r in rows) r.serverId!: r};
+  }
+
+  /// The visual reference of the enabled primary address of each of
+  /// [customerIds] that has one, the address a Ruta stop falls back to.
+  Future<Map<String, String>> _primaryReferences(
+    List<String> customerIds,
+  ) async {
+    if (customerIds.isEmpty) return const {};
+    final rows =
+        await (_db.select(_db.customerAddressTable)..where(
+              (t) =>
+                  t.customerId.isIn(customerIds) &
+                  t.isPrimary.equals(true) &
+                  t.enabled.equals(true),
+            ))
+            .get();
+    return {for (final r in rows) r.customerId: ?r.visualReference};
   }
 }

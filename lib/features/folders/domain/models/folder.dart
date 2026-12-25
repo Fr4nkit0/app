@@ -13,6 +13,9 @@ class FolderCustomer {
     this.windowStart,
     this.windowEnd,
     this.localCustomerId,
+    this.phone,
+    this.debtAmount = 0,
+    this.visualReference,
   });
 
   final int serverCustomerId;
@@ -36,6 +39,19 @@ class FolderCustomer {
   /// The id of the customer on the device; null while it was not
   /// downloaded yet.
   final String? localCustomerId;
+
+  /// The phone of the customer on the device (S10); null while it was not
+  /// downloaded yet or when it has none.
+  final String? phone;
+
+  /// What the customer on the device owes, as the Ruta card shows it (S13):
+  /// the local account balance, 0 when it is not above zero or the
+  /// customer was not downloaded yet.
+  final int debtAmount;
+
+  /// The visual reference of the device customer's enabled primary address
+  /// ("Portón verde", S13); null without one.
+  final String? visualReference;
 }
 
 /// Who last changed a folder's order, and when.
