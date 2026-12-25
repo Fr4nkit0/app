@@ -104,7 +104,8 @@ class PaginatedCustomerList extends Notifier<PaginatedCustomerListState> {
         page: 0,
         pageSize: _pageSize * pages,
       );
-      if (generation != _generation) return;
+      // The screen may close while the page loads: a closed list drops it.
+      if (!ref.mounted || generation != _generation) return;
       state = state.copyWith(
         customers: customers,
         currentPage: pages,
@@ -114,7 +115,7 @@ class PaginatedCustomerList extends Notifier<PaginatedCustomerListState> {
       );
     } catch (_) {
       // Keep what is shown; the next change or a manual refresh retries.
-      if (generation == _generation) {
+      if (ref.mounted && generation == _generation) {
         state = state.copyWith(isLoading: false, loadFailed: true);
       }
     }
@@ -136,8 +137,8 @@ class PaginatedCustomerList extends Notifier<PaginatedCustomerListState> {
         pageSize: _pageSize,
       );
       // A reload or a new search replaced the list meanwhile; it owns the
-      // loading flag and already covers this page.
-      if (generation != _generation) return;
+      // loading flag and already covers this page. A closed list drops it.
+      if (!ref.mounted || generation != _generation) return;
 
       // Offsets shift when a customer is added or removed between two
       // pages; the reload that change triggers fixes the list, and until
@@ -155,7 +156,7 @@ class PaginatedCustomerList extends Notifier<PaginatedCustomerListState> {
         loadFailed: false,
       );
     } catch (e) {
-      if (generation == _generation) {
+      if (ref.mounted && generation == _generation) {
         state = state.copyWith(isLoading: false, loadFailed: true);
       }
     }
