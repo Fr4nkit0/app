@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/sync/pull/pull_applier.dart';
 import 'package:app/features/sync/pull/stop_applier.dart';
 
 import 'pull_support.dart';
@@ -523,6 +524,147 @@ void main() {
       ).replaceRoute('route-1', [stop(id: 71)], await bootstrapContext(db));
 
       expect(await db.select(db.routeStopTable).get(), isEmpty);
+    });
+
+    group('links a stop the app created by its client uuid (S7)', () {
+      Future<PullContext> context() async {
+        final context = await bootstrapContext(db);
+        context.ids.recordCustomer(11, 'cust-1');
+        return context;
+      }
+
+      Future<List<RouteStopTableData>> allStops() =>
+          db.select(db.routeStopTable).get();
+
+      test('updates the local stop in place and stores the server id; its '
+          'visit still points to it', () async {
+        await seedStop('local-1');
+        await db
+            .into(db.visitTable)
+            .insert(
+              VisitTableCompanion.insert(
+                visitId: const Value('visit-1'),
+                routeStopId: 'local-1',
+                customerId: 'cust-1',
+                visitType: 'delivery',
+                arrived_at: DateTime(2026, 10, 19, 10),
+              ),
+            );
+
+        await StopApplier(db).replaceRoute('route-1', [
+          stop(id: 70),
+          stop(id: 71, clientUuid: 'local-1', status: 'FINISHED'),
+        ], await context());
+
+        final rows = await allStops();
+        expect(rows, hasLength(2));
+        final linked = rows.singleWhere((r) => r.routeStopId == 'local-1');
+        expect(linked.serverId, 71);
+        expect(linked.status, 'done');
+        expect(linked.sequence, 2);
+        expect(linked.scheduledTime, '09:30:00');
+        expect(linked.addedByDriver, isTrue);
+        final visit = await (db.select(
+          db.visitTable,
+        )..where((t) => t.visitId.equals('visit-1'))).getSingle();
+        expect(visit.routeStopId, 'local-1');
+      });
+
+      test('a stop with an unsent change keeps its local fields and is not '
+          'duplicated', () async {
+        await seedStop('local-1');
+        await enqueueUnsent(db, PendingEntity.routeStop, 'local-1');
+        final ctx = await context();
+
+        await StopApplier(db).replaceRoute('route-1', [
+          stop(id: 71, clientUuid: 'local-1', status: 'FINISHED'),
+        ], ctx);
+
+        final rows = await allStops();
+        expect(rows, hasLength(1));
+        expect(rows.single.routeStopId, 'local-1');
+        expect(rows.single.status, 'pending');
+        expect(await ctx.ids.stop(71), 'local-1');
+      });
+
+      test('a null or missing client uuid keeps matching by server id or '
+          'inserting', () async {
+        await seedStop('local-1');
+        await seedStop('stored-1', serverId: 72, sequence: 2);
+
+        await StopApplier(db).replaceRoute('route-1', [
+          stop(id: 71),
+          {...stop(id: 72)}..remove('client_uuid'),
+          {...stop(id: 73)}..remove('client_uuid'),
+        ], await context());
+
+        final rows = await allStops();
+        expect(rows, hasLength(4));
+        final local = rows.singleWhere((r) => r.routeStopId == 'local-1');
+        expect(local.serverId, isNull);
+        expect((await stopWithServerId(71)).routeStopId, isNot('local-1'));
+        expect((await stopWithServerId(72)).routeStopId, 'stored-1');
+        expect((await stopWithServerId(73)).routeStopId, isNot('local-1'));
+      });
+
+      test('the server id takes precedence over the client uuid', () async {
+        await seedStop('stored-1', serverId: 71);
+        await seedStop('local-1', sequence: 2);
+
+        await StopApplier(db).replaceRoute('route-1', [
+          stop(id: 71, clientUuid: 'local-1'),
+        ], await context());
+
+        expect((await stopWithServerId(71)).routeStopId, 'stored-1');
+        expect(await allStops(), hasLength(2));
+      });
+
+      test('a local stop of another route is linked and moved to the '
+          'downloaded route', () async {
+        await seedRoute(db, id: 'route-2', serverId: 8, date: '2026-10-18');
+        await db
+            .into(db.routeStopTable)
+            .insert(
+              RouteStopTableCompanion.insert(
+                routeStopId: const Value('local-1'),
+                routeId: 'route-2',
+                customerId: 'cust-1',
+                sequence: 1,
+                scheduledAt: DateTime(2026, 10, 18),
+              ),
+            );
+
+        await StopApplier(db).replaceRoute('route-1', [
+          stop(id: 71, clientUuid: 'local-1'),
+        ], await context());
+
+        final rows = await allStops();
+        expect(rows, hasLength(1));
+        expect(rows.single.routeStopId, 'local-1');
+        expect(rows.single.routeId, 'route-1');
+        expect(rows.single.serverId, 71);
+        expect(rows.single.scheduledAt, DateTime(2026, 10, 19, 9, 30));
+      });
+
+      test('running the same bootstrap twice adds no stop', () async {
+        await seedStop('local-1');
+        final stops = [stop(id: 70), stop(id: 71, clientUuid: 'local-1')];
+
+        await StopApplier(db).replaceRoute('route-1', stops, await context());
+        final first = await allStops();
+        await StopApplier(db).replaceRoute('route-1', stops, await context());
+        final second = await allStops();
+
+        expect(second, hasLength(2));
+        expect(
+          second.map((r) => (r.routeStopId, r.serverId, r.sequence)).toSet(),
+          first.map((r) => (r.routeStopId, r.serverId, r.sequence)).toSet(),
+        );
+        expect(
+          second.singleWhere((r) => r.routeStopId == 'local-1').serverId,
+          71,
+        );
+      });
     });
   });
 }
