@@ -26,9 +26,11 @@ import 'package:app/features/history/presentation/providers/customer_history_dow
 import 'package:app/features/history/presentation/widgets/customer_history_download_status.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/sales/presentation/providers/cancel_sale_usecase_provider.dart';
-import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
 import 'package:app/features/sales/presentation/widgets/cancel_record_dialog.dart';
-import 'package:app/features/sales/presentation/screens/sale_step1_screen.dart';
+import 'package:app/features/customers/presentation/widgets/route_visit_choice.dart';
+import 'package:app/features/customers/presentation/widgets/visit_now_button.dart';
+import 'package:app/features/route/domain/usecases/visit_now.usecase.dart';
+import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
 import 'package:app/features/inventory/domain/custody.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
@@ -150,10 +152,43 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     }
   }
 
+  /// Whether a "Visitar ahora" tap is being handled; a second tap waits.
+  bool _visiting = false;
+
+  /// Opens [customerId]'s visit of today, adding the customer to today's
+  /// route first when it has no stop there (S3).
+  Future<void> _visitNow(String customerId) async {
+    setState(() => _visiting = true);
+    try {
+      final result = await ref
+          .read(visitNowUseCaseProvider)
+          .execute(customerId);
+      if (!mounted) return;
+      switch (result) {
+        case VisitNowExistingStop(:final stopId) ||
+            VisitNowAddedStop(:final stopId):
+          await Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => VisitScreen(stopId: stopId)),
+          );
+        case VisitNowNoRouteToday():
+          TopToast.showError(context, RouteVisitChoice.noRouteToday);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      TopToast.showError(
+        context,
+        failureMessage(e, fallback: 'No se pudo sumar a la ruta. Reintentá.'),
+      );
+    } finally {
+      if (mounted) setState(() => _visiting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final customerAsync = ref.watch(customerByIdProvider(widget.customerId));
-    // Kept live so the disable dialog knows about today's stop.
+    // Kept live so the disable dialog and the visit button know about
+    // today's stop.
     ref.watch(routeAllStopsProvider);
     // Kept live so the disable dialog knows about an active rental (S9).
     ref.watch(customerActiveRentalsProvider(widget.customerId));
@@ -190,6 +225,12 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   Widget _buildScaffold(BuildContext context, dynamic customer) {
+    final hasStopToday =
+        ref
+            .watch(routeAllStopsProvider)
+            .value
+            ?.any((s) => s.customer.id == customer.id) ??
+        false;
     return Scaffold(
       backgroundColor: context.marilin.fill,
       appBar: AppBar(
@@ -252,23 +293,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-            child: FilledButton.icon(
-              onPressed: () {
-                ref.read(saleDraftProvider.notifier).selectCustomer(customer);
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SaleStep1Screen()),
-                );
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: MarilinColors.brandBlue,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(52),
-              ),
-              icon: const Icon(Icons.point_of_sale_outlined),
-              label: const Text(
-                'Nueva Venta',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
+            child: VisitNowButton(
+              hasStopToday: hasStopToday,
+              onPressed: _visiting ? null : () => _visitNow(customer.id),
             ),
           ),
         ),

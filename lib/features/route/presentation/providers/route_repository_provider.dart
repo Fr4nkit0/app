@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
+import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/route/data/repositories/drift_route_repository.dart';
 import 'package:app/features/route/data/repositories/new_customer_stop.repository.dart';
 import 'package:app/features/route/data/repositories/route.repository.dart';
@@ -9,6 +10,7 @@ import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/route_stop_filter.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/domain/usecases/reorder_day_stops.usecase.dart';
+import 'package:app/features/route/domain/usecases/visit_now.usecase.dart';
 
 final routeRepositoryProvider = Provider<RouteRepository>(
   (ref) => DriftRouteRepository(
@@ -30,6 +32,24 @@ final newCustomerStopRepositoryProvider = Provider<NewCustomerStopRepository>(
 final todayRouteJoinableProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(newCustomerStopRepositoryProvider).hasTodayRoute(),
 );
+
+/// Visits a customer now from its profile: its stop of today, else a new
+/// one on today's route (S3).
+final visitNowUseCaseProvider = Provider<VisitNowUseCase>(
+  (ref) => VisitNowUseCase(
+    stops: ref.watch(newCustomerStopRepositoryProvider),
+    transaction: ref.watch(transactionRunnerProvider),
+    now: ref.watch(clockProvider),
+  ),
+);
+
+/// The customer search of "Sumar parada" (S4): the Clientes paged search
+/// with its own query and pages. Disposed while the search is not shown.
+final addStopCustomerListProvider =
+    NotifierProvider.autoDispose<
+      PaginatedCustomerList,
+      PaginatedCustomerListState
+    >(PaginatedCustomerList.new);
 
 final reorderDayStopsUseCaseProvider = Provider<ReorderDayStopsUseCase>(
   (ref) => ReorderDayStopsUseCase(

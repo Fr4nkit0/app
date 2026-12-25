@@ -33,6 +33,7 @@ import 'package:app/features/rentals/data/database/rental_delivery.table.dart';
 import 'package:app/features/expenses/data/database/driver_expense.table.dart';
 import 'package:app/features/rentals/data/database/rental_prepayment.table.dart';
 import 'package:app/features/history/data/database/customer_history.table.dart';
+import 'package:app/features/folders/data/database/folder.table.dart';
 
 import 'database_mixins.dart';
 
@@ -76,6 +77,8 @@ part 'database.helper.g.dart';
     RentalPrepaymentTable,
     CustomerHistoryRecordTable,
     CustomerHistoryStateTable,
+    FolderDayTable,
+    FolderEntryTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -98,12 +101,14 @@ class AppDatabase extends _$AppDatabase {
   /// `customer_rentals.prepaid_periods`, `paid_until` and `next_due_on`;
   /// 35 adds `pending_changes.reference_retries` (0 for the existing ones);
   /// 36 adds the downloaded history cache (`customer_history_records`,
-  /// `customer_history_states`).
+  /// `customer_history_states`); 37 adds `route_stops.added_by_driver`
+  /// (false for the existing ones); 38 adds the weekly folders cache
+  /// (`folder_days`, `folder_entries`).
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 36;
+  int get schemaVersion => 38;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -199,6 +204,17 @@ class AppDatabase extends _$AppDatabase {
       if (from < 36) {
         await m.createTable(customerHistoryRecordTable);
         await m.createTable(customerHistoryStateTable);
+      }
+      // 36 -> 37: the mark of a stop the driver added to today's route
+      // (S5); existing stops are not marked.
+      if (from < 37) {
+        await m.addColumn(routeStopTable, routeStopTable.addedByDriver);
+      }
+      // 37 -> 38: the weekly folders cache (S6), empty until the Carpetas
+      // tab downloads it.
+      if (from < 38) {
+        await m.createTable(folderDayTable);
+        await m.createTable(folderEntryTable);
       }
       return;
     }

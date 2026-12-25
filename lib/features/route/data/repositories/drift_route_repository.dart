@@ -214,6 +214,7 @@ class DriftRouteRepository
             note: isRequested ? requestedRow!.note : null,
             isCover: isCover,
             coveredDriverName: isCover ? coverRow!.coveredDriverName : null,
+            addedByDriver: stopRow.addedByDriver,
             timeWindow: timeWindows[custRow.customerId],
             routeNumber: routeNumberById[stopRow.routeStopId],
           ),
@@ -614,6 +615,30 @@ class DriftRouteRepository
   Future<bool> hasTodayRoute() async =>
       (await _todayRoutesOnServer()).isNotEmpty;
 
+  @override
+  Future<String?> todayStopIdOf(String customerId) async {
+    final rows =
+        await (_db.select(_db.routeStopTable).join([
+                innerJoin(
+                  _db.routeTable,
+                  _db.routeTable.routeId.equalsExp(_db.routeStopTable.routeId),
+                ),
+              ])
+              ..where(
+                _db.routeTable.route_date.equals(_dateOnly(_now())) &
+                    _db.routeTable.enabled.equals(true) &
+                    _db.routeStopTable.enabled.equals(true) &
+                    _db.routeStopTable.customerId.equals(customerId),
+              )
+              ..orderBy([OrderingTerm.asc(_db.routeStopTable.sequence)]))
+            .map((r) => r.readTable(_db.routeStopTable))
+            .get();
+    final stop =
+        rows.where((s) => s.status == StopStatus.pending.name).firstOrNull ??
+        rows.firstOrNull;
+    return stop?.routeStopId;
+  }
+
   /// The enabled routes of today the server already has: only those can
   /// take a stop the app creates (L10 sends the route's server id).
   Future<List<RouteTableData>> _todayRoutesOnServer() =>
@@ -674,6 +699,7 @@ class DriftRouteRepository
             sequence: (last ?? 0) + 1,
             scheduledAt: at,
             scheduledTime: Value(time),
+            addedByDriver: const Value(true),
           ),
         );
     await _queue.enqueue(

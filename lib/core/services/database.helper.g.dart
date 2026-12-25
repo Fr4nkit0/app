@@ -2946,6 +2946,21 @@ class $RouteStopTableTable extends RouteStopTable
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _addedByDriverMeta = const VerificationMeta(
+    'addedByDriver',
+  );
+  @override
+  late final GeneratedColumn<bool> addedByDriver = GeneratedColumn<bool>(
+    'added_by_driver',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("added_by_driver" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -2969,6 +2984,7 @@ class $RouteStopTableTable extends RouteStopTable
     scheduledVisitId,
     isCover,
     coveredDriverName,
+    addedByDriver,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3146,6 +3162,15 @@ class $RouteStopTableTable extends RouteStopTable
         ),
       );
     }
+    if (data.containsKey('added_by_driver')) {
+      context.handle(
+        _addedByDriverMeta,
+        addedByDriver.isAcceptableOrUnknown(
+          data['added_by_driver']!,
+          _addedByDriverMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3239,6 +3264,10 @@ class $RouteStopTableTable extends RouteStopTable
         DriftSqlType.string,
         data['${effectivePrefix}covered_driver_name'],
       ),
+      addedByDriver: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}added_by_driver'],
+      )!,
     );
   }
 
@@ -3289,6 +3318,10 @@ class RouteStopTableData extends DataClass
 
   /// The owner driver's display name of a covered stop.
   final String? coveredDriverName;
+
+  /// True for a stop the driver added to today's route from the app (S5):
+  /// created by the app (a client uuid) and not a reschedule. Display only.
+  final bool addedByDriver;
   const RouteStopTableData({
     required this.createdAt,
     required this.lastModifiedDate,
@@ -3311,6 +3344,7 @@ class RouteStopTableData extends DataClass
     this.scheduledVisitId,
     required this.isCover,
     this.coveredDriverName,
+    required this.addedByDriver,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3356,6 +3390,7 @@ class RouteStopTableData extends DataClass
     if (!nullToAbsent || coveredDriverName != null) {
       map['covered_driver_name'] = Variable<String>(coveredDriverName);
     }
+    map['added_by_driver'] = Variable<bool>(addedByDriver);
     return map;
   }
 
@@ -3400,6 +3435,7 @@ class RouteStopTableData extends DataClass
       coveredDriverName: coveredDriverName == null && nullToAbsent
           ? const Value.absent()
           : Value(coveredDriverName),
+      addedByDriver: Value(addedByDriver),
     );
   }
 
@@ -3438,6 +3474,7 @@ class RouteStopTableData extends DataClass
       coveredDriverName: serializer.fromJson<String?>(
         json['coveredDriverName'],
       ),
+      addedByDriver: serializer.fromJson<bool>(json['addedByDriver']),
     );
   }
   @override
@@ -3467,6 +3504,7 @@ class RouteStopTableData extends DataClass
       'scheduledVisitId': serializer.toJson<int?>(scheduledVisitId),
       'isCover': serializer.toJson<bool>(isCover),
       'coveredDriverName': serializer.toJson<String?>(coveredDriverName),
+      'addedByDriver': serializer.toJson<bool>(addedByDriver),
     };
   }
 
@@ -3492,6 +3530,7 @@ class RouteStopTableData extends DataClass
     Value<int?> scheduledVisitId = const Value.absent(),
     bool? isCover,
     Value<String?> coveredDriverName = const Value.absent(),
+    bool? addedByDriver,
   }) => RouteStopTableData(
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
@@ -3526,6 +3565,7 @@ class RouteStopTableData extends DataClass
     coveredDriverName: coveredDriverName.present
         ? coveredDriverName.value
         : this.coveredDriverName,
+    addedByDriver: addedByDriver ?? this.addedByDriver,
   );
   RouteStopTableData copyWithCompanion(RouteStopTableCompanion data) {
     return RouteStopTableData(
@@ -3572,6 +3612,9 @@ class RouteStopTableData extends DataClass
       coveredDriverName: data.coveredDriverName.present
           ? data.coveredDriverName.value
           : this.coveredDriverName,
+      addedByDriver: data.addedByDriver.present
+          ? data.addedByDriver.value
+          : this.addedByDriver,
     );
   }
 
@@ -3598,7 +3641,8 @@ class RouteStopTableData extends DataClass
           ..write('note: $note, ')
           ..write('scheduledVisitId: $scheduledVisitId, ')
           ..write('isCover: $isCover, ')
-          ..write('coveredDriverName: $coveredDriverName')
+          ..write('coveredDriverName: $coveredDriverName, ')
+          ..write('addedByDriver: $addedByDriver')
           ..write(')'))
         .toString();
   }
@@ -3626,6 +3670,7 @@ class RouteStopTableData extends DataClass
     scheduledVisitId,
     isCover,
     coveredDriverName,
+    addedByDriver,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -3651,7 +3696,8 @@ class RouteStopTableData extends DataClass
           other.note == this.note &&
           other.scheduledVisitId == this.scheduledVisitId &&
           other.isCover == this.isCover &&
-          other.coveredDriverName == this.coveredDriverName);
+          other.coveredDriverName == this.coveredDriverName &&
+          other.addedByDriver == this.addedByDriver);
 }
 
 class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
@@ -3676,6 +3722,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
   final Value<int?> scheduledVisitId;
   final Value<bool> isCover;
   final Value<String?> coveredDriverName;
+  final Value<bool> addedByDriver;
   final Value<int> rowid;
   const RouteStopTableCompanion({
     this.createdAt = const Value.absent(),
@@ -3699,6 +3746,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     this.scheduledVisitId = const Value.absent(),
     this.isCover = const Value.absent(),
     this.coveredDriverName = const Value.absent(),
+    this.addedByDriver = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RouteStopTableCompanion.insert({
@@ -3723,6 +3771,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     this.scheduledVisitId = const Value.absent(),
     this.isCover = const Value.absent(),
     this.coveredDriverName = const Value.absent(),
+    this.addedByDriver = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : routeId = Value(routeId),
        customerId = Value(customerId),
@@ -3750,6 +3799,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     Expression<int>? scheduledVisitId,
     Expression<bool>? isCover,
     Expression<String>? coveredDriverName,
+    Expression<bool>? addedByDriver,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3776,6 +3826,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
       if (scheduledVisitId != null) 'scheduled_visit_id': scheduledVisitId,
       if (isCover != null) 'is_cover': isCover,
       if (coveredDriverName != null) 'covered_driver_name': coveredDriverName,
+      if (addedByDriver != null) 'added_by_driver': addedByDriver,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3802,6 +3853,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     Value<int?>? scheduledVisitId,
     Value<bool>? isCover,
     Value<String?>? coveredDriverName,
+    Value<bool>? addedByDriver,
     Value<int>? rowid,
   }) {
     return RouteStopTableCompanion(
@@ -3827,6 +3879,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
       scheduledVisitId: scheduledVisitId ?? this.scheduledVisitId,
       isCover: isCover ?? this.isCover,
       coveredDriverName: coveredDriverName ?? this.coveredDriverName,
+      addedByDriver: addedByDriver ?? this.addedByDriver,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3901,6 +3954,9 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
     if (coveredDriverName.present) {
       map['covered_driver_name'] = Variable<String>(coveredDriverName.value);
     }
+    if (addedByDriver.present) {
+      map['added_by_driver'] = Variable<bool>(addedByDriver.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3931,6 +3987,7 @@ class RouteStopTableCompanion extends UpdateCompanion<RouteStopTableData> {
           ..write('scheduledVisitId: $scheduledVisitId, ')
           ..write('isCover: $isCover, ')
           ..write('coveredDriverName: $coveredDriverName, ')
+          ..write('addedByDriver: $addedByDriver, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -23948,6 +24005,985 @@ class CustomerHistoryStateTableCompanion
   }
 }
 
+class $FolderDayTableTable extends FolderDayTable
+    with TableInfo<$FolderDayTableTable, FolderDayTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FolderDayTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dayOfWeekMeta = const VerificationMeta(
+    'dayOfWeek',
+  );
+  @override
+  late final GeneratedColumn<int> dayOfWeek = GeneratedColumn<int>(
+    'day_of_week',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastChangeByMeta = const VerificationMeta(
+    'lastChangeBy',
+  );
+  @override
+  late final GeneratedColumn<String> lastChangeBy = GeneratedColumn<String>(
+    'last_change_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastChangeSourceMeta = const VerificationMeta(
+    'lastChangeSource',
+  );
+  @override
+  late final GeneratedColumn<String> lastChangeSource = GeneratedColumn<String>(
+    'last_change_source',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastChangeAtMeta = const VerificationMeta(
+    'lastChangeAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastChangeAt = GeneratedColumn<DateTime>(
+    'last_change_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fetchedAtMeta = const VerificationMeta(
+    'fetchedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> fetchedAt = GeneratedColumn<DateTime>(
+    'fetched_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    dayOfWeek,
+    lastChangeBy,
+    lastChangeSource,
+    lastChangeAt,
+    fetchedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'folder_days';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FolderDayTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('day_of_week')) {
+      context.handle(
+        _dayOfWeekMeta,
+        dayOfWeek.isAcceptableOrUnknown(data['day_of_week']!, _dayOfWeekMeta),
+      );
+    }
+    if (data.containsKey('last_change_by')) {
+      context.handle(
+        _lastChangeByMeta,
+        lastChangeBy.isAcceptableOrUnknown(
+          data['last_change_by']!,
+          _lastChangeByMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_change_source')) {
+      context.handle(
+        _lastChangeSourceMeta,
+        lastChangeSource.isAcceptableOrUnknown(
+          data['last_change_source']!,
+          _lastChangeSourceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_change_at')) {
+      context.handle(
+        _lastChangeAtMeta,
+        lastChangeAt.isAcceptableOrUnknown(
+          data['last_change_at']!,
+          _lastChangeAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fetched_at')) {
+      context.handle(
+        _fetchedAtMeta,
+        fetchedAt.isAcceptableOrUnknown(data['fetched_at']!, _fetchedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fetchedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {dayOfWeek};
+  @override
+  FolderDayTableData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FolderDayTableData(
+      dayOfWeek: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}day_of_week'],
+      )!,
+      lastChangeBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_change_by'],
+      ),
+      lastChangeSource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_change_source'],
+      ),
+      lastChangeAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_change_at'],
+      ),
+      fetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}fetched_at'],
+      )!,
+    );
+  }
+
+  @override
+  $FolderDayTableTable createAlias(String alias) {
+    return $FolderDayTableTable(attachedDatabase, alias);
+  }
+}
+
+class FolderDayTableData extends DataClass
+    implements Insertable<FolderDayTableData> {
+  /// 1 (Monday) to 6 (Saturday).
+  final int dayOfWeek;
+
+  /// Who last changed the day's order, from where (`app`, `web`) and when;
+  /// null when the server reports no change.
+  final String? lastChangeBy;
+  final String? lastChangeSource;
+  final DateTime? lastChangeAt;
+
+  /// When the device downloaded the snapshot; the same on every day.
+  final DateTime fetchedAt;
+  const FolderDayTableData({
+    required this.dayOfWeek,
+    this.lastChangeBy,
+    this.lastChangeSource,
+    this.lastChangeAt,
+    required this.fetchedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['day_of_week'] = Variable<int>(dayOfWeek);
+    if (!nullToAbsent || lastChangeBy != null) {
+      map['last_change_by'] = Variable<String>(lastChangeBy);
+    }
+    if (!nullToAbsent || lastChangeSource != null) {
+      map['last_change_source'] = Variable<String>(lastChangeSource);
+    }
+    if (!nullToAbsent || lastChangeAt != null) {
+      map['last_change_at'] = Variable<DateTime>(lastChangeAt);
+    }
+    map['fetched_at'] = Variable<DateTime>(fetchedAt);
+    return map;
+  }
+
+  FolderDayTableCompanion toCompanion(bool nullToAbsent) {
+    return FolderDayTableCompanion(
+      dayOfWeek: Value(dayOfWeek),
+      lastChangeBy: lastChangeBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastChangeBy),
+      lastChangeSource: lastChangeSource == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastChangeSource),
+      lastChangeAt: lastChangeAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastChangeAt),
+      fetchedAt: Value(fetchedAt),
+    );
+  }
+
+  factory FolderDayTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FolderDayTableData(
+      dayOfWeek: serializer.fromJson<int>(json['dayOfWeek']),
+      lastChangeBy: serializer.fromJson<String?>(json['lastChangeBy']),
+      lastChangeSource: serializer.fromJson<String?>(json['lastChangeSource']),
+      lastChangeAt: serializer.fromJson<DateTime?>(json['lastChangeAt']),
+      fetchedAt: serializer.fromJson<DateTime>(json['fetchedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'dayOfWeek': serializer.toJson<int>(dayOfWeek),
+      'lastChangeBy': serializer.toJson<String?>(lastChangeBy),
+      'lastChangeSource': serializer.toJson<String?>(lastChangeSource),
+      'lastChangeAt': serializer.toJson<DateTime?>(lastChangeAt),
+      'fetchedAt': serializer.toJson<DateTime>(fetchedAt),
+    };
+  }
+
+  FolderDayTableData copyWith({
+    int? dayOfWeek,
+    Value<String?> lastChangeBy = const Value.absent(),
+    Value<String?> lastChangeSource = const Value.absent(),
+    Value<DateTime?> lastChangeAt = const Value.absent(),
+    DateTime? fetchedAt,
+  }) => FolderDayTableData(
+    dayOfWeek: dayOfWeek ?? this.dayOfWeek,
+    lastChangeBy: lastChangeBy.present ? lastChangeBy.value : this.lastChangeBy,
+    lastChangeSource: lastChangeSource.present
+        ? lastChangeSource.value
+        : this.lastChangeSource,
+    lastChangeAt: lastChangeAt.present ? lastChangeAt.value : this.lastChangeAt,
+    fetchedAt: fetchedAt ?? this.fetchedAt,
+  );
+  FolderDayTableData copyWithCompanion(FolderDayTableCompanion data) {
+    return FolderDayTableData(
+      dayOfWeek: data.dayOfWeek.present ? data.dayOfWeek.value : this.dayOfWeek,
+      lastChangeBy: data.lastChangeBy.present
+          ? data.lastChangeBy.value
+          : this.lastChangeBy,
+      lastChangeSource: data.lastChangeSource.present
+          ? data.lastChangeSource.value
+          : this.lastChangeSource,
+      lastChangeAt: data.lastChangeAt.present
+          ? data.lastChangeAt.value
+          : this.lastChangeAt,
+      fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FolderDayTableData(')
+          ..write('dayOfWeek: $dayOfWeek, ')
+          ..write('lastChangeBy: $lastChangeBy, ')
+          ..write('lastChangeSource: $lastChangeSource, ')
+          ..write('lastChangeAt: $lastChangeAt, ')
+          ..write('fetchedAt: $fetchedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    dayOfWeek,
+    lastChangeBy,
+    lastChangeSource,
+    lastChangeAt,
+    fetchedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FolderDayTableData &&
+          other.dayOfWeek == this.dayOfWeek &&
+          other.lastChangeBy == this.lastChangeBy &&
+          other.lastChangeSource == this.lastChangeSource &&
+          other.lastChangeAt == this.lastChangeAt &&
+          other.fetchedAt == this.fetchedAt);
+}
+
+class FolderDayTableCompanion extends UpdateCompanion<FolderDayTableData> {
+  final Value<int> dayOfWeek;
+  final Value<String?> lastChangeBy;
+  final Value<String?> lastChangeSource;
+  final Value<DateTime?> lastChangeAt;
+  final Value<DateTime> fetchedAt;
+  const FolderDayTableCompanion({
+    this.dayOfWeek = const Value.absent(),
+    this.lastChangeBy = const Value.absent(),
+    this.lastChangeSource = const Value.absent(),
+    this.lastChangeAt = const Value.absent(),
+    this.fetchedAt = const Value.absent(),
+  });
+  FolderDayTableCompanion.insert({
+    this.dayOfWeek = const Value.absent(),
+    this.lastChangeBy = const Value.absent(),
+    this.lastChangeSource = const Value.absent(),
+    this.lastChangeAt = const Value.absent(),
+    required DateTime fetchedAt,
+  }) : fetchedAt = Value(fetchedAt);
+  static Insertable<FolderDayTableData> custom({
+    Expression<int>? dayOfWeek,
+    Expression<String>? lastChangeBy,
+    Expression<String>? lastChangeSource,
+    Expression<DateTime>? lastChangeAt,
+    Expression<DateTime>? fetchedAt,
+  }) {
+    return RawValuesInsertable({
+      if (dayOfWeek != null) 'day_of_week': dayOfWeek,
+      if (lastChangeBy != null) 'last_change_by': lastChangeBy,
+      if (lastChangeSource != null) 'last_change_source': lastChangeSource,
+      if (lastChangeAt != null) 'last_change_at': lastChangeAt,
+      if (fetchedAt != null) 'fetched_at': fetchedAt,
+    });
+  }
+
+  FolderDayTableCompanion copyWith({
+    Value<int>? dayOfWeek,
+    Value<String?>? lastChangeBy,
+    Value<String?>? lastChangeSource,
+    Value<DateTime?>? lastChangeAt,
+    Value<DateTime>? fetchedAt,
+  }) {
+    return FolderDayTableCompanion(
+      dayOfWeek: dayOfWeek ?? this.dayOfWeek,
+      lastChangeBy: lastChangeBy ?? this.lastChangeBy,
+      lastChangeSource: lastChangeSource ?? this.lastChangeSource,
+      lastChangeAt: lastChangeAt ?? this.lastChangeAt,
+      fetchedAt: fetchedAt ?? this.fetchedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (dayOfWeek.present) {
+      map['day_of_week'] = Variable<int>(dayOfWeek.value);
+    }
+    if (lastChangeBy.present) {
+      map['last_change_by'] = Variable<String>(lastChangeBy.value);
+    }
+    if (lastChangeSource.present) {
+      map['last_change_source'] = Variable<String>(lastChangeSource.value);
+    }
+    if (lastChangeAt.present) {
+      map['last_change_at'] = Variable<DateTime>(lastChangeAt.value);
+    }
+    if (fetchedAt.present) {
+      map['fetched_at'] = Variable<DateTime>(fetchedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FolderDayTableCompanion(')
+          ..write('dayOfWeek: $dayOfWeek, ')
+          ..write('lastChangeBy: $lastChangeBy, ')
+          ..write('lastChangeSource: $lastChangeSource, ')
+          ..write('lastChangeAt: $lastChangeAt, ')
+          ..write('fetchedAt: $fetchedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $FolderEntryTableTable extends FolderEntryTable
+    with TableInfo<$FolderEntryTableTable, FolderEntryTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FolderEntryTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dayOfWeekMeta = const VerificationMeta(
+    'dayOfWeek',
+  );
+  @override
+  late final GeneratedColumn<int> dayOfWeek = GeneratedColumn<int>(
+    'day_of_week',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _folderOrderMeta = const VerificationMeta(
+    'folderOrder',
+  );
+  @override
+  late final GeneratedColumn<int> folderOrder = GeneratedColumn<int>(
+    'folder_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _serverCustomerIdMeta = const VerificationMeta(
+    'serverCustomerId',
+  );
+  @override
+  late final GeneratedColumn<int> serverCustomerId = GeneratedColumn<int>(
+    'server_customer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _placedMeta = const VerificationMeta('placed');
+  @override
+  late final GeneratedColumn<bool> placed = GeneratedColumn<bool>(
+    'placed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("placed" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _streetMeta = const VerificationMeta('street');
+  @override
+  late final GeneratedColumn<String> street = GeneratedColumn<String>(
+    'street',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _neighborhoodMeta = const VerificationMeta(
+    'neighborhood',
+  );
+  @override
+  late final GeneratedColumn<String> neighborhood = GeneratedColumn<String>(
+    'neighborhood',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _windowStartMeta = const VerificationMeta(
+    'windowStart',
+  );
+  @override
+  late final GeneratedColumn<String> windowStart = GeneratedColumn<String>(
+    'window_start',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _windowEndMeta = const VerificationMeta(
+    'windowEnd',
+  );
+  @override
+  late final GeneratedColumn<String> windowEnd = GeneratedColumn<String>(
+    'window_end',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    dayOfWeek,
+    folderOrder,
+    serverCustomerId,
+    placed,
+    name,
+    street,
+    neighborhood,
+    windowStart,
+    windowEnd,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'folder_entries';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FolderEntryTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('day_of_week')) {
+      context.handle(
+        _dayOfWeekMeta,
+        dayOfWeek.isAcceptableOrUnknown(data['day_of_week']!, _dayOfWeekMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayOfWeekMeta);
+    }
+    if (data.containsKey('folder_order')) {
+      context.handle(
+        _folderOrderMeta,
+        folderOrder.isAcceptableOrUnknown(
+          data['folder_order']!,
+          _folderOrderMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_folderOrderMeta);
+    }
+    if (data.containsKey('server_customer_id')) {
+      context.handle(
+        _serverCustomerIdMeta,
+        serverCustomerId.isAcceptableOrUnknown(
+          data['server_customer_id']!,
+          _serverCustomerIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_serverCustomerIdMeta);
+    }
+    if (data.containsKey('placed')) {
+      context.handle(
+        _placedMeta,
+        placed.isAcceptableOrUnknown(data['placed']!, _placedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_placedMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('street')) {
+      context.handle(
+        _streetMeta,
+        street.isAcceptableOrUnknown(data['street']!, _streetMeta),
+      );
+    }
+    if (data.containsKey('neighborhood')) {
+      context.handle(
+        _neighborhoodMeta,
+        neighborhood.isAcceptableOrUnknown(
+          data['neighborhood']!,
+          _neighborhoodMeta,
+        ),
+      );
+    }
+    if (data.containsKey('window_start')) {
+      context.handle(
+        _windowStartMeta,
+        windowStart.isAcceptableOrUnknown(
+          data['window_start']!,
+          _windowStartMeta,
+        ),
+      );
+    }
+    if (data.containsKey('window_end')) {
+      context.handle(
+        _windowEndMeta,
+        windowEnd.isAcceptableOrUnknown(data['window_end']!, _windowEndMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {dayOfWeek, folderOrder};
+  @override
+  FolderEntryTableData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FolderEntryTableData(
+      dayOfWeek: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}day_of_week'],
+      )!,
+      folderOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}folder_order'],
+      )!,
+      serverCustomerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_customer_id'],
+      )!,
+      placed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}placed'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      street: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}street'],
+      ),
+      neighborhood: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}neighborhood'],
+      ),
+      windowStart: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}window_start'],
+      ),
+      windowEnd: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}window_end'],
+      ),
+    );
+  }
+
+  @override
+  $FolderEntryTableTable createAlias(String alias) {
+    return $FolderEntryTableTable(attachedDatabase, alias);
+  }
+}
+
+class FolderEntryTableData extends DataClass
+    implements Insertable<FolderEntryTableData> {
+  final int dayOfWeek;
+
+  /// The server's `order`, 1..n: the display order of the day.
+  final int folderOrder;
+
+  /// The customer's server id; linked to `customers.server_id` when read.
+  final int serverCustomerId;
+  final bool placed;
+  final String name;
+  final String? street;
+  final String? neighborhood;
+
+  /// "HH:MM".
+  final String? windowStart;
+  final String? windowEnd;
+  const FolderEntryTableData({
+    required this.dayOfWeek,
+    required this.folderOrder,
+    required this.serverCustomerId,
+    required this.placed,
+    required this.name,
+    this.street,
+    this.neighborhood,
+    this.windowStart,
+    this.windowEnd,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['day_of_week'] = Variable<int>(dayOfWeek);
+    map['folder_order'] = Variable<int>(folderOrder);
+    map['server_customer_id'] = Variable<int>(serverCustomerId);
+    map['placed'] = Variable<bool>(placed);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || street != null) {
+      map['street'] = Variable<String>(street);
+    }
+    if (!nullToAbsent || neighborhood != null) {
+      map['neighborhood'] = Variable<String>(neighborhood);
+    }
+    if (!nullToAbsent || windowStart != null) {
+      map['window_start'] = Variable<String>(windowStart);
+    }
+    if (!nullToAbsent || windowEnd != null) {
+      map['window_end'] = Variable<String>(windowEnd);
+    }
+    return map;
+  }
+
+  FolderEntryTableCompanion toCompanion(bool nullToAbsent) {
+    return FolderEntryTableCompanion(
+      dayOfWeek: Value(dayOfWeek),
+      folderOrder: Value(folderOrder),
+      serverCustomerId: Value(serverCustomerId),
+      placed: Value(placed),
+      name: Value(name),
+      street: street == null && nullToAbsent
+          ? const Value.absent()
+          : Value(street),
+      neighborhood: neighborhood == null && nullToAbsent
+          ? const Value.absent()
+          : Value(neighborhood),
+      windowStart: windowStart == null && nullToAbsent
+          ? const Value.absent()
+          : Value(windowStart),
+      windowEnd: windowEnd == null && nullToAbsent
+          ? const Value.absent()
+          : Value(windowEnd),
+    );
+  }
+
+  factory FolderEntryTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FolderEntryTableData(
+      dayOfWeek: serializer.fromJson<int>(json['dayOfWeek']),
+      folderOrder: serializer.fromJson<int>(json['folderOrder']),
+      serverCustomerId: serializer.fromJson<int>(json['serverCustomerId']),
+      placed: serializer.fromJson<bool>(json['placed']),
+      name: serializer.fromJson<String>(json['name']),
+      street: serializer.fromJson<String?>(json['street']),
+      neighborhood: serializer.fromJson<String?>(json['neighborhood']),
+      windowStart: serializer.fromJson<String?>(json['windowStart']),
+      windowEnd: serializer.fromJson<String?>(json['windowEnd']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'dayOfWeek': serializer.toJson<int>(dayOfWeek),
+      'folderOrder': serializer.toJson<int>(folderOrder),
+      'serverCustomerId': serializer.toJson<int>(serverCustomerId),
+      'placed': serializer.toJson<bool>(placed),
+      'name': serializer.toJson<String>(name),
+      'street': serializer.toJson<String?>(street),
+      'neighborhood': serializer.toJson<String?>(neighborhood),
+      'windowStart': serializer.toJson<String?>(windowStart),
+      'windowEnd': serializer.toJson<String?>(windowEnd),
+    };
+  }
+
+  FolderEntryTableData copyWith({
+    int? dayOfWeek,
+    int? folderOrder,
+    int? serverCustomerId,
+    bool? placed,
+    String? name,
+    Value<String?> street = const Value.absent(),
+    Value<String?> neighborhood = const Value.absent(),
+    Value<String?> windowStart = const Value.absent(),
+    Value<String?> windowEnd = const Value.absent(),
+  }) => FolderEntryTableData(
+    dayOfWeek: dayOfWeek ?? this.dayOfWeek,
+    folderOrder: folderOrder ?? this.folderOrder,
+    serverCustomerId: serverCustomerId ?? this.serverCustomerId,
+    placed: placed ?? this.placed,
+    name: name ?? this.name,
+    street: street.present ? street.value : this.street,
+    neighborhood: neighborhood.present ? neighborhood.value : this.neighborhood,
+    windowStart: windowStart.present ? windowStart.value : this.windowStart,
+    windowEnd: windowEnd.present ? windowEnd.value : this.windowEnd,
+  );
+  FolderEntryTableData copyWithCompanion(FolderEntryTableCompanion data) {
+    return FolderEntryTableData(
+      dayOfWeek: data.dayOfWeek.present ? data.dayOfWeek.value : this.dayOfWeek,
+      folderOrder: data.folderOrder.present
+          ? data.folderOrder.value
+          : this.folderOrder,
+      serverCustomerId: data.serverCustomerId.present
+          ? data.serverCustomerId.value
+          : this.serverCustomerId,
+      placed: data.placed.present ? data.placed.value : this.placed,
+      name: data.name.present ? data.name.value : this.name,
+      street: data.street.present ? data.street.value : this.street,
+      neighborhood: data.neighborhood.present
+          ? data.neighborhood.value
+          : this.neighborhood,
+      windowStart: data.windowStart.present
+          ? data.windowStart.value
+          : this.windowStart,
+      windowEnd: data.windowEnd.present ? data.windowEnd.value : this.windowEnd,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FolderEntryTableData(')
+          ..write('dayOfWeek: $dayOfWeek, ')
+          ..write('folderOrder: $folderOrder, ')
+          ..write('serverCustomerId: $serverCustomerId, ')
+          ..write('placed: $placed, ')
+          ..write('name: $name, ')
+          ..write('street: $street, ')
+          ..write('neighborhood: $neighborhood, ')
+          ..write('windowStart: $windowStart, ')
+          ..write('windowEnd: $windowEnd')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    dayOfWeek,
+    folderOrder,
+    serverCustomerId,
+    placed,
+    name,
+    street,
+    neighborhood,
+    windowStart,
+    windowEnd,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FolderEntryTableData &&
+          other.dayOfWeek == this.dayOfWeek &&
+          other.folderOrder == this.folderOrder &&
+          other.serverCustomerId == this.serverCustomerId &&
+          other.placed == this.placed &&
+          other.name == this.name &&
+          other.street == this.street &&
+          other.neighborhood == this.neighborhood &&
+          other.windowStart == this.windowStart &&
+          other.windowEnd == this.windowEnd);
+}
+
+class FolderEntryTableCompanion extends UpdateCompanion<FolderEntryTableData> {
+  final Value<int> dayOfWeek;
+  final Value<int> folderOrder;
+  final Value<int> serverCustomerId;
+  final Value<bool> placed;
+  final Value<String> name;
+  final Value<String?> street;
+  final Value<String?> neighborhood;
+  final Value<String?> windowStart;
+  final Value<String?> windowEnd;
+  final Value<int> rowid;
+  const FolderEntryTableCompanion({
+    this.dayOfWeek = const Value.absent(),
+    this.folderOrder = const Value.absent(),
+    this.serverCustomerId = const Value.absent(),
+    this.placed = const Value.absent(),
+    this.name = const Value.absent(),
+    this.street = const Value.absent(),
+    this.neighborhood = const Value.absent(),
+    this.windowStart = const Value.absent(),
+    this.windowEnd = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FolderEntryTableCompanion.insert({
+    required int dayOfWeek,
+    required int folderOrder,
+    required int serverCustomerId,
+    required bool placed,
+    required String name,
+    this.street = const Value.absent(),
+    this.neighborhood = const Value.absent(),
+    this.windowStart = const Value.absent(),
+    this.windowEnd = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : dayOfWeek = Value(dayOfWeek),
+       folderOrder = Value(folderOrder),
+       serverCustomerId = Value(serverCustomerId),
+       placed = Value(placed),
+       name = Value(name);
+  static Insertable<FolderEntryTableData> custom({
+    Expression<int>? dayOfWeek,
+    Expression<int>? folderOrder,
+    Expression<int>? serverCustomerId,
+    Expression<bool>? placed,
+    Expression<String>? name,
+    Expression<String>? street,
+    Expression<String>? neighborhood,
+    Expression<String>? windowStart,
+    Expression<String>? windowEnd,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (dayOfWeek != null) 'day_of_week': dayOfWeek,
+      if (folderOrder != null) 'folder_order': folderOrder,
+      if (serverCustomerId != null) 'server_customer_id': serverCustomerId,
+      if (placed != null) 'placed': placed,
+      if (name != null) 'name': name,
+      if (street != null) 'street': street,
+      if (neighborhood != null) 'neighborhood': neighborhood,
+      if (windowStart != null) 'window_start': windowStart,
+      if (windowEnd != null) 'window_end': windowEnd,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FolderEntryTableCompanion copyWith({
+    Value<int>? dayOfWeek,
+    Value<int>? folderOrder,
+    Value<int>? serverCustomerId,
+    Value<bool>? placed,
+    Value<String>? name,
+    Value<String?>? street,
+    Value<String?>? neighborhood,
+    Value<String?>? windowStart,
+    Value<String?>? windowEnd,
+    Value<int>? rowid,
+  }) {
+    return FolderEntryTableCompanion(
+      dayOfWeek: dayOfWeek ?? this.dayOfWeek,
+      folderOrder: folderOrder ?? this.folderOrder,
+      serverCustomerId: serverCustomerId ?? this.serverCustomerId,
+      placed: placed ?? this.placed,
+      name: name ?? this.name,
+      street: street ?? this.street,
+      neighborhood: neighborhood ?? this.neighborhood,
+      windowStart: windowStart ?? this.windowStart,
+      windowEnd: windowEnd ?? this.windowEnd,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (dayOfWeek.present) {
+      map['day_of_week'] = Variable<int>(dayOfWeek.value);
+    }
+    if (folderOrder.present) {
+      map['folder_order'] = Variable<int>(folderOrder.value);
+    }
+    if (serverCustomerId.present) {
+      map['server_customer_id'] = Variable<int>(serverCustomerId.value);
+    }
+    if (placed.present) {
+      map['placed'] = Variable<bool>(placed.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (street.present) {
+      map['street'] = Variable<String>(street.value);
+    }
+    if (neighborhood.present) {
+      map['neighborhood'] = Variable<String>(neighborhood.value);
+    }
+    if (windowStart.present) {
+      map['window_start'] = Variable<String>(windowStart.value);
+    }
+    if (windowEnd.present) {
+      map['window_end'] = Variable<String>(windowEnd.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FolderEntryTableCompanion(')
+          ..write('dayOfWeek: $dayOfWeek, ')
+          ..write('folderOrder: $folderOrder, ')
+          ..write('serverCustomerId: $serverCustomerId, ')
+          ..write('placed: $placed, ')
+          ..write('name: $name, ')
+          ..write('street: $street, ')
+          ..write('neighborhood: $neighborhood, ')
+          ..write('windowStart: $windowStart, ')
+          ..write('windowEnd: $windowEnd, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -24016,6 +25052,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $CustomerHistoryRecordTableTable(this);
   late final $CustomerHistoryStateTableTable customerHistoryStateTable =
       $CustomerHistoryStateTableTable(this);
+  late final $FolderDayTableTable folderDayTable = $FolderDayTableTable(this);
+  late final $FolderEntryTableTable folderEntryTable = $FolderEntryTableTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -24057,6 +25097,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     rentalPrepaymentTable,
     customerHistoryRecordTable,
     customerHistoryStateTable,
+    folderDayTable,
+    folderEntryTable,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -27258,6 +28300,7 @@ typedef $$RouteStopTableTableCreateCompanionBuilder =
       Value<int?> scheduledVisitId,
       Value<bool> isCover,
       Value<String?> coveredDriverName,
+      Value<bool> addedByDriver,
       Value<int> rowid,
     });
 typedef $$RouteStopTableTableUpdateCompanionBuilder =
@@ -27283,6 +28326,7 @@ typedef $$RouteStopTableTableUpdateCompanionBuilder =
       Value<int?> scheduledVisitId,
       Value<bool> isCover,
       Value<String?> coveredDriverName,
+      Value<bool> addedByDriver,
       Value<int> rowid,
     });
 
@@ -27516,6 +28560,11 @@ class $$RouteStopTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get addedByDriver => $composableBuilder(
+    column: $table.addedByDriver,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$RouteTableTableFilterComposer get routeId {
     final $$RouteTableTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -27735,6 +28784,11 @@ class $$RouteStopTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get addedByDriver => $composableBuilder(
+    column: $table.addedByDriver,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$RouteTableTableOrderingComposer get routeId {
     final $$RouteTableTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -27884,6 +28938,11 @@ class $$RouteStopTableTableAnnotationComposer
 
   GeneratedColumn<String> get coveredDriverName => $composableBuilder(
     column: $table.coveredDriverName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get addedByDriver => $composableBuilder(
+    column: $table.addedByDriver,
     builder: (column) => column,
   );
 
@@ -28066,6 +29125,7 @@ class $$RouteStopTableTableTableManager
                 Value<int?> scheduledVisitId = const Value.absent(),
                 Value<bool> isCover = const Value.absent(),
                 Value<String?> coveredDriverName = const Value.absent(),
+                Value<bool> addedByDriver = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RouteStopTableCompanion(
                 createdAt: createdAt,
@@ -28089,6 +29149,7 @@ class $$RouteStopTableTableTableManager
                 scheduledVisitId: scheduledVisitId,
                 isCover: isCover,
                 coveredDriverName: coveredDriverName,
+                addedByDriver: addedByDriver,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -28114,6 +29175,7 @@ class $$RouteStopTableTableTableManager
                 Value<int?> scheduledVisitId = const Value.absent(),
                 Value<bool> isCover = const Value.absent(),
                 Value<String?> coveredDriverName = const Value.absent(),
+                Value<bool> addedByDriver = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RouteStopTableCompanion.insert(
                 createdAt: createdAt,
@@ -28137,6 +29199,7 @@ class $$RouteStopTableTableTableManager
                 scheduledVisitId: scheduledVisitId,
                 isCover: isCover,
                 coveredDriverName: coveredDriverName,
+                addedByDriver: addedByDriver,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -42922,6 +43985,506 @@ typedef $$CustomerHistoryStateTableTableProcessedTableManager =
       CustomerHistoryStateTableData,
       PrefetchHooks Function()
     >;
+typedef $$FolderDayTableTableCreateCompanionBuilder =
+    FolderDayTableCompanion Function({
+      Value<int> dayOfWeek,
+      Value<String?> lastChangeBy,
+      Value<String?> lastChangeSource,
+      Value<DateTime?> lastChangeAt,
+      required DateTime fetchedAt,
+    });
+typedef $$FolderDayTableTableUpdateCompanionBuilder =
+    FolderDayTableCompanion Function({
+      Value<int> dayOfWeek,
+      Value<String?> lastChangeBy,
+      Value<String?> lastChangeSource,
+      Value<DateTime?> lastChangeAt,
+      Value<DateTime> fetchedAt,
+    });
+
+class $$FolderDayTableTableFilterComposer
+    extends Composer<_$AppDatabase, $FolderDayTableTable> {
+  $$FolderDayTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get dayOfWeek => $composableBuilder(
+    column: $table.dayOfWeek,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastChangeBy => $composableBuilder(
+    column: $table.lastChangeBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastChangeSource => $composableBuilder(
+    column: $table.lastChangeSource,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastChangeAt => $composableBuilder(
+    column: $table.lastChangeAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$FolderDayTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $FolderDayTableTable> {
+  $$FolderDayTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get dayOfWeek => $composableBuilder(
+    column: $table.dayOfWeek,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastChangeBy => $composableBuilder(
+    column: $table.lastChangeBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastChangeSource => $composableBuilder(
+    column: $table.lastChangeSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastChangeAt => $composableBuilder(
+    column: $table.lastChangeAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$FolderDayTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FolderDayTableTable> {
+  $$FolderDayTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get dayOfWeek =>
+      $composableBuilder(column: $table.dayOfWeek, builder: (column) => column);
+
+  GeneratedColumn<String> get lastChangeBy => $composableBuilder(
+    column: $table.lastChangeBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastChangeSource => $composableBuilder(
+    column: $table.lastChangeSource,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastChangeAt => $composableBuilder(
+    column: $table.lastChangeAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get fetchedAt =>
+      $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
+}
+
+class $$FolderDayTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FolderDayTableTable,
+          FolderDayTableData,
+          $$FolderDayTableTableFilterComposer,
+          $$FolderDayTableTableOrderingComposer,
+          $$FolderDayTableTableAnnotationComposer,
+          $$FolderDayTableTableCreateCompanionBuilder,
+          $$FolderDayTableTableUpdateCompanionBuilder,
+          (
+            FolderDayTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $FolderDayTableTable,
+              FolderDayTableData
+            >,
+          ),
+          FolderDayTableData,
+          PrefetchHooks Function()
+        > {
+  $$FolderDayTableTableTableManager(
+    _$AppDatabase db,
+    $FolderDayTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FolderDayTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FolderDayTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FolderDayTableTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> dayOfWeek = const Value.absent(),
+                Value<String?> lastChangeBy = const Value.absent(),
+                Value<String?> lastChangeSource = const Value.absent(),
+                Value<DateTime?> lastChangeAt = const Value.absent(),
+                Value<DateTime> fetchedAt = const Value.absent(),
+              }) => FolderDayTableCompanion(
+                dayOfWeek: dayOfWeek,
+                lastChangeBy: lastChangeBy,
+                lastChangeSource: lastChangeSource,
+                lastChangeAt: lastChangeAt,
+                fetchedAt: fetchedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> dayOfWeek = const Value.absent(),
+                Value<String?> lastChangeBy = const Value.absent(),
+                Value<String?> lastChangeSource = const Value.absent(),
+                Value<DateTime?> lastChangeAt = const Value.absent(),
+                required DateTime fetchedAt,
+              }) => FolderDayTableCompanion.insert(
+                dayOfWeek: dayOfWeek,
+                lastChangeBy: lastChangeBy,
+                lastChangeSource: lastChangeSource,
+                lastChangeAt: lastChangeAt,
+                fetchedAt: fetchedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$FolderDayTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FolderDayTableTable,
+      FolderDayTableData,
+      $$FolderDayTableTableFilterComposer,
+      $$FolderDayTableTableOrderingComposer,
+      $$FolderDayTableTableAnnotationComposer,
+      $$FolderDayTableTableCreateCompanionBuilder,
+      $$FolderDayTableTableUpdateCompanionBuilder,
+      (
+        FolderDayTableData,
+        BaseReferences<_$AppDatabase, $FolderDayTableTable, FolderDayTableData>,
+      ),
+      FolderDayTableData,
+      PrefetchHooks Function()
+    >;
+typedef $$FolderEntryTableTableCreateCompanionBuilder =
+    FolderEntryTableCompanion Function({
+      required int dayOfWeek,
+      required int folderOrder,
+      required int serverCustomerId,
+      required bool placed,
+      required String name,
+      Value<String?> street,
+      Value<String?> neighborhood,
+      Value<String?> windowStart,
+      Value<String?> windowEnd,
+      Value<int> rowid,
+    });
+typedef $$FolderEntryTableTableUpdateCompanionBuilder =
+    FolderEntryTableCompanion Function({
+      Value<int> dayOfWeek,
+      Value<int> folderOrder,
+      Value<int> serverCustomerId,
+      Value<bool> placed,
+      Value<String> name,
+      Value<String?> street,
+      Value<String?> neighborhood,
+      Value<String?> windowStart,
+      Value<String?> windowEnd,
+      Value<int> rowid,
+    });
+
+class $$FolderEntryTableTableFilterComposer
+    extends Composer<_$AppDatabase, $FolderEntryTableTable> {
+  $$FolderEntryTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get dayOfWeek => $composableBuilder(
+    column: $table.dayOfWeek,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get folderOrder => $composableBuilder(
+    column: $table.folderOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverCustomerId => $composableBuilder(
+    column: $table.serverCustomerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get placed => $composableBuilder(
+    column: $table.placed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get street => $composableBuilder(
+    column: $table.street,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get neighborhood => $composableBuilder(
+    column: $table.neighborhood,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get windowStart => $composableBuilder(
+    column: $table.windowStart,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get windowEnd => $composableBuilder(
+    column: $table.windowEnd,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$FolderEntryTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $FolderEntryTableTable> {
+  $$FolderEntryTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get dayOfWeek => $composableBuilder(
+    column: $table.dayOfWeek,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get folderOrder => $composableBuilder(
+    column: $table.folderOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverCustomerId => $composableBuilder(
+    column: $table.serverCustomerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get placed => $composableBuilder(
+    column: $table.placed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get street => $composableBuilder(
+    column: $table.street,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get neighborhood => $composableBuilder(
+    column: $table.neighborhood,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get windowStart => $composableBuilder(
+    column: $table.windowStart,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get windowEnd => $composableBuilder(
+    column: $table.windowEnd,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$FolderEntryTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FolderEntryTableTable> {
+  $$FolderEntryTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get dayOfWeek =>
+      $composableBuilder(column: $table.dayOfWeek, builder: (column) => column);
+
+  GeneratedColumn<int> get folderOrder => $composableBuilder(
+    column: $table.folderOrder,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get serverCustomerId => $composableBuilder(
+    column: $table.serverCustomerId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get placed =>
+      $composableBuilder(column: $table.placed, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get street =>
+      $composableBuilder(column: $table.street, builder: (column) => column);
+
+  GeneratedColumn<String> get neighborhood => $composableBuilder(
+    column: $table.neighborhood,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get windowStart => $composableBuilder(
+    column: $table.windowStart,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get windowEnd =>
+      $composableBuilder(column: $table.windowEnd, builder: (column) => column);
+}
+
+class $$FolderEntryTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FolderEntryTableTable,
+          FolderEntryTableData,
+          $$FolderEntryTableTableFilterComposer,
+          $$FolderEntryTableTableOrderingComposer,
+          $$FolderEntryTableTableAnnotationComposer,
+          $$FolderEntryTableTableCreateCompanionBuilder,
+          $$FolderEntryTableTableUpdateCompanionBuilder,
+          (
+            FolderEntryTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $FolderEntryTableTable,
+              FolderEntryTableData
+            >,
+          ),
+          FolderEntryTableData,
+          PrefetchHooks Function()
+        > {
+  $$FolderEntryTableTableTableManager(
+    _$AppDatabase db,
+    $FolderEntryTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FolderEntryTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FolderEntryTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FolderEntryTableTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> dayOfWeek = const Value.absent(),
+                Value<int> folderOrder = const Value.absent(),
+                Value<int> serverCustomerId = const Value.absent(),
+                Value<bool> placed = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> street = const Value.absent(),
+                Value<String?> neighborhood = const Value.absent(),
+                Value<String?> windowStart = const Value.absent(),
+                Value<String?> windowEnd = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FolderEntryTableCompanion(
+                dayOfWeek: dayOfWeek,
+                folderOrder: folderOrder,
+                serverCustomerId: serverCustomerId,
+                placed: placed,
+                name: name,
+                street: street,
+                neighborhood: neighborhood,
+                windowStart: windowStart,
+                windowEnd: windowEnd,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int dayOfWeek,
+                required int folderOrder,
+                required int serverCustomerId,
+                required bool placed,
+                required String name,
+                Value<String?> street = const Value.absent(),
+                Value<String?> neighborhood = const Value.absent(),
+                Value<String?> windowStart = const Value.absent(),
+                Value<String?> windowEnd = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FolderEntryTableCompanion.insert(
+                dayOfWeek: dayOfWeek,
+                folderOrder: folderOrder,
+                serverCustomerId: serverCustomerId,
+                placed: placed,
+                name: name,
+                street: street,
+                neighborhood: neighborhood,
+                windowStart: windowStart,
+                windowEnd: windowEnd,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$FolderEntryTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FolderEntryTableTable,
+      FolderEntryTableData,
+      $$FolderEntryTableTableFilterComposer,
+      $$FolderEntryTableTableOrderingComposer,
+      $$FolderEntryTableTableAnnotationComposer,
+      $$FolderEntryTableTableCreateCompanionBuilder,
+      $$FolderEntryTableTableUpdateCompanionBuilder,
+      (
+        FolderEntryTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $FolderEntryTableTable,
+          FolderEntryTableData
+        >,
+      ),
+      FolderEntryTableData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -43041,4 +44604,8 @@ class $AppDatabaseManager {
         _db,
         _db.customerHistoryStateTable,
       );
+  $$FolderDayTableTableTableManager get folderDayTable =>
+      $$FolderDayTableTableTableManager(_db, _db.folderDayTable);
+  $$FolderEntryTableTableTableManager get folderEntryTable =>
+      $$FolderEntryTableTableTableManager(_db, _db.folderEntryTable);
 }

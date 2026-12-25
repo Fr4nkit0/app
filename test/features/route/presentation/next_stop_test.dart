@@ -151,7 +151,9 @@ void main() {
     int custody = 0,
     Set<String> heldStopIds = const {},
   }) async {
-    await tester.binding.setSurfaceSize(const Size(360, 800));
+    // Tall enough to build every card: the Ruta actions wrap to several lines
+    // with the test font, whose glyphs are wider than a phone's (S8).
+    await tester.binding.setSurfaceSize(const Size(360, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = ProviderContainer(
       overrides: [
@@ -198,7 +200,10 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MediaQuery(
-          data: const MediaQueryData(size: Size(360, 800), devicePixelRatio: 1),
+          data: const MediaQueryData(
+            size: Size(360, 1000),
+            devicePixelRatio: 1,
+          ),
           child: MaterialApp(
             theme: AppTheme.lightTheme,
             home: const RouteDayScreen(),

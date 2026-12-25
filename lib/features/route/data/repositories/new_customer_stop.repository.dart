@@ -5,6 +5,11 @@ abstract interface class NewCustomerStopRepository {
   /// a route for today and the server already has it.
   Future<bool> hasTodayRoute();
 
+  /// The id of [customerId]'s stop on today's route, whatever its status:
+  /// the pending one when there are several. Null when the customer has no
+  /// enabled stop on an enabled route of today.
+  Future<String?> todayStopIdOf(String customerId);
+
   /// Adds a pending stop of [customerId] at [at] to today's route, right
   /// after the stop being attended (a pending stop whose open visit has
   /// something recorded), else after the stop closed most recently, or
