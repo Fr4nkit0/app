@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,8 +179,9 @@ void main() {
     WidgetTester tester,
     List<RouteStop> stops, {
     double textScale = 1,
+    double width = 360,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(360, 800));
+    await tester.binding.setSurfaceSize(Size(width, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       ProviderScope(
@@ -223,30 +225,52 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('the three Ruta actions fit one line at 360 dp and text '
-      'x1.3', (tester) async {
-    await pumpRoute(tester, [_stop('1'), _stop('2')], textScale: 1.3);
+  // S8: no Ruta action label is cut with "…" on a narrow phone or a large
+  // font; a button moves to the next line instead and stays tappable.
+  for (final width in [360.0, 411.0]) {
+    for (final textScale in [1.0, 1.3]) {
+      for (final pending in [1, 3]) {
+        testWidgets('the Ruta action labels stay whole at ${width.toInt()} dp, '
+            'text x$textScale and $pending pending stops', (tester) async {
+          await pumpRoute(
+            tester,
+            [for (var i = 1; i <= pending; i++) _stop('$i')],
+            textScale: textScale,
+            width: width,
+          );
 
-    expect(find.byKey(RouteDayScreen.newCustomerKey), findsOneWidget);
-    expect(find.byKey(RouteDayScreen.addStopKey), findsOneWidget);
-    expect(find.byIcon(Icons.swap_vert_rounded), findsOneWidget);
-    final y = tester.getCenter(find.byKey(RouteDayScreen.addStopKey)).dy;
-    expect(
-      tester.getCenter(find.byKey(RouteDayScreen.newCustomerKey)).dy,
-      moreOrLessEquals(y, epsilon: 1),
-    );
-    final row = tester.getRect(
-      find
-          .ancestor(
-            of: find.byKey(RouteDayScreen.addStopKey),
-            matching: find.byType(Row),
-          )
-          .first,
-    );
-    expect(row.right, lessThanOrEqualTo(360));
-    expect(tester.takeException(), isNull);
-    await _unmount(tester);
-  });
+          final labels = [
+            'Nuevo cliente',
+            'Sumar parada',
+            if (pending >= 2) 'Ordenar paradas',
+          ];
+          expect(
+            find.text('Ordenar paradas'),
+            pending >= 2 ? findsOneWidget : findsNothing,
+          );
+          for (final label in labels) {
+            final text = find.text(label);
+            expect(text, findsOneWidget, reason: label);
+            final paragraph = tester.renderObject<RenderParagraph>(text);
+            expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+            expect(paragraph.text.toPlainText(), label);
+            final rect = tester.getRect(text);
+            expect(rect.left, greaterThanOrEqualTo(0), reason: label);
+            expect(rect.right, lessThanOrEqualTo(width), reason: label);
+            final button = tester.getRect(
+              find.ancestor(of: text, matching: find.byType(TextButton)).first,
+            );
+            expect(button.height, greaterThanOrEqualTo(48), reason: label);
+            expect(button.right, lessThanOrEqualTo(width), reason: label);
+          }
+          expect(find.byKey(RouteDayScreen.newCustomerKey), findsOneWidget);
+          expect(find.byKey(RouteDayScreen.addStopKey), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await _unmount(tester);
+        });
+      }
+    }
+  }
 
   testWidgets('selecting a customer without a stop today adds it to '
       'today\'s route once and opens the new stop\'s visit', (tester) async {

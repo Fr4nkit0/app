@@ -239,54 +239,41 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-                        // One line, as the order button had alone: the
-                        // labels shorten on a narrow phone or a large font.
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        // The actions keep their whole label (S8): on a
+                        // narrow phone or a large font a button moves to the
+                        // next line instead of cutting its label with "…".
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
                           children: [
                             // A customer signed up on the street joins
                             // today's route (S7).
-                            Flexible(
-                              child: TextButton.icon(
-                                key: RouteDayScreen.newCustomerKey,
-                                style: _compactAction,
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const CreateCustomerScreen(
-                                      fromRoute: true,
-                                    ),
+                            TextButton.icon(
+                              key: RouteDayScreen.newCustomerKey,
+                              style: _compactAction,
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const CreateCustomerScreen(
+                                    fromRoute: true,
                                   ),
                                 ),
-                                icon: const Icon(
-                                  Icons.person_add_alt_1_rounded,
-                                ),
-                                label: const Text(
-                                  'Nuevo cliente',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
                               ),
+                              icon: const Icon(Icons.person_add_alt_1_rounded),
+                              label: const Text('Nuevo cliente'),
                             ),
                             // An existing customer joins today's route and
                             // its visit opens (S4).
-                            Flexible(
-                              child: TextButton.icon(
-                                key: RouteDayScreen.addStopKey,
-                                style: _compactAction,
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const AddStopScreen(),
-                                  ),
-                                ),
-                                icon: const Icon(
-                                  Icons.add_location_alt_rounded,
-                                ),
-                                label: const Text(
-                                  'Sumar parada',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                            TextButton.icon(
+                              key: RouteDayScreen.addStopKey,
+                              style: _compactAction,
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const AddStopScreen(),
                                 ),
                               ),
+                              icon: const Icon(Icons.add_location_alt_rounded),
+                              label: const Text('Sumar parada'),
                             ),
                             if (allStops
                                     .where(
@@ -294,22 +281,15 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                                     )
                                     .length >=
                                 2)
-                              Flexible(
-                                child: TextButton.icon(
-                                  style: _compactAction,
-                                  onPressed: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          const RouteReorderScreen(),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.swap_vert_rounded),
-                                  label: const Text(
-                                    'Ordenar paradas',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                              TextButton.icon(
+                                style: _compactAction,
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const RouteReorderScreen(),
                                   ),
                                 ),
+                                icon: const Icon(Icons.swap_vert_rounded),
+                                label: const Text('Ordenar paradas'),
                               ),
                           ],
                         ),
@@ -447,8 +427,8 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
   }
 }
 
-/// The Ruta actions share one line (S4): a tighter padding leaves their
-/// labels more room on a narrow phone.
+/// The Ruta actions share a line when they fit (S4, S8): a tighter padding
+/// keeps more of them on it on a narrow phone.
 final _compactAction = TextButton.styleFrom(
   padding: const EdgeInsets.symmetric(horizontal: 8),
 );
