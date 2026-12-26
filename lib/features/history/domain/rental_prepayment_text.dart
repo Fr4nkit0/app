@@ -1,11 +1,22 @@
+import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/rentals/domain/models/rental_prepayment.dart';
 
 /// How a rental prepayment was paid, as the history shows it
 /// (field-test-8 S3). The single place that turns a prepayment's method
 /// into text, so a method with parts (e.g. cash and transfer) extends it
-/// here only.
-String rentalPrepaymentMethodText(RentalPrepayment prepayment) =>
-    prepayment.method.label;
+/// here only: "Efectivo", "Transferencia" or
+/// "Mixto (Efectivo $50.000 + Transferencia $36.000)" (S4).
+String rentalPrepaymentMethodText(RentalPrepayment prepayment) {
+  if (prepayment.method != RentalPrepaymentMethod.mixed) {
+    return prepayment.method.label;
+  }
+  final cash = formatMoney(prepayment.amountIn(RentalPrepaymentMethod.cash));
+  final transfer = formatMoney(
+    prepayment.amountIn(RentalPrepaymentMethod.transfer),
+  );
+  return '${prepayment.method.label} '
+      '(Efectivo $cash + Transferencia $transfer)';
+}
 
 /// "1 cuota" or "N cuotas".
 String rentalPrepaymentPeriodsText(int periods) =>
