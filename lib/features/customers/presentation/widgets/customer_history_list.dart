@@ -9,6 +9,7 @@ import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/presentation/widgets/cancel_record_dialog.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
+import 'package:app/features/visits/presentation/widgets/visit_status_chip.dart';
 
 /// The customer's records, newest first, shown like the visit REGISTRO.
 class CustomerHistoryList extends StatelessWidget {
@@ -50,23 +51,7 @@ class CustomerHistoryList extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          for (final record in records)
-            VisitRecordTile(
-              icon: _icon(record.type),
-              title: _title(record.type),
-              detail: [
-                '${historySectionLabelForDate(record.date)} · '
-                    '${formatClockTime(record.date)}',
-                ..._details(record),
-              ].join('\n'),
-              amount: record.amount == null
-                  ? null
-                  : formatMoney(record.amount!),
-              statusLabel: _statusLabel(record),
-              action: record.isCancellableOn(now)
-                  ? _cancelAction(record)
-                  : null,
-            ),
+          for (final record in records) _tile(context, record),
           ?status,
           if (onShowMore != null)
             TextButton(onPressed: onShowMore, child: const Text('Ver más')),
@@ -74,6 +59,44 @@ class CustomerHistoryList extends StatelessWidget {
       ),
     );
   }
+
+  /// A record's card; an absent or rescheduled visit stands out with its
+  /// state's color and chip (field-test-7 S1, S2).
+  Widget _tile(BuildContext context, CustomerRecord record) {
+    final visitStatus = _visitStatus(record);
+    return VisitRecordTile(
+      icon: _icon(record.type),
+      title: _title(record.type),
+      detail: [
+        '${historySectionLabelForDate(record.date)} · '
+            '${formatClockTime(record.date)}',
+        ..._details(record),
+      ].join('\n'),
+      amount: record.amount == null ? null : formatMoney(record.amount!),
+      statusLabel: _statusLabel(record),
+      action: record.isCancellableOn(now) ? _cancelAction(record) : null,
+      badge: visitStatus == null
+          ? null
+          : VisitStatusChip(
+              status: visitStatus,
+              rescheduledTo: record.rescheduledTo,
+            ),
+      accentColor: visitStatus == null
+          ? null
+          : visitStatusColor(context, visitStatus),
+      backgroundColor: visitStatus == null
+          ? null
+          : visitStatusWash(context, visitStatus),
+    );
+  }
+
+  static VisitStatus? _visitStatus(CustomerRecord record) =>
+      record.type == CustomerRecordType.visit
+      ? visitStatusOf(
+          code: record.outcomeCode,
+          triggersReschedule: record.outcomeTriggersReschedule,
+        )
+      : null;
 
   /// Off-route sales, payments and rental deliveries; a visit's are
   /// cancelled from the visit.
@@ -122,7 +145,12 @@ class CustomerHistoryList extends StatelessWidget {
   };
 
   List<String> _details(CustomerRecord record) => switch (record.type) {
-    CustomerRecordType.visit => [?record.outcomeName, ?record.observations],
+    // A visit that stands out names its state in its chip, not with the
+    // catalog's name (field-test-7 S1).
+    CustomerRecordType.visit => [
+      if (_visitStatus(record) == null) ?record.outcomeName,
+      ?record.observations,
+    ],
     CustomerRecordType.sale => [
       for (final item in record.saleItems)
         '${item.quantity} × ${item.productName}',

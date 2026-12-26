@@ -10,6 +10,7 @@ import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
 import 'package:app/features/visits/presentation/widgets/visit_section_header.dart';
+import 'package:app/features/visits/presentation/widgets/visit_status_chip.dart';
 
 /// VISITA ANTERIOR (S6): the customer's previous visit, its day and how it
 /// ended, collapsed so the visit's action stays close; expanded, what was
@@ -134,14 +135,23 @@ class PreviousVisitCard extends StatelessWidget {
       if (salesTotal > 0) formatMoney(salesTotal),
     ].join(' · ');
     final records = _records();
+    // An absent or rescheduled visit stands out with its state's color,
+    // chip and note, without expanding (field-test-7 S1, S2).
+    final status = previousVisitStatus(visit);
+    final accent = status == null ? null : visitStatusColor(context, status);
+    final note = visit.observations;
     const shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(16)),
     );
     return Container(
       decoration: BoxDecoration(
-        color: tokens.surface,
+        color: status == null
+            ? tokens.surface
+            : visitStatusWash(context, status),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tokens.border),
+        border: Border.all(
+          color: accent?.withValues(alpha: 0.45) ?? tokens.border,
+        ),
       ),
       child: ExpansionTile(
         initiallyExpanded: initiallyExpanded,
@@ -151,7 +161,7 @@ class PreviousVisitCard extends StatelessWidget {
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
         leading: Icon(
           previousVisitOutcomeIcon(visit),
-          color: MarilinColors.brandBlue,
+          color: accent ?? MarilinColors.brandBlue,
         ),
         title: Text(
           '${formatTitleWeekdayDate(visit.date)} · '
@@ -162,17 +172,41 @@ class PreviousVisitCard extends StatelessWidget {
             color: tokens.ink,
           ),
         ),
-        subtitle: Text(
-          outcome,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: tokens.inkSecondary,
-          ),
-        ),
+        subtitle: status == null
+            ? Text(
+                outcome,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: tokens.inkSecondary,
+                ),
+              )
+            : Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    VisitStatusChip(
+                      status: status,
+                      rescheduledTo: visit.rescheduledTo,
+                    ),
+                    if (note != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        note,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: tokens.inkSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (visit.observations case final note?)
+          // A standing-out visit shows its note under its chip already.
+          if (status == null && note != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
