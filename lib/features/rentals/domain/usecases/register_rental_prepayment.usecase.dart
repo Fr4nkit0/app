@@ -6,6 +6,7 @@ import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/rentals/data/repositories/rental.repository.dart';
 import 'package:app/features/rentals/data/repositories/rental_prepayment.repository.dart';
 import 'package:app/features/rentals/domain/models/rental_prepayment.dart';
+import 'package:app/features/rentals/domain/rental_fee.dart';
 import 'package:app/features/rentals/domain/rental_prepayment_rules.dart';
 
 String _uuidV4() => const Uuid().v4();
@@ -14,16 +15,22 @@ String _uuidV4() => const Uuid().v4();
 /// with a new uuid at the rental's current fee (locked, D3) and queued as a
 /// `rental_prepayments` record in one unit of work. The customer's balance
 /// is not touched (D1).
+///
+/// The current fee is the one [RentalFeeResolver] prices for today (field
+/// test 7, S3), the same the server checks the amount against; without
+/// [fees] it is the stored fee.
 class RegisterRentalPrepaymentUseCase {
   const RegisterRentalPrepaymentUseCase({
     required RentalPrepaymentRepository repo,
     required RentalRepository rentals,
+    RentalFeeResolver? fees,
     required TransactionRunner transaction,
     required bool enabled,
     DateTime Function() now = DateTime.now,
     String Function() newId = _uuidV4,
   }) : _repo = repo,
        _rentals = rentals,
+       _fees = fees,
        _transaction = transaction,
        _enabled = enabled,
        _now = now,
@@ -31,6 +38,7 @@ class RegisterRentalPrepaymentUseCase {
 
   final RentalPrepaymentRepository _repo;
   final RentalRepository _rentals;
+  final RentalFeeResolver? _fees;
   final TransactionRunner _transaction;
 
   /// The `rentalPrepaymentsEnabled` flag: off, nothing is stored or queued.
@@ -65,9 +73,10 @@ class RegisterRentalPrepaymentUseCase {
       if (problem != null) throw ValidationFailure(problem);
     }
     return _transaction(() async {
-      final rental = RentalPrepaymentRules.ensureChargeable(
+      final stored = RentalPrepaymentRules.ensureChargeable(
         await _rentals.findRental(rentalId),
       );
+      final rental = await _fees?.current(stored) ?? stored;
       final fee = RentalPrepaymentRules.periodFeeOf(rental);
       if (fee == null) {
         throw const ValidationFailure(RentalPrepaymentRules.unknownFee);
