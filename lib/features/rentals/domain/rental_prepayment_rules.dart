@@ -25,6 +25,15 @@ abstract final class RentalPrepaymentRules {
       'Escribí el motivo de la anulación (al menos 3 caracteres).';
   static const reasonTooLong = 'El motivo no puede superar los 500 caracteres.';
 
+  /// A mixed prepayment (field test 8, S4) lacks a part above $0.
+  static const mixedPartsRequired =
+      'Ingresá el efectivo y la transferencia (los dos mayores a \$0).';
+
+  /// A mixed prepayment's parts do not add up to its total, as the server
+  /// says it.
+  static const mixedMismatch =
+      'El efectivo y la transferencia no suman el total del adelanto.';
+
   /// "El monto no coincide con 3 cuotas de $43.000.", as the server says
   /// it.
   static String amountMismatch(int periods, int periodFee) =>
@@ -63,6 +72,32 @@ abstract final class RentalPrepaymentRules {
   }) {
     if (amount != amountFor(periods, periodFee)) {
       throw ValidationFailure(amountMismatch(periods, periodFee));
+    }
+  }
+
+  /// Throws [ValidationFailure] unless both parts of a mixed prepayment
+  /// are above 0 ([mixedPartsRequired]).
+  static void validateMixedParts({
+    required int? cashAmount,
+    required int? transferAmount,
+  }) {
+    if (cashAmount == null ||
+        transferAmount == null ||
+        cashAmount <= 0 ||
+        transferAmount <= 0) {
+      throw const ValidationFailure(mixedPartsRequired);
+    }
+  }
+
+  /// Throws [ValidationFailure] unless [cashAmount] + [transferAmount] is
+  /// [amount] ([mixedMismatch]).
+  static void validateMixedSum({
+    required int cashAmount,
+    required int transferAmount,
+    required int amount,
+  }) {
+    if (cashAmount + transferAmount != amount) {
+      throw const ValidationFailure(mixedMismatch);
     }
   }
 

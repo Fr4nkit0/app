@@ -29,10 +29,19 @@ class RentalPrepaymentTable extends Table with Timestamps {
   /// Whole pesos: [periods] × [periodFee].
   late final amount = integer()();
 
-  /// `CASH` or `TRANSFER` (RentalPrepaymentMethod wire name).
+  /// `CASH`, `TRANSFER` or `MIXED` (RentalPrepaymentMethod wire name).
   late final paymentMethod = text()();
 
-  /// 'YYYY-MM-DD' of a transfer (S1, #15); null on cash.
+  /// Whole pesos paid in cash of a `MIXED` one (field test 8, S4); null on
+  /// a single method.
+  late final cashAmount = integer().nullable()();
+
+  /// Whole pesos paid by transfer of a `MIXED` one (field test 8, S4); null
+  /// on a single method.
+  late final transferAmount = integer().nullable()();
+
+  /// 'YYYY-MM-DD' of a transfer, or of the transfer part of a mixed one
+  /// (S1, #15); null on cash.
   late final transferDate = text().nullable()();
 
   /// The visit (or stop being visited) it was recorded in, if any.
