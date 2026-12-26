@@ -55,6 +55,7 @@ class CustomerRecord {
     this.saleItems = const [],
     this.paymentType,
     this.transferDate,
+    this.operationId,
     this.containerType,
     this.deliveredQuantity = 0,
     this.returnedQuantity = 0,
@@ -121,6 +122,11 @@ class CustomerRecord {
   /// any other record or when not recorded.
   final DateTime? transferDate;
 
+  /// The collection a payment is part of (field-test-8 S7), shared with the
+  /// other payments of the same charge; null for any other record, a
+  /// payment of its own or one downloaded from the server.
+  final String? operationId;
+
   /// Catalog code of the moved container.
   final String? containerType;
   final int deliveredQuantity;
@@ -141,6 +147,21 @@ class CustomerRecord {
   /// the debt, a count for containers and units.
   final int? seenBalance;
   final int? countedBalance;
+
+  /// A payment record as a [Payment], to group it by operation
+  /// (field-test-8 S7) and read its method like a payment's.
+  Payment asPayment() => Payment(
+    id: id,
+    customerId: '',
+    amount: amount ?? 0,
+    type: paymentType ?? PaymentType.cash,
+    createdAt: date,
+    visitId: visitId,
+    saleId: saleId,
+    isCancelled: isCancelled,
+    transferDate: transferDate,
+    operationId: operationId,
+  );
 
   /// An off-route sale or rental delivery, or an off-route payment that did
   /// not settle a sale, of [now]'s day that still counts: the driver can

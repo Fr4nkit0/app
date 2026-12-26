@@ -28,6 +28,8 @@ import 'package:app/features/inventory/presentation/providers/inventory_reposito
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/presentation/providers/payment_repository_provider.dart';
 import 'package:app/features/payments/presentation/payment_detail.dart';
+import 'package:app/features/payments/domain/payment_operation.dart';
+import 'package:app/features/payments/presentation/widgets/payment_operation_tile.dart';
 import 'package:app/features/payments/presentation/register_debt_payment.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
@@ -195,7 +197,12 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
           for (final sale in sales) _buildRegisteredSaleCard(sale, now),
           for (final delivery in rentalDeliveries)
             _buildRentalDeliveryRecord(delivery, now),
-          for (final payment in payments) _buildPaymentRecord(payment, now),
+          // One card per collection; a payment of its own keeps its row
+          // (field-test-8 S7).
+          for (final operation in groupPaymentOperations(payments))
+            operation.isGrouped
+                ? _buildPaymentOperationRecord(operation, now)
+                : _buildPaymentRecord(operation.payments.single, now),
           if (validReturns.isNotEmpty)
             _buildReturnRecord(validReturns, containerLabels),
           if (cancelledReturns.isNotEmpty)
@@ -1058,6 +1065,32 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
       detail: paymentTransferDetail(payment),
       badge: SaleMethodBadge.ofPayment(payment.type),
       amount: formatMoney(payment.amount),
+    );
+  }
+
+  /// A cobro of several payments (field-test-8 S7): one card with each
+  /// concept, the total, one sync badge for its payments and one
+  /// "Anular cobro" for its debt parts; its sale parts go with the sale.
+  Widget _buildPaymentOperationRecord(
+    PaymentOperation operation,
+    DateTime now,
+  ) {
+    final cancellable = operation.cancellablePaymentsOn(now);
+    return PaymentOperationTile(
+      operation: operation,
+      statusLabel: operation.isCancelled ? 'Anulado' : null,
+      syncStatus: SyncBadgeGroupContainer(
+        entity: PendingEntity.payment,
+        entityIds: [for (final payment in operation.payments) payment.id],
+      ),
+      action: cancellable.isEmpty
+          ? null
+          : CancelRecordAction(
+              label: 'Anular cobro',
+              // The use case cancels the other debt parts of the operation
+              // with it.
+              onPressed: () => _cancelPayment(cancellable.first),
+            ),
     );
   }
 

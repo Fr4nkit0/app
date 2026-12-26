@@ -8479,6 +8479,17 @@ class $PaymentTableTable extends PaymentTable
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _operationIdMeta = const VerificationMeta(
+    'operationId',
+  );
+  @override
+  late final GeneratedColumn<String> operationId = GeneratedColumn<String>(
+    'operation_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -8496,6 +8507,7 @@ class $PaymentTableTable extends PaymentTable
     cancelledAt,
     cancellationReason,
     transferDate,
+    operationId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8620,6 +8632,15 @@ class $PaymentTableTable extends PaymentTable
         ),
       );
     }
+    if (data.containsKey('operation_id')) {
+      context.handle(
+        _operationIdMeta,
+        operationId.isAcceptableOrUnknown(
+          data['operation_id']!,
+          _operationIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -8689,6 +8710,10 @@ class $PaymentTableTable extends PaymentTable
         DriftSqlType.dateTime,
         data['${effectivePrefix}transfer_date'],
       ),
+      operationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}operation_id'],
+      ),
     );
   }
 
@@ -8720,6 +8745,13 @@ class PaymentTableData extends DataClass
   /// The day a transfer was made or notified, at local midnight; only a
   /// transfer carries it, null on any other payment or when unknown (S1).
   final DateTime? transferDate;
+
+  /// The collection this payment is part of, shared by every payment one
+  /// charge created: a sale's payments with the debt paid with it, or the
+  /// two parts of a mixed debt payment (field-test-8 S7). Stored on the
+  /// device only, never pushed; null for a payment stored before it
+  /// existed or downloaded from the server.
+  final String? operationId;
   const PaymentTableData({
     required this.createdAt,
     required this.lastModifiedDate,
@@ -8736,6 +8768,7 @@ class PaymentTableData extends DataClass
     this.cancelledAt,
     this.cancellationReason,
     this.transferDate,
+    this.operationId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8768,6 +8801,9 @@ class PaymentTableData extends DataClass
     }
     if (!nullToAbsent || transferDate != null) {
       map['transfer_date'] = Variable<DateTime>(transferDate);
+    }
+    if (!nullToAbsent || operationId != null) {
+      map['operation_id'] = Variable<String>(operationId);
     }
     return map;
   }
@@ -8803,6 +8839,9 @@ class PaymentTableData extends DataClass
       transferDate: transferDate == null && nullToAbsent
           ? const Value.absent()
           : Value(transferDate),
+      operationId: operationId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(operationId),
     );
   }
 
@@ -8829,6 +8868,7 @@ class PaymentTableData extends DataClass
         json['cancellationReason'],
       ),
       transferDate: serializer.fromJson<DateTime?>(json['transferDate']),
+      operationId: serializer.fromJson<String?>(json['operationId']),
     );
   }
   @override
@@ -8850,6 +8890,7 @@ class PaymentTableData extends DataClass
       'cancelledAt': serializer.toJson<DateTime?>(cancelledAt),
       'cancellationReason': serializer.toJson<String?>(cancellationReason),
       'transferDate': serializer.toJson<DateTime?>(transferDate),
+      'operationId': serializer.toJson<String?>(operationId),
     };
   }
 
@@ -8869,6 +8910,7 @@ class PaymentTableData extends DataClass
     Value<DateTime?> cancelledAt = const Value.absent(),
     Value<String?> cancellationReason = const Value.absent(),
     Value<DateTime?> transferDate = const Value.absent(),
+    Value<String?> operationId = const Value.absent(),
   }) => PaymentTableData(
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
@@ -8887,6 +8929,7 @@ class PaymentTableData extends DataClass
         ? cancellationReason.value
         : this.cancellationReason,
     transferDate: transferDate.present ? transferDate.value : this.transferDate,
+    operationId: operationId.present ? operationId.value : this.operationId,
   );
   PaymentTableData copyWithCompanion(PaymentTableCompanion data) {
     return PaymentTableData(
@@ -8917,6 +8960,9 @@ class PaymentTableData extends DataClass
       transferDate: data.transferDate.present
           ? data.transferDate.value
           : this.transferDate,
+      operationId: data.operationId.present
+          ? data.operationId.value
+          : this.operationId,
     );
   }
 
@@ -8937,7 +8983,8 @@ class PaymentTableData extends DataClass
           ..write('status: $status, ')
           ..write('cancelledAt: $cancelledAt, ')
           ..write('cancellationReason: $cancellationReason, ')
-          ..write('transferDate: $transferDate')
+          ..write('transferDate: $transferDate, ')
+          ..write('operationId: $operationId')
           ..write(')'))
         .toString();
   }
@@ -8959,6 +9006,7 @@ class PaymentTableData extends DataClass
     cancelledAt,
     cancellationReason,
     transferDate,
+    operationId,
   );
   @override
   bool operator ==(Object other) =>
@@ -8978,7 +9026,8 @@ class PaymentTableData extends DataClass
           other.status == this.status &&
           other.cancelledAt == this.cancelledAt &&
           other.cancellationReason == this.cancellationReason &&
-          other.transferDate == this.transferDate);
+          other.transferDate == this.transferDate &&
+          other.operationId == this.operationId);
 }
 
 class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
@@ -8997,6 +9046,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
   final Value<DateTime?> cancelledAt;
   final Value<String?> cancellationReason;
   final Value<DateTime?> transferDate;
+  final Value<String?> operationId;
   final Value<int> rowid;
   const PaymentTableCompanion({
     this.createdAt = const Value.absent(),
@@ -9014,6 +9064,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     this.cancelledAt = const Value.absent(),
     this.cancellationReason = const Value.absent(),
     this.transferDate = const Value.absent(),
+    this.operationId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PaymentTableCompanion.insert({
@@ -9032,6 +9083,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     this.cancelledAt = const Value.absent(),
     this.cancellationReason = const Value.absent(),
     this.transferDate = const Value.absent(),
+    this.operationId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : customerId = Value(customerId),
        amount = Value(amount),
@@ -9052,6 +9104,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     Expression<DateTime>? cancelledAt,
     Expression<String>? cancellationReason,
     Expression<DateTime>? transferDate,
+    Expression<String>? operationId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -9070,6 +9123,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
       if (cancelledAt != null) 'cancelled_at': cancelledAt,
       if (cancellationReason != null) 'cancellation_reason': cancellationReason,
       if (transferDate != null) 'transfer_date': transferDate,
+      if (operationId != null) 'operation_id': operationId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -9090,6 +9144,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     Value<DateTime?>? cancelledAt,
     Value<String?>? cancellationReason,
     Value<DateTime?>? transferDate,
+    Value<String?>? operationId,
     Value<int>? rowid,
   }) {
     return PaymentTableCompanion(
@@ -9108,6 +9163,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
       cancelledAt: cancelledAt ?? this.cancelledAt,
       cancellationReason: cancellationReason ?? this.cancellationReason,
       transferDate: transferDate ?? this.transferDate,
+      operationId: operationId ?? this.operationId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -9160,6 +9216,9 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     if (transferDate.present) {
       map['transfer_date'] = Variable<DateTime>(transferDate.value);
     }
+    if (operationId.present) {
+      map['operation_id'] = Variable<String>(operationId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -9184,6 +9243,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
           ..write('cancelledAt: $cancelledAt, ')
           ..write('cancellationReason: $cancellationReason, ')
           ..write('transferDate: $transferDate, ')
+          ..write('operationId: $operationId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -33374,6 +33434,7 @@ typedef $$PaymentTableTableCreateCompanionBuilder =
       Value<DateTime?> cancelledAt,
       Value<String?> cancellationReason,
       Value<DateTime?> transferDate,
+      Value<String?> operationId,
       Value<int> rowid,
     });
 typedef $$PaymentTableTableUpdateCompanionBuilder =
@@ -33393,6 +33454,7 @@ typedef $$PaymentTableTableUpdateCompanionBuilder =
       Value<DateTime?> cancelledAt,
       Value<String?> cancellationReason,
       Value<DateTime?> transferDate,
+      Value<String?> operationId,
       Value<int> rowid,
     });
 
@@ -33564,6 +33626,11 @@ class $$PaymentTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$CustomerTableTableFilterComposer get customerId {
     final $$CustomerTableTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -33730,6 +33797,11 @@ class $$PaymentTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CustomerTableTableOrderingComposer get customerId {
     final $$CustomerTableTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -33852,6 +33924,11 @@ class $$PaymentTableTableAnnotationComposer
 
   GeneratedColumn<DateTime> get transferDate => $composableBuilder(
     column: $table.transferDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get operationId => $composableBuilder(
+    column: $table.operationId,
     builder: (column) => column,
   );
 
@@ -34000,6 +34077,7 @@ class $$PaymentTableTableTableManager
                 Value<DateTime?> cancelledAt = const Value.absent(),
                 Value<String?> cancellationReason = const Value.absent(),
                 Value<DateTime?> transferDate = const Value.absent(),
+                Value<String?> operationId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentTableCompanion(
                 createdAt: createdAt,
@@ -34017,6 +34095,7 @@ class $$PaymentTableTableTableManager
                 cancelledAt: cancelledAt,
                 cancellationReason: cancellationReason,
                 transferDate: transferDate,
+                operationId: operationId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -34036,6 +34115,7 @@ class $$PaymentTableTableTableManager
                 Value<DateTime?> cancelledAt = const Value.absent(),
                 Value<String?> cancellationReason = const Value.absent(),
                 Value<DateTime?> transferDate = const Value.absent(),
+                Value<String?> operationId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentTableCompanion.insert(
                 createdAt: createdAt,
@@ -34053,6 +34133,7 @@ class $$PaymentTableTableTableManager
                 cancelledAt: cancelledAt,
                 cancellationReason: cancellationReason,
                 transferDate: transferDate,
+                operationId: operationId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

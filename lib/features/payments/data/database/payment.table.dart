@@ -40,6 +40,13 @@ class PaymentTable extends Table with Timestamps {
   /// transfer carries it, null on any other payment or when unknown (S1).
   late final transferDate = dateTime().nullable()();
 
+  /// The collection this payment is part of, shared by every payment one
+  /// charge created: a sale's payments with the debt paid with it, or the
+  /// two parts of a mixed debt payment (field-test-8 S7). Stored on the
+  /// device only, never pushed; null for a payment stored before it
+  /// existed or downloaded from the server.
+  late final operationId = text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {paymentId};
 }

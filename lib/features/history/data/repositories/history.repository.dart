@@ -412,6 +412,7 @@ class DriftHistoryRepository implements HistoryRepository {
           saleId: payment.saleId,
           paymentType: PaymentType.fromDb(payment.paymentMethod),
           transferDate: payment.transferDate,
+          operationId: payment.operationId,
           observations: _nonBlank(payment.notes),
         ),
     ];
