@@ -14,6 +14,7 @@ import 'package:app/features/route/data/repositories/drift_route_repository.dart
 import 'package:app/features/route/data/repositories/new_customer_stop.repository.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
+import 'package:app/features/route/domain/usecases/visit_now.usecase.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 
 /// field-test-4 S7 (L10, L11): a customer signed up from the route and
@@ -296,22 +297,116 @@ void main() {
     );
   });
 
-  test('without a typed preference the customer joins today\'s route with '
-      'no preference at all', () async {
+  // field-test-8 S2: a customer signed up for today without a weekly
+  // preference gets one for today's weekday, so it lands in that folder.
+  test('without a typed preference the customer joins today\'s route and '
+      'gets an enabled preference for today\'s weekday with no window, '
+      'queued after the customer', () async {
     await addRoute();
     await addStops(2, closedAt: {1: 1});
 
     final result = await useCase().execute(newCustomer(withPreference: false));
 
     expect(result.stopId, isNotNull);
-    expect(result.customer.preferences, isEmpty);
     final stored = await (db.select(
       db.customerPreferenceTable,
     )..where((t) => t.customerId.equals('c-new'))).get();
-    expect(stored, isEmpty);
-    expect(await queued(PendingEntity.customerPreference), isEmpty);
-    expect((await queued(PendingEntity.customer)).single.entityId, 'c-new');
+    expect(
+      [
+        for (final p in stored)
+          (p.dayOfWeek, p.timeWindowStart, p.timeWindowEnd, p.enabled),
+      ],
+      // Wednesday is 3 (0 is Sunday); '00:00' with no end is no window.
+      [(3, '00:00', null, true)],
+    );
+    expect(
+      [for (final p in result.customer.preferences) p.id],
+      [stored.single.customerPreferenceId],
+    );
+    final preference = (await queued(PendingEntity.customerPreference)).single;
+    expect(preference.entityId, stored.single.customerPreferenceId);
+    expect(preference.action, PendingAction.insert.wireName);
+    final customer = (await queued(PendingEntity.customer)).single;
+    expect(customer.entityId, 'c-new');
+    // The customer travels before its preference.
+    expect(customer.pendingChangeId, lessThan(preference.pendingChangeId));
     expect((await queued(PendingEntity.routeStop)), hasLength(1));
+  });
+
+  test('without a route of today the preference for today is still '
+      'stored', () async {
+    await useCase().execute(newCustomer(withPreference: false));
+
+    final stored = await (db.select(
+      db.customerPreferenceTable,
+    )..where((t) => t.customerId.equals('c-new'))).get();
+    expect([for (final p in stored) p.dayOfWeek], [3]);
+    expect(await queued(PendingEntity.customerPreference), hasLength(1));
+  });
+
+  test('on a Sunday the preference is for day 0, as the server numbers '
+      'it', () async {
+    final sunday = DateTime(2026, 12, 6, 10, 30);
+    await CreateCustomerForTodayUseCase(
+      createCustomer: CreateCustomerUseCase(
+        customerRepository: DriftCustomerRepository(db),
+        transaction: driftTransactionRunner(db),
+        now: () => sunday,
+      ),
+      stops: DriftRouteRepository(db, now: () => sunday),
+      now: () => sunday,
+    ).execute(newCustomer(withPreference: false));
+
+    final stored = await (db.select(
+      db.customerPreferenceTable,
+    )..where((t) => t.customerId.equals('c-new'))).get();
+    expect([for (final p in stored) p.dayOfWeek], [0]);
+  });
+
+  test('a failing stop leaves no preference for today behind', () async {
+    await addRoute();
+    final failing = CreateCustomerForTodayUseCase(
+      createCustomer: CreateCustomerUseCase(
+        customerRepository: DriftCustomerRepository(db),
+        transaction: driftTransactionRunner(db),
+        now: () => now,
+      ),
+      stops: _FailingStops(),
+      now: () => now,
+    );
+
+    await expectLater(
+      failing.execute(newCustomer(withPreference: false)),
+      throwsA(anything),
+    );
+
+    expect(await db.select(db.customerPreferenceTable).get(), isEmpty);
+    expect(await queued(PendingEntity.customerPreference), isEmpty);
+  });
+
+  test('Sumar parada of an existing customer adds its stop of today and no '
+      'preference (folders-and-truck-tab S5)', () async {
+    await addRoute();
+    await addStops(2, closedAt: {1: 1});
+    await db
+        .into(db.customerTable)
+        .insert(
+          CustomerTableCompanion.insert(
+            customerId: const drift.Value('c-natalia'),
+            name: 'Natalia',
+            serverId: const drift.Value(11),
+          ),
+        );
+
+    final result = await VisitNowUseCase(
+      stops: routes,
+      transaction: driftTransactionRunner(db),
+      now: () => now,
+    ).execute('c-natalia');
+
+    expect(result, isA<VisitNowAddedStop>());
+    expect(await db.select(db.customerPreferenceTable).get(), isEmpty);
+    expect(await queued(PendingEntity.customerPreference), isEmpty);
   });
 
   test('a failing stop leaves nothing behind: one unit of work', () async {

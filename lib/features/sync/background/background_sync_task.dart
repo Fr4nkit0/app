@@ -40,6 +40,7 @@ Override leasedSyncEngineOverride({required String owner}) =>
         transferDate: ref.watch(transferDateEnabledProvider),
         driverExpenses: ref.watch(driverExpensesEnabledProvider),
         rentalPrepayments: ref.watch(rentalPrepaymentsEnabledProvider),
+        onCustomersAccepted: refreshFoldersAfterPush(ref),
       );
       ref.onDispose(engine.dispose);
       return engine;
