@@ -11,7 +11,7 @@ import 'package:app/features/route/presentation/widgets/address_reference_text.d
 /// One customer of a weekday folder on the same card as a Ruta stop (S11):
 /// its order in the rail, name, address, address reference and time
 /// window, and what it owes like the Ruta card (S13); an unplaced one says
-/// so. Tapping it opens the profile.
+/// so, and an optional [marker] label. Tapping it calls [onTap].
 class FolderCustomerTile extends StatelessWidget {
   const FolderCustomerTile({
     super.key,
@@ -20,6 +20,7 @@ class FolderCustomerTile extends StatelessWidget {
     this.isFirst = false,
     this.isLast = false,
     this.rentalSummary,
+    this.marker,
   });
 
   final FolderCustomer customer;
@@ -30,6 +31,10 @@ class FolderCustomerTile extends StatelessWidget {
   /// The customer's rental summary, which carries the debt too; null for a
   /// customer without an active rental. Same source as the Ruta card.
   final String? rentalSummary;
+
+  /// An extra label under the others, e.g. "En la ruta de hoy" in
+  /// "Sumar parada"; none by default.
+  final Widget? marker;
 
   /// The plain debt shows only when the rental summary does not carry it,
   /// the Ruta card's rule.
@@ -50,6 +55,7 @@ class FolderCustomerTile extends StatelessWidget {
         if (!customer.placed) const _UnplacedLabel(),
         if (rentalSummary case final summary?)
           RentalSummaryLabel(text: summary),
+        ?marker,
       ],
       meta: [
         if (_showsDebt)

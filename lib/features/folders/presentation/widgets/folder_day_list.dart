@@ -20,6 +20,7 @@ class FolderDayList extends StatelessWidget {
     this.filtering = false,
     this.onClearFilters,
     this.rentalSummaryOf,
+    this.markerOf,
   });
 
   final int dayOfWeek;
@@ -31,6 +32,9 @@ class FolderDayList extends StatelessWidget {
 
   /// The rental summary of a customer for its card (S13); none by default.
   final String? Function(FolderCustomer)? rentalSummaryOf;
+
+  /// An extra label for a customer's card; none by default.
+  final Widget? Function(FolderCustomer)? markerOf;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +73,7 @@ class FolderDayList extends StatelessWidget {
                 isFirst: index == 0,
                 isLast: index == customers.length - 1,
                 rentalSummary: rentalSummaryOf?.call(customers[index]),
+                marker: markerOf?.call(customers[index]),
                 onTap: () => onCustomerTap(customers[index]),
               ),
             ),

@@ -11,6 +11,11 @@ import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/auth/auth_controller.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
+import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
+import 'package:app/features/folders/presentation/providers/folders_providers.dart';
+import 'package:app/features/folders/presentation/widgets/folder_customer_tile.dart';
+import 'package:app/features/folders/presentation/widgets/folder_day_selector.dart';
+import 'package:app/features/folders/presentation/widgets/folder_filter_bar.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
@@ -22,6 +27,7 @@ import 'package:app/features/sync/presentation/providers/sync_providers.dart';
 import 'package:app/features/visits/presentation/screens/visit_screen.dart';
 
 import '../../../support/real_fonts.dart';
+import '../../folders/fake_folders_remote.dart';
 
 class _SignedIn extends AuthController {
   @override
@@ -40,6 +46,43 @@ RouteStop _stop(String id) => RouteStop(
   status: StopStatus.pending,
   scheduledAt: DateTime(2026, 12, 2, 9),
 );
+
+/// A folder customer of GET /sync/folders.
+Map<String, dynamic> _folderCustomer(int serverId, int order, String name) => {
+  'customer_id': serverId,
+  'order': order,
+  'placed': true,
+  'name': name,
+  'street': null,
+  'neighborhood': null,
+  'window_start': null,
+  'window_end': null,
+};
+
+/// The driver's folders: Wednesday (today) holds Kiosco Norte, Sanatorio
+/// Belgrano and a customer not on the phone yet, in that route order;
+/// Monday holds only Sanatorio Belgrano.
+Map<String, dynamic> _foldersBody() => {
+  'data': {
+    'days': [
+      for (var d = 1; d <= 6; d++)
+        {
+          'day_of_week': d,
+          'last_change': null,
+          'customers': switch (d) {
+            DateTime.monday => [_folderCustomer(1, 1, 'Sanatorio Belgrano')],
+            DateTime.wednesday => [
+              _folderCustomer(2, 1, 'Kiosco Norte'),
+              _folderCustomer(1, 2, 'Sanatorio Belgrano'),
+              _folderCustomer(99, 3, 'Almacén Remoto'),
+            ],
+            _ => <Object>[],
+          },
+        },
+    ],
+  },
+  'message': null,
+};
 
 /// Lets the in-memory database answer; its queries run outside fake time.
 Future<void> _settle(WidgetTester tester) async {
@@ -63,6 +106,7 @@ Future<void> _unmount(WidgetTester tester) async {
 /// now, as the profile's "Visitar ahora" does (S3).
 void main() {
   late AppDatabase db;
+  late FakeFoldersRemote remote;
   final now = DateTime(2026, 12, 2, 10, 30);
 
   setUpAll(() async {
@@ -71,16 +115,18 @@ void main() {
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
     db = AppDatabase(NativeDatabase.memory());
-    for (final (id, name, enabled) in [
-      ('cust-1', 'Sanatorio Belgrano', true),
-      ('cust-2', 'Kiosco Norte', true),
-      ('cust-3', 'Kiosco Viejo', false),
+    remote = FakeFoldersRemote.answering(_foldersBody());
+    for (final (id, serverId, name, enabled) in [
+      ('cust-1', 1, 'Sanatorio Belgrano', true),
+      ('cust-2', 2, 'Kiosco Norte', true),
+      ('cust-3', 3, 'Kiosco Viejo', false),
     ]) {
       await db
           .into(db.customerTable)
           .insert(
             CustomerTableCompanion.insert(
               customerId: drift.Value(id),
+              serverId: drift.Value(serverId),
               name: name,
               enabled: drift.Value(enabled),
             ),
@@ -140,6 +186,7 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => now),
+          foldersRemoteProvider.overrideWithValue(remote),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
@@ -163,17 +210,22 @@ void main() {
   }
 
   Future<void> search(WidgetTester tester, String query) async {
-    await tester.enterText(find.byKey(AddStopScreen.searchFieldKey), query);
-    // The search waits for the driver to stop typing.
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.enterText(find.byKey(FolderFilterBar.searchFieldKey), query);
     await _settle(tester);
   }
 
-  /// The tile of [customerId], which must show [name].
-  Finder tileOf(String customerId, String name) => find.ancestor(
-    of: find.text(name, findRichText: true),
-    matching: find.byKey(AddStopScreen.tileKeyOf(customerId)),
+  /// The folder card that shows [name].
+  Finder tileOf(String name) => find.ancestor(
+    of: find.text(name),
+    matching: find.byType(FolderCustomerTile),
   );
+
+  List<String> rows(WidgetTester tester) => [
+    for (final tile in tester.widgetList<FolderCustomerTile>(
+      find.byType(FolderCustomerTile),
+    ))
+      tile.customer.name,
+  ];
 
   Future<void> pumpRoute(
     WidgetTester tester,
@@ -280,15 +332,12 @@ void main() {
 
     await search(tester, 'kiosco');
 
-    // Only enabled customers are offered.
-    expect(tileOf('cust-2', 'Kiosco Norte'), findsOneWidget);
-    expect(find.text('Kiosco Viejo', findRichText: true), findsNothing);
-    expect(find.text('Sanatorio Belgrano', findRichText: true), findsNothing);
+    expect(rows(tester), ['Kiosco Norte']);
     expect(find.text('En la ruta de hoy'), findsNothing);
 
     // A second tap while the first runs adds nothing more.
-    await tester.tap(tileOf('cust-2', 'Kiosco Norte'));
-    await tester.tap(tileOf('cust-2', 'Kiosco Norte'), warnIfMissed: false);
+    await tester.tap(tileOf('Kiosco Norte'));
+    await tester.tap(tileOf('Kiosco Norte'), warnIfMissed: false);
     await _settle(tester);
 
     final added = (await tester.runAsync(() => stopsOf('cust-2')))!;
@@ -312,18 +361,24 @@ void main() {
     await addStop('s-2', 'cust-2', 2);
     await openSearch(tester);
 
-    await search(tester, 'mitre');
-
-    expect(tileOf('cust-2', 'Kiosco Norte'), findsOneWidget);
     expect(
       find.descendant(
-        of: tileOf('cust-2', 'Kiosco Norte'),
+        of: tileOf('Kiosco Norte'),
         matching: find.text('En la ruta de hoy'),
       ),
       findsOneWidget,
     );
+    // Only the customers with a stop today are marked.
+    expect(find.text('En la ruta de hoy'), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: tileOf('Almacén Remoto'),
+        matching: find.text('En la ruta de hoy'),
+      ),
+      findsNothing,
+    );
 
-    await tester.tap(tileOf('cust-2', 'Kiosco Norte'));
+    await tester.tap(tileOf('Kiosco Norte'));
     await _settle(tester);
 
     final visit = tester.widget<VisitScreen>(find.byType(VisitScreen));
@@ -338,13 +393,74 @@ void main() {
     await openSearch(tester);
 
     await search(tester, 'sanatorio');
-    await tester.tap(tileOf('cust-1', 'Sanatorio Belgrano'));
+    await tester.tap(tileOf('Sanatorio Belgrano'));
     await _settle(tester);
 
     expect(find.text('No tenés una ruta de hoy para sumarlo.'), findsOneWidget);
     expect(find.byType(VisitScreen), findsNothing);
     expect(find.byType(AddStopScreen), findsOneWidget);
     expect((await tester.runAsync(() => stopsOf('cust-1')))!, isEmpty);
+    expect((await tester.runAsync(pendingChanges))!, isEmpty);
+    await _unmount(tester);
+  });
+
+  testWidgets('Sumar parada shows the Carpetas folders: today\'s day, the '
+      'filter bar and the cards in route order', (tester) async {
+    await openSearch(tester);
+
+    expect(find.text('Sumar parada'), findsOneWidget);
+    expect(
+      tester.widget<FolderDaySelector>(find.byType(FolderDaySelector)).selected,
+      DateTime.wednesday,
+    );
+    expect(find.byKey(FolderFilterBar.searchFieldKey), findsOneWidget);
+    expect(rows(tester), [
+      'Kiosco Norte',
+      'Sanatorio Belgrano',
+      'Almacén Remoto',
+    ]);
+    expect(remote.calls, 1);
+    await _unmount(tester);
+  });
+
+  testWidgets('another day\'s customer is visited too, and never opens the '
+      'profile', (tester) async {
+    await addTodayRoute();
+    await addStop('s-2', 'cust-2', 1);
+    await openSearch(tester);
+
+    await tester.tap(find.byKey(FolderDaySelector.dayKey(DateTime.monday)));
+    await _settle(tester);
+    expect(rows(tester), ['Sanatorio Belgrano']);
+
+    await tester.tap(tileOf('Sanatorio Belgrano'));
+    await _settle(tester);
+
+    expect(find.byType(CustomerProfileScreen), findsNothing);
+    final added = (await tester.runAsync(() => stopsOf('cust-1')))!;
+    expect(added, hasLength(1));
+    final visit = tester.widget<VisitScreen>(find.byType(VisitScreen));
+    expect(visit.stopId, added.single.routeStopId);
+    await _unmount(tester);
+  });
+
+  testWidgets('a folder customer not on the phone yet says so and writes '
+      'nothing', (tester) async {
+    await addTodayRoute();
+    await openSearch(tester);
+
+    await tester.tap(tileOf('Almacén Remoto'));
+    await _settle(tester);
+
+    expect(
+      find.text(
+        'Este cliente todavía no está en el teléfono. '
+        'Sincronizá y probá de nuevo.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(VisitScreen), findsNothing);
+    expect(find.byType(AddStopScreen), findsOneWidget);
     expect((await tester.runAsync(pendingChanges))!, isEmpty);
     await _unmount(tester);
   });
