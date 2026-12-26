@@ -136,7 +136,7 @@ class SyncEngine {
     RouteStopOrderPusher(db),
     // Right after the route stop orders, as the server orders them (FT7
     // S6).
-    const FolderOrderPusher(),
+    FolderOrderPusher(db),
     VisitPusher(db),
     // After the visits and before the sales, rental deliveries and
     // movements made with the start (its bidones and the dispenser); only
