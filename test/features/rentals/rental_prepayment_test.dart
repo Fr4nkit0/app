@@ -348,7 +348,10 @@ void main() {
 
     final entries = await DriftHistoryRepository(db).watchHistory().first;
     final made = entries.singleWhere(
-      (e) => e.description == 'Cuotas de alquiler adelantadas',
+      // Its periods and method (field-test-8 S3).
+      (e) =>
+          e.description ==
+          'Cuotas de alquiler adelantadas · 2 cuotas · Efectivo',
     );
     expect(made.type, HistoryEntryType.payment);
     expect(made.customerId, 'c-1');

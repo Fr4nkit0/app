@@ -65,6 +65,9 @@ import 'package:app/features/visits/presentation/widgets/previous_visit_panel.da
 import 'package:app/features/balance_corrections/presentation/correct_balance.dart';
 import 'package:app/features/rentals/domain/models/rental_delivery.dart';
 import 'package:app/features/rentals/presentation/providers/rental_delivery_providers.dart';
+import 'package:app/features/rentals/domain/models/rental_prepayment.dart';
+import 'package:app/features/rentals/presentation/providers/rental_prepayment_providers.dart';
+import 'package:app/features/visits/presentation/widgets/rental_prepayment_record_tile.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
 import 'package:app/features/rentals/presentation/providers/rental_providers.dart';
 import 'package:app/features/rentals/presentation/widgets/visit_rental_section.dart';
@@ -135,6 +138,10 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     final rentalDeliveries =
         ref.watch(visitRentalDeliveriesProvider(widget.stopId)).value ??
         const <RentalDeliveryRecord>[];
+    // Rental prepayments recorded on this visit (field-test-8 S3).
+    final rentalPrepayments =
+        ref.watch(visitRentalPrepaymentsProvider(widget.stopId)).value ??
+        const <RentalPrepayment>[];
     final now = ref.watch(clockProvider)();
     // Read from the first frame, with the rest of the visit, so VISITA
     // ANTERIOR does not show up a frame after the screen (S6).
@@ -203,6 +210,14 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
             operation.isGrouped
                 ? _buildPaymentOperationRecord(operation, now)
                 : _buildPaymentRecord(operation.payments.single, now),
+          for (final prepayment in rentalPrepayments)
+            RentalPrepaymentRecordTile(
+              prepayment: prepayment,
+              syncStatus: SyncBadgeContainer(
+                entity: PendingEntity.rentalPrepayment,
+                entityId: prepayment.id,
+              ),
+            ),
           if (validReturns.isNotEmpty)
             _buildReturnRecord(validReturns, containerLabels),
           if (cancelledReturns.isNotEmpty)

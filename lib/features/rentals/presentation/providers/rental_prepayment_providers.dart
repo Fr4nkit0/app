@@ -23,6 +23,19 @@ final rentalPrepaymentsProvider = StreamProvider.autoDispose
           .watchForRental(rentalId),
     );
 
+/// The prepayments recorded on a visit, keyed by its stop's id, for its
+/// REGISTRO (field-test-8 S3). With RENTAL_PREPAYMENTS off there are none,
+/// so the database is not read.
+final visitRentalPrepaymentsProvider = StreamProvider.autoDispose
+    .family<List<RentalPrepayment>, String>((ref, visitId) {
+      if (!ref.watch(rentalPrepaymentsEnabledProvider)) {
+        return Stream.value(const []);
+      }
+      return ref
+          .watch(rentalPrepaymentRepositoryProvider)
+          .watchForVisit(visitId);
+    });
+
 final registerRentalPrepaymentUseCaseProvider =
     Provider<RegisterRentalPrepaymentUseCase>(
       (ref) => RegisterRentalPrepaymentUseCase(

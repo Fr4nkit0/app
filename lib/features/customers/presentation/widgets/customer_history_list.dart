@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
+import 'package:app/features/history/domain/rental_prepayment_text.dart';
 import 'package:app/features/history/presentation/widgets/history_date_utils.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/domain/payment_operation.dart';
@@ -10,6 +11,7 @@ import 'package:app/features/payments/presentation/widgets/payment_operation_til
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/presentation/widgets/cancel_record_dialog.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
+import 'package:app/features/visits/presentation/widgets/rental_prepayment_record_tile.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
 import 'package:app/features/visits/presentation/widgets/visit_status_chip.dart';
 
@@ -133,6 +135,15 @@ class CustomerHistoryList extends StatelessWidget {
   /// A record's card; an absent or rescheduled visit stands out with its
   /// state's color and chip (field-test-7 S1, S2).
   Widget _tile(BuildContext context, CustomerRecord record) {
+    // A rental prepayment (field-test-8 S3) shows like in the visit.
+    if (record.rentalPrepayment case final prepayment?) {
+      return RentalPrepaymentRecordTile(
+        prepayment: prepayment,
+        when:
+            '${historySectionLabelForDate(record.date)} · '
+            '${formatClockTime(record.date)}',
+      );
+    }
     final visitStatus = _visitStatus(record);
     return VisitRecordTile(
       icon: _icon(record.type),
@@ -187,7 +198,9 @@ class CustomerHistoryList extends StatelessWidget {
 
   static String? _statusLabel(CustomerRecord record) {
     if (!record.isCancelled) return null;
-    final isPayment = record.type == CustomerRecordType.payment;
+    final isPayment =
+        record.type == CustomerRecordType.payment ||
+        record.type == CustomerRecordType.rentalPrepayment;
     if (record.cancelledByAdmin) {
       return isPayment
           ? 'Anulado por el administrador'
@@ -203,6 +216,7 @@ class CustomerHistoryList extends StatelessWidget {
     CustomerRecordType.containerMovement => Icons.inventory_2_outlined,
     CustomerRecordType.rentalDelivery => Icons.local_shipping_outlined,
     CustomerRecordType.balanceCorrection => Icons.fact_check_outlined,
+    CustomerRecordType.rentalPrepayment => Icons.event_available_outlined,
   };
 
   static String _title(CustomerRecordType type) => switch (type) {
@@ -212,6 +226,7 @@ class CustomerHistoryList extends StatelessWidget {
     CustomerRecordType.containerMovement => 'Envases',
     CustomerRecordType.rentalDelivery => 'Entrega de alquiler',
     CustomerRecordType.balanceCorrection => 'Corrección de saldo',
+    CustomerRecordType.rentalPrepayment => rentalPrepaymentTitle,
   };
 
   List<String> _details(CustomerRecord record) => switch (record.type) {
@@ -249,6 +264,10 @@ class CustomerHistoryList extends StatelessWidget {
     CustomerRecordType.balanceCorrection => [
       ?_correctionChange(record),
       ?record.observations,
+    ],
+    CustomerRecordType.rentalPrepayment => [
+      if (record.rentalPrepayment case final prepayment?)
+        rentalPrepaymentDetail(prepayment),
     ],
   };
 

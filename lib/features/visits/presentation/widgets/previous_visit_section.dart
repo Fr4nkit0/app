@@ -10,6 +10,7 @@ import 'package:app/features/payments/presentation/payment_detail.dart';
 import 'package:app/features/payments/presentation/widgets/payment_operation_tile.dart';
 import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
+import 'package:app/features/visits/presentation/widgets/rental_prepayment_record_tile.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
 import 'package:app/features/visits/presentation/widgets/visit_section_header.dart';
 import 'package:app/features/visits/presentation/widgets/visit_status_chip.dart';
@@ -253,6 +254,10 @@ class PreviousVisitCard extends StatelessWidget {
                 statusLabel: operation.isCancelled ? 'Anulado' : null,
               )
             : _payment(operation.payments.single),
+      // Rental prepayments recorded on it (field-test-8 S3).
+      for (final record in visit.rentalPrepayments)
+        if (record.rentalPrepayment case final prepayment?)
+          RentalPrepaymentRecordTile(prepayment: prepayment),
       if (validReturns.isNotEmpty) _returns(validReturns),
       if (cancelledReturns.isNotEmpty)
         _returns(cancelledReturns, isCancelled: true),

@@ -12,8 +12,11 @@ import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/history/domain/models/history_filter.dart';
 import 'package:app/features/history/domain/models/reschedule_target.dart';
+import 'package:app/features/history/domain/rental_prepayment_text.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/domain/transfer_date.dart';
+import 'package:app/features/rentals/data/repositories/rental_prepayment.repository.dart';
+import 'package:app/features/rentals/domain/models/rental_prepayment.dart';
 import 'package:app/features/sales/data/database/record_status.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sync/data/repositories/admin_cancellations.dart';
@@ -34,8 +37,9 @@ abstract class HistoryRepository {
     required DateTime Function() since,
   });
 
-  /// The visits, sales, payments, container movements, rental deliveries
-  /// and balance corrections of [customerId] stored on the device, merged
+  /// The visits, sales, payments, container movements, rental deliveries,
+  /// balance corrections and rental prepayments (field-test-8 S3) of
+  /// [customerId] stored on the device, merged
   /// with the customer's downloaded server history (S3) where the device's
   /// own copy of a record wins, newest first: the newest [limit] of them,
   /// or every one when [limit] is null.
@@ -200,6 +204,7 @@ class DriftHistoryRepository implements HistoryRepository {
         _db.rentalDeliveryTable,
         _db.rentalDeliveryLineTable,
         _db.balanceCorrectionTable,
+        _db.rentalPrepaymentTable,
         // A rejected rental delivery stops being cancellable.
         _db.pendingChangeTable,
         _admin.watchedTable,
@@ -229,6 +234,7 @@ class DriftHistoryRepository implements HistoryRepository {
       ...await _customerMovements(customerId, limit),
       ...await _customerRentalDeliveries(customerId, limit),
       ...await _customerCorrections(customerId, limit),
+      ...await _customerRentalPrepayments(customerId, limit),
       ...await _downloaded.newest(customerId, limit),
     ];
     // Records at the same instant keep the order they were read in.
@@ -522,6 +528,38 @@ class DriftHistoryRepository implements HistoryRepository {
     }).get();
   }
 
+  /// Whole periods of a rental the customer paid ahead (field-test-8 S3),
+  /// cancelled ones too, with the visit they were recorded on.
+  Future<List<CustomerRecord>> _customerRentalPrepayments(
+    String customerId,
+    int? limit,
+  ) async {
+    final query = _db.select(_db.rentalPrepaymentTable)
+      ..where((t) => t.customerId.equals(customerId));
+    if (limit != null) {
+      query
+        ..orderBy([(t) => OrderingTerm.desc(t.recordedAt)])
+        ..limit(limit);
+    }
+    final rows = await query.get();
+    return rows.map((row) {
+      final prepayment = DriftRentalPrepaymentRepository.fromRow(
+        row,
+        unsent: const {},
+      );
+      return CustomerRecord(
+        id: prepayment.id,
+        type: CustomerRecordType.rentalPrepayment,
+        date: prepayment.recordedAt,
+        amount: prepayment.amount,
+        isCancelled: prepayment.status == RentalPrepaymentStatus.cancelled,
+        visitId: prepayment.visitId,
+        transferDate: prepayment.transferDate,
+        rentalPrepayment: prepayment,
+      );
+    }).toList();
+  }
+
   /// A reversal only undoes another movement, so it is not listed; the
   /// movement of a cancelled sale or rental delivery is listed as cancelled
   /// instead.
@@ -732,9 +770,17 @@ class DriftHistoryRepository implements HistoryRepository {
     final rows = await (_db.select(
       _db.rentalPrepaymentTable,
     )..where((t) => t.prepaymentId.isIn(ids))).get();
+    // Its periods and method (field-test-8 S3); its cancellation's row
+    // names only the cancellation.
     return {
       for (final r in rows)
-        r.prepaymentId: _Detail(customerId: r.customerId, amount: r.amount),
+        r.prepaymentId: _Detail(
+          customerId: r.customerId,
+          amount: r.amount,
+          description: _describePrepayment(
+            DriftRentalPrepaymentRepository.fromRow(r, unsent: const {}),
+          ),
+        ),
     };
   }
 
@@ -958,6 +1004,13 @@ class DriftHistoryRepository implements HistoryRepository {
     )..where((t) => t.customerId.isIn(ids))).get();
     return {for (final r in rows) r.customerId: r.name};
   }
+
+  /// E.g. "Cuotas de alquiler adelantadas · 2 cuotas · Efectivo".
+  static String _describePrepayment(RentalPrepayment prepayment) => [
+    _describe(PendingEntity.rentalPrepayment, PendingAction.insert),
+    rentalPrepaymentPeriodsText(prepayment.periods),
+    rentalPrepaymentMethodText(prepayment),
+  ].join(' · ');
 
   static String _key(PendingEntity entity, String id) =>
       '${entity.wireName}:$id';
