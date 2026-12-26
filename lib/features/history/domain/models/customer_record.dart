@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/history/domain/models/reschedule_target.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
+import 'package:app/features/rentals/domain/models/rental_prepayment.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/same_day.dart';
 
@@ -18,6 +19,9 @@ enum CustomerRecordType {
   /// A balance the driver or the office counted and corrected: the debt,
   /// the custody of a container type or the units in favor of a product.
   balanceCorrection,
+
+  /// Whole periods of a rental the customer paid ahead (field-test-8 S3).
+  rentalPrepayment,
 }
 
 /// A product line of a sale or a rental delivery, e.g. 8 × Agua 20L.
@@ -64,6 +68,7 @@ class CustomerRecord {
     this.productName,
     this.seenBalance,
     this.countedBalance,
+    this.rentalPrepayment,
   });
 
   /// Local id of the record in its own table; for a downloaded record, an
@@ -148,6 +153,10 @@ class CustomerRecord {
   final int? seenBalance;
   final int? countedBalance;
 
+  /// The prepayment a rental prepayment record is (field-test-8 S3), with
+  /// its periods and method; null for other records.
+  final RentalPrepayment? rentalPrepayment;
+
   /// A payment record as a [Payment], to group it by operation
   /// (field-test-8 S7) and read its method like a payment's.
   Payment asPayment() => Payment(
@@ -178,7 +187,9 @@ class CustomerRecord {
         CustomerRecordType.payment => saleId == null,
         CustomerRecordType.visit ||
         CustomerRecordType.containerMovement ||
-        CustomerRecordType.balanceCorrection => false,
+        CustomerRecordType.balanceCorrection ||
+        // Cancelled from the rental's prepayments, not from the history.
+        CustomerRecordType.rentalPrepayment => false,
       } &&
       isSameDay(date, now);
 }
