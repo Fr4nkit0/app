@@ -99,4 +99,24 @@ class CustomerRental {
 
   /// Active but without a charge day yet.
   bool get hasChargeDate => nextChargeOn != null && nextChargeOn!.length >= 10;
+
+  /// This rental with [unitFee] as the fee of one dispenser and the whole
+  /// fee [unitFee] × [quantity]; every other field unchanged.
+  CustomerRental withUnitFee(int unitFee) => CustomerRental(
+    id: id,
+    customerId: customerId,
+    productId: productId,
+    productName: productName,
+    startedOn: startedOn,
+    nextChargeOn: nextChargeOn,
+    fee: unitFee * quantity,
+    chargeDay: chargeDay,
+    lastCharges: lastCharges,
+    quantity: quantity,
+    unitFee: unitFee,
+    active: active,
+    prepaidPeriods: prepaidPeriods,
+    paidUntil: paidUntil,
+    nextDueOn: nextDueOn,
+  );
 }

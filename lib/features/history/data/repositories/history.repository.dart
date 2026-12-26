@@ -11,6 +11,7 @@ import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/history/domain/models/history_filter.dart';
+import 'package:app/features/history/domain/models/reschedule_target.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/payments/domain/transfer_date.dart';
 import 'package:app/features/sales/data/database/record_status.dart';
@@ -58,6 +59,7 @@ class DriftHistoryRepository implements HistoryRepository {
   static const _unknownCustomer = 'Cliente desconocido';
   static const _dayRoute = 'Ruta del día';
   static const _dayExpenses = 'Gastos de la jornada';
+  static const _folders = 'Carpetas';
 
   /// How many queue rows a search reads at a time while it fills a page.
   static const _searchBatch = 100;
@@ -203,6 +205,9 @@ class DriftHistoryRepository implements HistoryRepository {
         _admin.watchedTable,
         // The downloaded server history (S3).
         _db.customerHistoryRecordTable,
+        // Where a rescheduled visit was moved to (field-test-7 S2).
+        _db.routeStopTable,
+        _db.scheduledVisitTable,
       ]),
     )) {
       yield await _customerRecords(customerId, limit);
@@ -253,20 +258,82 @@ class DriftHistoryRepository implements HistoryRepository {
         ..orderBy([OrderingTerm.desc(_db.visitTable.arrived_at)])
         ..limit(limit);
     }
-    return query.map((row) {
-      final visit = row.readTable(_db.visitTable);
-      final outcome = row.readTableOrNull(_db.visitOutcomeTable);
-      return CustomerRecord(
-        id: visit.visitId,
-        type: CustomerRecordType.visit,
-        date: visit.arrived_at,
-        stopId: visit.routeStopId,
-        outcomeName: outcome?.name,
-        outcomeCode: outcome?.code,
-        outcomeTriggersReschedule: outcome?.triggersReschedule ?? false,
-        observations: _nonBlank(visit.observations),
-      );
-    }).get();
+    final rows = await query.get();
+    final targets = await _rescheduleTargets([
+      for (final row in rows)
+        if (row.readTableOrNull(_db.visitOutcomeTable)?.triggersReschedule ??
+            false)
+          row.readTable(_db.visitTable).routeStopId,
+    ]);
+    return [
+      for (final row in rows)
+        _visitRecord(
+          row.readTable(_db.visitTable),
+          row.readTableOrNull(_db.visitOutcomeTable),
+          targets,
+        ),
+    ];
+  }
+
+  CustomerRecord _visitRecord(
+    VisitTableData visit,
+    VisitOutcomeTableData? outcome,
+    Map<String, RescheduleTarget> targets,
+  ) {
+    final reschedules = outcome?.triggersReschedule ?? false;
+    return CustomerRecord(
+      id: visit.visitId,
+      type: CustomerRecordType.visit,
+      date: visit.arrived_at,
+      stopId: visit.routeStopId,
+      outcomeName: outcome?.name,
+      outcomeCode: outcome?.code,
+      outcomeTriggersReschedule: reschedules,
+      rescheduledTo: reschedules ? targets[visit.routeStopId] : null,
+      observations: _nonBlank(visit.observations),
+    );
+  }
+
+  /// Where each of [stopIds] was rescheduled to, by stop id (field-test-7
+  /// S2), from the data the reschedule stored: the stop it added later the
+  /// same day, or the enabled visit it scheduled for another day, which
+  /// wins, as on the route. A stop with neither is left out.
+  Future<Map<String, RescheduleTarget>> _rescheduleTargets(
+    List<String> stopIds,
+  ) async {
+    if (stopIds.isEmpty) return const {};
+    final replacements = await (_db.select(
+      _db.routeStopTable,
+    )..where((t) => t.rescheduledFromStopId.isIn(stopIds))).get();
+    final otherDays =
+        await (_db.select(_db.scheduledVisitTable)..where(
+              (t) =>
+                  t.rescheduledFromStopId.isIn(stopIds) &
+                  t.enabled.equals(true),
+            ))
+            .get();
+    return {
+      for (final stop in replacements)
+        stop.rescheduledFromStopId!: RescheduleTarget(
+          stop.scheduledAt,
+          hasTime: stop.scheduledTime != null,
+        ),
+      for (final visit in otherDays)
+        visit.rescheduledFromStopId: _dayTarget(
+          visit.date,
+          visit.scheduledTime,
+        ),
+    };
+  }
+
+  /// [date] (local midnight) at [time] ('HH:MM:SS'), when given.
+  static RescheduleTarget _dayTarget(DateTime date, String? time) {
+    if (time == null) return RescheduleTarget(date);
+    final [hour, minute, ...] = time.split(':').map(int.parse).toList();
+    return RescheduleTarget(
+      DateTime(date.year, date.month, date.day, hour, minute),
+      hasTime: true,
+    );
   }
 
   Future<List<CustomerRecord>> _customerSales(
@@ -562,6 +629,8 @@ class DriftHistoryRepository implements HistoryRepository {
         // A reorder belongs to the route, not to a customer.
         customerName: switch (entity) {
           PendingEntity.routeStopOrder => _dayRoute,
+          // A folder order belongs to the weekday folder (FT7 S5).
+          PendingEntity.folderOrder => _folders,
           // An expense belongs to the driver's day, not to a customer.
           PendingEntity.driverExpense ||
           PendingEntity.driverExpenseCancellation => _dayExpenses,
@@ -619,7 +688,8 @@ class DriftHistoryRepository implements HistoryRepository {
         PendingEntity.customerAddress => await _addresses(ids),
         PendingEntity.customerPreference => await _preferences(ids),
         PendingEntity.balanceCorrection => await _balanceCorrections(ids),
-        PendingEntity.routeStopOrder => const <String, _Detail>{},
+        PendingEntity.routeStopOrder ||
+        PendingEntity.folderOrder => const <String, _Detail>{},
         PendingEntity.customerRentalEnding ||
         PendingEntity.customerRentalStart ||
         PendingEntity.customerRentalSchedule => await _rentals(ids),
@@ -903,6 +973,7 @@ class DriftHistoryRepository implements HistoryRepository {
     PendingEntity.customer => HistoryEntryType.customer,
     PendingEntity.routeStop ||
     PendingEntity.routeStopOrder ||
+    PendingEntity.folderOrder ||
     PendingEntity.scheduledVisit => HistoryEntryType.routeStop,
     PendingEntity.visit => HistoryEntryType.visit,
     PendingEntity.containerMovement ||
@@ -951,6 +1022,7 @@ class DriftHistoryRepository implements HistoryRepository {
     (PendingEntity.customerPreference, _) => 'Preferencia actualizada',
     (PendingEntity.balanceCorrection, _) => 'Saldo corregido',
     (PendingEntity.routeStopOrder, _) => 'Orden de paradas cambiado',
+    (PendingEntity.folderOrder, _) => 'Orden de carpeta cambiado',
     (PendingEntity.customerRentalEnding, _) => 'Alquiler dado de baja',
     (PendingEntity.customerRentalStart, _) => 'Alquiler dado de alta',
     (PendingEntity.customerRentalSchedule, _) => 'Día de cobro cargado',

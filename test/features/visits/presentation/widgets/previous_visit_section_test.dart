@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/theme/app.theme.dart';
+import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
+import 'package:app/features/history/domain/models/reschedule_target.dart';
 import 'package:app/features/history/domain/previous_visit.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/visits/presentation/widgets/previous_visit_section.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
+import 'package:app/features/visits/presentation/widgets/visit_status_chip.dart';
 
 final _now = DateTime(2026, 12, 9, 11);
 final _dec2 = DateTime(2026, 12, 2, 10);
@@ -123,7 +126,8 @@ void main() {
 
     expect(find.text('Martes 8/12 · ayer'), findsOneWidget);
     expect(find.text('Ausente'), findsOneWidget);
-    expect(find.byIcon(Icons.person_off_outlined), findsOneWidget);
+    // On the card and on its status chip (field-test-7 S1).
+    expect(find.byIcon(Icons.person_off_outlined), findsNWidgets(2));
   });
 
   testWidgets('a rescheduled visit reads as reprogramada', (tester) async {
@@ -234,5 +238,105 @@ void main() {
     expect(find.text('VISITA ANTERIOR'), findsOneWidget);
     expect(find.text('Sin visitas anteriores registradas.'), findsOneWidget);
     expect(find.byType(ExpansionTile), findsNothing);
+  });
+
+  group('absent and rescheduled visits stand out (S1, S2)', () {
+    Color iconColor(WidgetTester tester, IconData icon) => tester
+        .widget<Icon>(
+          find
+              .descendant(
+                of: find.byType(ExpansionTile),
+                matching: find.byIcon(icon),
+              )
+              .first,
+        )
+        .color!;
+
+    testWidgets('an absent visit shows an Ausente chip, its icon in the '
+        'absent color and the note without expanding', (tester) async {
+      await _pump(
+        tester,
+        PreviousVisit(
+          date: DateTime(2026, 12, 8, 9),
+          stopId: 'stop-8',
+          outcomeName: 'Ausente',
+          outcomeCode: 'absent',
+          observations: 'No había nadie',
+        ),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(VisitStatusChip),
+          matching: find.text('Ausente'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        iconColor(tester, Icons.person_off_outlined),
+        MarilinColors.absent,
+      );
+      expect(find.text('No había nadie'), findsOneWidget);
+    });
+
+    testWidgets('a rescheduled visit names where it was moved to, in its own '
+        'color, not brandBlue', (tester) async {
+      await _pump(
+        tester,
+        PreviousVisit(
+          date: _dec2,
+          stopId: 'stop-2',
+          outcomeName: 'Reprogramar',
+          outcomeCode: 'reschedule',
+          outcomeTriggersReschedule: true,
+          rescheduledTo: RescheduleTarget(
+            DateTime(2026, 12, 10, 10),
+            hasTime: true,
+          ),
+        ),
+      );
+
+      expect(find.text('Reprogramada → Jue 10/12 10:00'), findsOneWidget);
+      expect(find.textContaining('Reprogramar'), findsNothing);
+      expect(
+        iconColor(tester, Icons.event_repeat_rounded),
+        MarilinColors.rescheduled,
+      );
+    });
+
+    testWidgets('a rescheduled visit with an unknown target shows only the '
+        'state', (tester) async {
+      await _pump(
+        tester,
+        PreviousVisit(
+          date: _dec2,
+          stopId: 'stop-2',
+          outcomeName: 'Reprogramar',
+          outcomeCode: 'reschedule',
+          outcomeTriggersReschedule: true,
+        ),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(VisitStatusChip),
+          matching: find.text('Reprogramada'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('→'), findsNothing);
+    });
+
+    testWidgets('a visit with a sale keeps its look: no status chip', (
+      tester,
+    ) async {
+      await _pump(tester, _withRecords);
+
+      expect(find.byType(VisitStatusChip), findsNothing);
+      expect(
+        iconColor(tester, Icons.shopping_bag_outlined),
+        MarilinColors.brandBlue,
+      );
+    });
   });
 }

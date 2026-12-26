@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
+import 'package:app/features/history/domain/models/reschedule_target.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/same_day.dart';
@@ -48,6 +49,7 @@ class CustomerRecord {
     this.outcomeName,
     this.outcomeCode,
     this.outcomeTriggersReschedule = false,
+    this.rescheduledTo,
     this.observations,
     this.saleMethod,
     this.saleItems = const [],
@@ -102,6 +104,10 @@ class CustomerRecord {
 
   /// Whether the visit outcome rescheduled the stop.
   final bool outcomeTriggersReschedule;
+
+  /// Where a rescheduled visit was moved to, when the device knows it
+  /// (field-test-7 S2); null for other records or an unknown target.
+  final RescheduleTarget? rescheduledTo;
   final String? observations;
 
   final PaymentMethod? saleMethod;

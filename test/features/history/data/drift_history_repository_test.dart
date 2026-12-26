@@ -92,6 +92,35 @@ void main() {
     expect(sale.rejectionReason, isNull);
   });
 
+  test('lists a rejected folder order as a Carpetas route record (FT7 '
+      'S5)', () async {
+    await queue.enqueue(
+      entity: PendingEntity.folderOrder,
+      entityId: '1',
+      action: PendingAction.update,
+      payload: {
+        'uuid': 'u-1',
+        'customers': [13, 11],
+      },
+    );
+    final id = (await queue.getPending()).single.id;
+    await queue.markRejected(
+      id,
+      'A customer of the order is not in your folder of that day.',
+    );
+
+    final entry = (await sut.watchHistory().first).single;
+
+    expect(entry.type, HistoryEntryType.routeStop);
+    expect(entry.customerName, 'Carpetas');
+    expect(entry.description, 'Orden de carpeta cambiado');
+    expect(entry.status, PendingStatus.rejected);
+    expect(
+      entry.rejectionReason,
+      'A customer of the order is not in your folder of that day.',
+    );
+  });
+
   test('lists a customer created on the street as a pending record', () async {
     await queue.enqueue(
       entity: PendingEntity.customer,

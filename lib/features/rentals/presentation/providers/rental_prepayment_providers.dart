@@ -28,6 +28,7 @@ final registerRentalPrepaymentUseCaseProvider =
       (ref) => RegisterRentalPrepaymentUseCase(
         repo: ref.watch(rentalPrepaymentRepositoryProvider),
         rentals: ref.watch(rentalRepositoryProvider),
+        fees: ref.watch(rentalFeeResolverProvider),
         transaction: ref.watch(transactionRunnerProvider),
         enabled: ref.watch(rentalPrepaymentsEnabledProvider),
         now: ref.watch(clockProvider),

@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
-import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
 import 'package:app/features/route/data/repositories/drift_route_repository.dart';
 import 'package:app/features/route/data/repositories/new_customer_stop.repository.dart';
 import 'package:app/features/route/data/repositories/route.repository.dart';
@@ -42,14 +41,6 @@ final visitNowUseCaseProvider = Provider<VisitNowUseCase>(
     now: ref.watch(clockProvider),
   ),
 );
-
-/// The customer search of "Sumar parada" (S4): the Clientes paged search
-/// with its own query and pages. Disposed while the search is not shown.
-final addStopCustomerListProvider =
-    NotifierProvider.autoDispose<
-      PaginatedCustomerList,
-      PaginatedCustomerListState
-    >(PaginatedCustomerList.new);
 
 final reorderDayStopsUseCaseProvider = Provider<ReorderDayStopsUseCase>(
   (ref) => ReorderDayStopsUseCase(

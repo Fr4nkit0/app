@@ -17,6 +17,8 @@ class VisitRecordTile extends StatelessWidget {
     this.badge,
     this.syncStatus,
     this.action,
+    this.accentColor,
+    this.backgroundColor,
   });
 
   final IconData icon;
@@ -42,6 +44,15 @@ class VisitRecordTile extends StatelessWidget {
   /// What the driver can do with the record, below it on the right.
   final Widget? action;
 
+  /// Colors the icon and the border of a record that must stand out, e.g.
+  /// an absent or rescheduled visit (field-test-7 S1); brandBlue and the
+  /// neutral border otherwise.
+  final Color? accentColor;
+
+  /// The card's wash for a record that must stand out; the surface
+  /// otherwise.
+  final Color? backgroundColor;
+
   @override
   Widget build(BuildContext context) {
     final isVoid = statusLabel != null;
@@ -50,16 +61,23 @@ class VisitRecordTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: context.marilin.surface,
+        color: backgroundColor ?? context.marilin.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.marilin.border, width: 1),
+        border: Border.all(
+          color: accentColor?.withValues(alpha: 0.45) ?? context.marilin.border,
+          width: 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Row(
             children: [
-              Icon(icon, color: MarilinColors.brandBlue, size: 20),
+              Icon(
+                icon,
+                color: accentColor ?? MarilinColors.brandBlue,
+                size: 20,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

@@ -9,6 +9,7 @@ import 'package:app/features/folders/data/repositories/drift.folders.repository.
 import 'package:app/features/folders/data/repositories/folders.repository.dart';
 import 'package:app/features/folders/domain/models/folder.dart';
 import 'package:app/features/folders/domain/usecases/refresh_folders.usecase.dart';
+import 'package:app/features/folders/domain/usecases/reorder_folder_day.usecase.dart';
 
 /// The server's folders API; the client is built at the first request, so
 /// a device without a server set only fails to download.
@@ -26,6 +27,14 @@ final refreshFoldersUseCaseProvider = Provider<RefreshFoldersUseCase>(
     repository: ref.watch(foldersRepositoryProvider),
     transaction: ref.watch(transactionRunnerProvider),
     clock: ref.watch(clockProvider),
+  ),
+);
+
+/// Saves the driver's order of a weekday folder (FT7 S5).
+final reorderFolderDayUseCaseProvider = Provider<ReorderFolderDayUseCase>(
+  (ref) => ReorderFolderDayUseCase(
+    repository: ref.watch(foldersRepositoryProvider),
+    transaction: ref.watch(transactionRunnerProvider),
   ),
 );
 

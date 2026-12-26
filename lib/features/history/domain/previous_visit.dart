@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:app/features/history/domain/models/customer_record.dart';
+import 'package:app/features/history/domain/models/reschedule_target.dart';
 
 /// A previous visit of a customer with what was recorded at it (S6): its
 /// sales, payments, container returns and rental deliveries, read-only.
@@ -12,6 +13,7 @@ class PreviousVisit {
     this.outcomeName,
     this.outcomeCode,
     this.outcomeTriggersReschedule = false,
+    this.rescheduledTo,
     this.observations,
     this.sales = const [],
     this.payments = const [],
@@ -33,6 +35,10 @@ class PreviousVisit {
   /// Server code of the outcome (e.g. "absent").
   final String? outcomeCode;
   final bool outcomeTriggersReschedule;
+
+  /// Where the visit was moved to when it was rescheduled and the device
+  /// knows it (field-test-7 S2).
+  final RescheduleTarget? rescheduledTo;
   final String? observations;
 
   /// Every record of each kind, oldest first, cancelled ones too.
@@ -182,6 +188,7 @@ class _VisitGroup {
       outcomeName: visit?.outcomeName,
       outcomeCode: visit?.outcomeCode,
       outcomeTriggersReschedule: visit?.outcomeTriggersReschedule ?? false,
+      rescheduledTo: visit?.rescheduledTo,
       observations: visit?.observations,
       sales: sales..sort(byDate),
       payments: payments..sort(byDate),
