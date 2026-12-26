@@ -45,9 +45,16 @@ Future<void> _writeV16Database(File file) async {
   await legacy.close();
 }
 
+/// Takes a current database back to version 38: without
+/// `payments.operation_id` (field-test-8 S7).
+Future<void> _dropV39(AppDatabase db) async {
+  await db.customStatement('ALTER TABLE payments DROP COLUMN operation_id');
+}
+
 /// Takes a current database back to version 37: without the weekly folders
 /// cache (S6).
 Future<void> _dropV38(AppDatabase db) async {
+  await _dropV39(db);
   await db.customStatement('DROP TABLE folder_entries');
   await db.customStatement('DROP TABLE folder_days');
 }
@@ -203,11 +210,11 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('the schema version is 38', () {
+  test('the schema version is 39', () {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 38);
+    expect(db.schemaVersion, 39);
   });
 
   test('a fresh install creates every table with the current columns and '
@@ -902,6 +909,51 @@ void main() {
       'last_change_at': 'INTEGER',
       'fetched_at': 'INTEGER',
     });
+  });
+
+  test('a version 38 database keeps its payments, which gain an empty '
+      'payments.operation_id (field-test-8 S7)', () async {
+    final v38 = AppDatabase(NativeDatabase(file));
+    await _dropV39(v38);
+    expect(await _columns(v38, 'payments'), isNot(contains('operation_id')));
+    await v38.customStatement(
+      "INSERT INTO customers (customer_id, name) VALUES ('c-1', 'Ana')",
+    );
+    await v38.customStatement(
+      'INSERT INTO payments (payment_id, customer_id, amount, payment_method, '
+      "sale_id) VALUES ('pay-1', 'c-1', 6500, 'EFECTIVO', NULL), "
+      "('pay-2', 'c-1', 4000, 'TRANSFERENCIA', NULL)",
+    );
+    await v38.customStatement(
+      'INSERT INTO pending_changes (entity, entity_id, action) '
+      "VALUES ('payment', 'pay-1', 'insert')",
+    );
+    await v38.customStatement('PRAGMA user_version = 38');
+    await v38.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await _userVersion(db), db.schemaVersion);
+    await _expectCurrentSchema(db);
+    expect(
+      await _columnTypes(db, 'payments'),
+      containsPair('operation_id', 'TEXT'),
+    );
+    final stored = await (db.select(
+      db.paymentTable,
+    )..orderBy([(t) => OrderingTerm.asc(t.paymentId)])).get();
+    expect(
+      [
+        for (final p in stored)
+          (p.paymentId, p.amount, p.paymentMethod, p.operationId),
+      ],
+      [
+        ('pay-1', 6500, 'EFECTIVO', null),
+        ('pay-2', 4000, 'TRANSFERENCIA', null),
+      ],
+    );
+    expect(await db.select(db.pendingChangeTable).get(), hasLength(1));
   });
 
   test('an older development database is rebuilt empty with the current '

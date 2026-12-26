@@ -16,11 +16,13 @@ class RegisterDebtPaymentUseCase {
     required TransactionRunner transaction,
     DateTime Function() now = DateTime.now,
     String Function() newId = _uuidV4,
+    String Function() newOperationId = _uuidV4,
     ReopenVisitOutcome? reopenVisit,
   }) : _paymentRepo = paymentRepo,
        _transaction = transaction,
        _now = now,
        _newId = newId,
+       _newOperationId = newOperationId,
        _reopenVisit = reopenVisit;
 
   final PaymentRepository _paymentRepo;
@@ -28,12 +30,16 @@ class RegisterDebtPaymentUseCase {
   final DateTime Function() _now;
   final String Function() _newId;
 
+  /// The operation id the payments of one call share (field-test-8 S7).
+  final String Function() _newOperationId;
+
   /// Turns a visit closed today as Ausente or Sin pedido into a delivered
   /// one (S3, #11); null leaves the visit as it is.
   final ReopenVisitOutcome? _reopenVisit;
 
   /// Records the payments of [split], the customer account and their
-  /// pending changes in one unit of work. Throws [ValidationFailure] when
+  /// pending changes in one unit of work; the payments share one fresh
+  /// operation id (field-test-8 S7). Throws [ValidationFailure] when
   /// [split] pays nothing or has a negative part, or when the day of its
   /// transfer part ([PaymentSplit.transferDate], S1) is after today or more
   /// than [TransferDate.maxDaysBefore] days before it.
@@ -56,12 +62,17 @@ class RegisterDebtPaymentUseCase {
       final problem = TransferDate.problem(transferDate, paidAt: at);
       if (problem != null) throw ValidationFailure(problem);
     }
-    final payments = split.toPayments(
-      customerId: customerId,
-      at: at,
-      idFor: (_) => _newId(),
-      visitId: visitId,
-    );
+    final operationId = _newOperationId();
+    final payments = [
+      for (final payment in split.toPayments(
+        customerId: customerId,
+        at: at,
+        idFor: (_) => _newId(),
+        visitId: visitId,
+      ))
+        // The parts of a mixed payment are one cobro (field-test-8 S7).
+        payment.withOperationId(operationId),
+    ];
     await _transaction(() async {
       // The visit edit goes first, so it is pushed before the payment.
       await _reopenVisit?.call(visitId);

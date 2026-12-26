@@ -5,7 +5,9 @@ import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/history/domain/previous_visit.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
+import 'package:app/features/payments/domain/payment_operation.dart';
 import 'package:app/features/payments/presentation/payment_detail.dart';
+import 'package:app/features/payments/presentation/widgets/payment_operation_tile.dart';
 import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
@@ -241,7 +243,16 @@ class PreviousVisitCard extends StatelessWidget {
     return [
       for (final sale in visit.sales) _sale(sale),
       for (final delivery in visit.rentalDeliveries) _rentalDelivery(delivery),
-      for (final payment in visit.payments) _payment(payment),
+      // One card per collection, read-only (field-test-8 S7).
+      for (final operation in groupPaymentOperations(
+        visit.payments.map((p) => p.asPayment()),
+      ))
+        operation.isGrouped
+            ? PaymentOperationTile(
+                operation: operation,
+                statusLabel: operation.isCancelled ? 'Anulado' : null,
+              )
+            : _payment(operation.payments.single),
       if (validReturns.isNotEmpty) _returns(validReturns),
       if (cancelledReturns.isNotEmpty)
         _returns(cancelledReturns, isCancelled: true),
@@ -270,21 +281,12 @@ class PreviousVisitCard extends StatelessWidget {
         : null,
   );
 
-  Widget _payment(CustomerRecord payment) => VisitRecordTile(
+  Widget _payment(Payment payment) => VisitRecordTile(
     icon: Icons.payments_outlined,
     title: payment.saleId == null ? 'Cobro registrado' : 'Cobro de la venta',
-    detail: paymentTransferDetail(
-      Payment(
-        id: payment.id,
-        customerId: '',
-        amount: payment.amount ?? 0,
-        type: payment.paymentType ?? PaymentType.cash,
-        createdAt: payment.date,
-        transferDate: payment.transferDate,
-      ),
-    ),
-    badge: SaleMethodBadge.ofPayment(payment.paymentType ?? PaymentType.cash),
-    amount: formatMoney(payment.amount ?? 0),
+    detail: paymentTransferDetail(payment),
+    badge: SaleMethodBadge.ofPayment(payment.type),
+    amount: formatMoney(payment.amount),
     statusLabel: payment.isCancelled ? 'Anulado' : null,
   );
 

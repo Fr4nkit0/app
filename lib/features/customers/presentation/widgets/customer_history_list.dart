@@ -5,6 +5,8 @@ import 'package:app/features/balance_corrections/domain/models/balance_correctio
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/history/presentation/widgets/history_date_utils.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
+import 'package:app/features/payments/domain/payment_operation.dart';
+import 'package:app/features/payments/presentation/widgets/payment_operation_tile.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/presentation/widgets/cancel_record_dialog.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
@@ -51,12 +53,80 @@ class CustomerHistoryList extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          for (final record in records) _tile(context, record),
+          for (final entry in _entries())
+            switch (entry) {
+              final CustomerRecord record => _tile(context, record),
+              final _PaymentOperationEntry operation => _operationTile(
+                operation,
+              ),
+              _ => const SizedBox.shrink(),
+            },
           ?status,
           if (onShowMore != null)
             TextButton(onPressed: onShowMore, child: const Text('Ver más')),
         ],
       ),
+    );
+  }
+
+  /// [records] in their order, the payments of one collection
+  /// (field-test-8 S7) as one entry where its newest payment is; a payment
+  /// of its own stays a record.
+  List<Object> _entries() {
+    final paymentRecords = {
+      for (final record in records)
+        if (record.type == CustomerRecordType.payment) record.id: record,
+    };
+    final operationOf = <String, PaymentOperation>{
+      for (final operation in groupPaymentOperations(
+        paymentRecords.values.map((r) => r.asPayment()),
+      ))
+        if (operation.isGrouped)
+          for (final payment in operation.payments) payment.id: operation,
+    };
+    final shown = <String>{};
+    final entries = <Object>[];
+    for (final record in records) {
+      final operation = operationOf[record.id];
+      if (operation == null) {
+        entries.add(record);
+      } else if (shown.add(operation.id)) {
+        entries.add(
+          _PaymentOperationEntry(operation, [
+            for (final p in operation.payments) paymentRecords[p.id]!,
+          ]),
+        );
+      }
+    }
+    return entries;
+  }
+
+  /// One card for a collection's payments, with its day and time, and one
+  /// "Anular cobro" for its debt parts that can still be cancelled from
+  /// the profile; cancelling one cancels the operation's other debt parts.
+  Widget _operationTile(_PaymentOperationEntry entry) {
+    final cancellable = [
+      for (final record in entry.records)
+        if (record.isCancellableOn(now)) record,
+    ];
+    final first = entry.records.first;
+    final isCancelled = entry.operation.isCancelled;
+    return PaymentOperationTile(
+      operation: entry.operation,
+      detail:
+          '${historySectionLabelForDate(first.date)} · '
+          '${formatClockTime(first.date)}',
+      statusLabel: !isCancelled
+          ? null
+          : entry.records.every((r) => r.cancelledByAdmin)
+          ? 'Anulado por el administrador'
+          : 'Anulado',
+      action: cancellable.isEmpty
+          ? null
+          : CancelRecordAction(
+              label: 'Anular cobro',
+              onPressed: () => onCancelPayment(cancellable.first.id),
+            ),
     );
   }
 
@@ -198,4 +268,13 @@ class CustomerHistoryList extends StatelessWidget {
       null => '$seen → $counted',
     };
   }
+}
+
+/// The payment records of one collection (field-test-8 S7), oldest first,
+/// with their operation.
+class _PaymentOperationEntry {
+  const _PaymentOperationEntry(this.operation, this.records);
+
+  final PaymentOperation operation;
+  final List<CustomerRecord> records;
 }
