@@ -151,22 +151,27 @@ void main() {
   });
 
   group('the sheet', () {
-    Future<RentalPrepaymentChoice?> open(
+    RentalDueDates coverageFor(int periods) =>
+        const RentalDueDates(paidUntil: '2027-01-04', nextDue: '2027-01-05');
+
+    Future<void> open(
       WidgetTester tester, {
       bool showTransferDate = true,
+      void Function(RentalPrepaymentRequest)? onSubmit,
     }) async {
-      RentalPrepaymentChoice? choice;
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () async => choice = await showRentalPrepaymentSheet(
+                onPressed: () => showRentalPrepaymentSheet(
                   context,
                   periodFee: 43000,
                   today: now,
                   showTransferDate: showTransferDate,
+                  coverageFor: coverageFor,
+                  onSubmit: (r) async => onSubmit?.call(r),
                 ),
                 child: const Text('open'),
               ),
@@ -176,7 +181,6 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      return choice;
     }
 
     testWidgets('1 period by default, the fee and the total follow the '
@@ -218,27 +222,8 @@ void main() {
 
     testWidgets('the transfer date shows only on Transferencia with the '
         'flag on, and the choice comes back', (tester) async {
-      RentalPrepaymentChoice? choice;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () async => choice = await showRentalPrepaymentSheet(
-                  context,
-                  periodFee: 43000,
-                  today: now,
-                  showTransferDate: true,
-                ),
-                child: const Text('open'),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
+      RentalPrepaymentRequest? choice;
+      await open(tester, onSubmit: (r) => choice = r);
 
       expect(find.byKey(TransferDateField.fieldKey), findsNothing);
       await tester.tap(find.text('Transferencia'));
@@ -381,6 +366,58 @@ void main() {
         () => DriftPendingChangeRepository(db).getPending(),
       );
       expect(left, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('a Mixto prepayment from the profile stores both parts, '
+        'closes the sheet and lists them (field test 8, S4)', (tester) async {
+      await pump(tester, enabled: true);
+
+      await tester.tap(find.text('Adelantar cuotas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(RentalPrepaymentSheet.periodsMoreKey));
+      await tester.pump();
+      expect(
+        find.text('Pagado hasta 04/02 · Próximo vencimiento 05/02'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(
+          RentalPrepaymentSheet.methodKey(RentalPrepaymentMethod.mixed),
+        ),
+      );
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(RentalPrepaymentSheet.cashKey),
+        '50.000',
+      );
+      await tester.enterText(
+        find.byKey(RentalPrepaymentSheet.transferKey),
+        '36.000',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(RentalPrepaymentSheet.confirmKey));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      await settle(tester);
+
+      expect(find.byType(RentalPrepaymentSheet), findsNothing);
+      final row = (await tester.runAsync(
+        () => db.select(db.rentalPrepaymentTable).getSingle(),
+      ))!;
+      expect(
+        [row.paymentMethod, row.amount, row.cashAmount, row.transferAmount],
+        ['MIXED', 86000, 50000, 36000],
+      );
+      expect(
+        find.text(
+          r'2 cuotas · $86.000 · Mixto (Efectivo $50.000 + '
+          r'Transferencia $36.000)',
+        ),
+        findsOneWidget,
+      );
       await unmount(tester);
     });
 
