@@ -26,6 +26,7 @@ import 'push/customer_pusher.dart';
 import 'push/driver_expense_cancellation_pusher.dart';
 import 'push/driver_expense_pusher.dart';
 import 'push/entity_pusher.dart';
+import 'push/folder_order_pusher.dart';
 import 'push/payment_cancellation_pusher.dart';
 import 'push/payment_pusher.dart';
 import 'push/rental_prepayment_cancellation_pusher.dart';
@@ -133,6 +134,9 @@ class SyncEngine {
     ScheduledVisitPusher(db),
     // After the stops, so a reschedule of the same request is known.
     RouteStopOrderPusher(db),
+    // Right after the route stop orders, as the server orders them (FT7
+    // S6).
+    const FolderOrderPusher(),
     VisitPusher(db),
     // After the visits and before the sales, rental deliveries and
     // movements made with the start (its bidones and the dispenser); only

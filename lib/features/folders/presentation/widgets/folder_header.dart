@@ -5,14 +5,19 @@ import 'package:app/features/folders/presentation/widgets/folder_day_selector.da
 
 /// The Carpetas header, like Ruta's (S14): the sync control top right,
 /// the large title and, under it, a calendar line with the shown day and
-/// its customer count ("Viernes · 23 clientes").
+/// its customer count ("Viernes · 23 clientes"). With [onReorder], an
+/// "Ordenar" action beside the title opens the order of the shown day
+/// (FT7 S5) when it has at least two customers.
 class FolderHeader extends StatelessWidget {
   const FolderHeader({
     super.key,
     required this.syncControl,
     this.dayOfWeek,
     this.count,
+    this.onReorder,
   });
+
+  static const reorderKey = ValueKey('folder-header-reorder');
 
   /// The sync status control, as Ruta places it.
   final Widget syncControl;
@@ -22,6 +27,9 @@ class FolderHeader extends StatelessWidget {
 
   /// The shown day's customers; null while no folders are loaded.
   final int? count;
+
+  /// Opens the order of the shown day; no action when null.
+  final VoidCallback? onReorder;
 
   @override
   Widget build(BuildContext context) {
@@ -37,13 +45,31 @@ class FolderHeader extends StatelessWidget {
           // The sync control owns the top row, so its texts never shrink.
           Align(alignment: Alignment.centerRight, child: syncControl),
           const SizedBox(height: 10),
-          Text(
-            'Carpetas',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w900,
-              color: tokens.ink,
-              fontSize: 26,
-            ),
+          Row(
+            children: [
+              // Aligned, not stretched: the title keeps its own width.
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    'Carpetas',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: tokens.ink,
+                      fontSize: 26,
+                    ),
+                  ),
+                ),
+              ),
+              if (onReorder case final reorder?
+                  when day != null && (customers ?? 0) > 1)
+                TextButton.icon(
+                  key: reorderKey,
+                  onPressed: reorder,
+                  icon: const Icon(Icons.swap_vert_rounded, size: 20),
+                  label: const Text('Ordenar'),
+                ),
+            ],
           ),
           if (day != null && customers != null) ...[
             const SizedBox(height: 3),

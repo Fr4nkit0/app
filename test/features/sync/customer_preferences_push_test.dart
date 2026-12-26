@@ -294,6 +294,7 @@ void main() {
       'route_stops',
       'scheduled_visits',
       'route_stop_orders',
+      'folder_orders',
       'visits',
       'customer_rental_starts',
       'sales',

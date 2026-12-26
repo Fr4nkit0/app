@@ -59,6 +59,7 @@ class DriftHistoryRepository implements HistoryRepository {
   static const _unknownCustomer = 'Cliente desconocido';
   static const _dayRoute = 'Ruta del día';
   static const _dayExpenses = 'Gastos de la jornada';
+  static const _folders = 'Carpetas';
 
   /// How many queue rows a search reads at a time while it fills a page.
   static const _searchBatch = 100;
@@ -628,6 +629,8 @@ class DriftHistoryRepository implements HistoryRepository {
         // A reorder belongs to the route, not to a customer.
         customerName: switch (entity) {
           PendingEntity.routeStopOrder => _dayRoute,
+          // A folder order belongs to the weekday folder (FT7 S5).
+          PendingEntity.folderOrder => _folders,
           // An expense belongs to the driver's day, not to a customer.
           PendingEntity.driverExpense ||
           PendingEntity.driverExpenseCancellation => _dayExpenses,
@@ -685,7 +688,8 @@ class DriftHistoryRepository implements HistoryRepository {
         PendingEntity.customerAddress => await _addresses(ids),
         PendingEntity.customerPreference => await _preferences(ids),
         PendingEntity.balanceCorrection => await _balanceCorrections(ids),
-        PendingEntity.routeStopOrder => const <String, _Detail>{},
+        PendingEntity.routeStopOrder ||
+        PendingEntity.folderOrder => const <String, _Detail>{},
         PendingEntity.customerRentalEnding ||
         PendingEntity.customerRentalStart ||
         PendingEntity.customerRentalSchedule => await _rentals(ids),
@@ -969,6 +973,7 @@ class DriftHistoryRepository implements HistoryRepository {
     PendingEntity.customer => HistoryEntryType.customer,
     PendingEntity.routeStop ||
     PendingEntity.routeStopOrder ||
+    PendingEntity.folderOrder ||
     PendingEntity.scheduledVisit => HistoryEntryType.routeStop,
     PendingEntity.visit => HistoryEntryType.visit,
     PendingEntity.containerMovement ||
@@ -1017,6 +1022,7 @@ class DriftHistoryRepository implements HistoryRepository {
     (PendingEntity.customerPreference, _) => 'Preferencia actualizada',
     (PendingEntity.balanceCorrection, _) => 'Saldo corregido',
     (PendingEntity.routeStopOrder, _) => 'Orden de paradas cambiado',
+    (PendingEntity.folderOrder, _) => 'Orden de carpeta cambiado',
     (PendingEntity.customerRentalEnding, _) => 'Alquiler dado de baja',
     (PendingEntity.customerRentalStart, _) => 'Alquiler dado de alta',
     (PendingEntity.customerRentalSchedule, _) => 'Día de cobro cargado',

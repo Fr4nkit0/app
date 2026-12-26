@@ -5,6 +5,7 @@ import 'package:app/features/customers/presentation/screens/create_customer_scre
 import 'package:app/features/customers/presentation/screens/customer_profile_screen.dart';
 import 'package:app/features/customers/presentation/widgets/new_customer_button.dart';
 import 'package:app/features/folders/domain/models/folder.dart';
+import 'package:app/features/folders/presentation/screens/folder_reorder_screen.dart';
 import 'package:app/features/folders/presentation/widgets/folder_browser.dart';
 import 'package:app/features/folders/presentation/widgets/folder_header.dart';
 import 'package:app/features/sync/presentation/widgets/sync_status_button_container.dart';
@@ -12,7 +13,8 @@ import 'package:app/features/sync/presentation/widgets/sync_status_button_contai
 /// The Carpetas tab (S6): the driver's weekly folders, a weekday at a time,
 /// in the server's route order. Shows the cached snapshot and downloads a
 /// new one on open and on pull to refresh. Tapping a customer opens its
-/// profile.
+/// profile; "Ordenar" lets the driver reorder the shown day (FT7 S5), which
+/// "Sumar parada" does not offer.
 class FoldersScreen extends StatelessWidget {
   const FoldersScreen({super.key});
 
@@ -29,6 +31,13 @@ class FoldersScreen extends StatelessWidget {
     );
   }
 
+  void _openReorder(BuildContext context, int dayOfWeek) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => FolderReorderScreen(dayOfWeek: dayOfWeek),
+        ),
+      );
+
   void _openNewCustomer(BuildContext context) => Navigator.of(
     context,
   ).push(MaterialPageRoute(builder: (_) => const CreateCustomerScreen()));
@@ -43,6 +52,7 @@ class FoldersScreen extends StatelessWidget {
             syncControl: const SyncStatusButtonContainer(),
             dayOfWeek: day,
             count: count,
+            onReorder: day == null ? null : () => _openReorder(context, day),
           ),
           onCustomerTap: (customer) => _openCustomer(context, customer),
         ),
