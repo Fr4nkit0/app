@@ -103,12 +103,14 @@ class AppDatabase extends _$AppDatabase {
   /// 36 adds the downloaded history cache (`customer_history_records`,
   /// `customer_history_states`); 37 adds `route_stops.added_by_driver`
   /// (false for the existing ones); 38 adds the weekly folders cache
-  /// (`folder_days`, `folder_entries`).
+  /// (`folder_days`, `folder_entries`); 39 adds `payments.operation_id`
+  /// (null for the existing ones); 40 adds `rental_prepayments.cash_amount`
+  /// and `transfer_amount` (null for the existing ones).
   /// Up to 27 each release was installed after syncing what is pending and
   /// uninstalling the previous one, so no data is carried across those
   /// versions; from 27 on the upgrade only adds, keeping every row.
   @override
-  int get schemaVersion => 38;
+  int get schemaVersion => 40;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -215,6 +217,24 @@ class AppDatabase extends _$AppDatabase {
       if (from < 38) {
         await m.createTable(folderDayTable);
         await m.createTable(folderEntryTable);
+      }
+      // 38 -> 39: the collection a payment is part of (field-test-8 S7);
+      // existing payments keep it null and show on their own.
+      if (from < 39) {
+        await m.addColumn(paymentTable, paymentTable.operationId);
+      }
+      // 39 -> 40: the cash and transfer parts of a mixed rental prepayment
+      // (field-test-8 S4); existing prepayments keep them null. Below 34 the
+      // table was just created with them.
+      if (from >= 34 && from < 40) {
+        await m.addColumn(
+          rentalPrepaymentTable,
+          rentalPrepaymentTable.cashAmount,
+        );
+        await m.addColumn(
+          rentalPrepaymentTable,
+          rentalPrepaymentTable.transferAmount,
+        );
       }
       return;
     }

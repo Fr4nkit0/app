@@ -11,6 +11,7 @@ import 'package:app/features/payments/presentation/widgets/amount_field.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/rental_summary.dart';
 import 'package:app/features/rentals/domain/usecases/start_rental.usecase.dart';
+import 'package:app/features/rentals/presentation/widgets/mixed_amount_fields.dart';
 import 'package:app/features/rentals/presentation/widgets/quantity_stepper.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/presentation/widgets/payment_method_icon.dart';
@@ -643,27 +644,18 @@ class _FirstFeeSection extends StatelessWidget {
           ),
           if (method == PaymentMethod.mixed) ...[
             const SizedBox(height: 12),
-            AmountField(
-              key: StartRentalSheet.cashKey,
-              label: 'Efectivo',
-              controller: cash,
-              onChanged: (_) => onAmountChanged(),
+            MixedAmountFields(
+              cash: cash,
+              transfer: transfer,
+              cashKey: StartRentalSheet.cashKey,
+              transferKey: StartRentalSheet.transferKey,
+              onChanged: onAmountChanged,
+              status: MixedAmountFields.remainderText(
+                AmountField.parseAmount(amount.text) ?? 0,
+                MixedAmountFields.partOf(cash),
+                MixedAmountFields.partOf(transfer),
+              ),
             ),
-            const SizedBox(height: 8),
-            AmountField(
-              key: StartRentalSheet.transferKey,
-              label: 'Transferencia',
-              controller: transfer,
-              onChanged: (_) => onAmountChanged(),
-            ),
-            const SizedBox(height: 4),
-            Text(switch ((AmountField.parseAmount(amount.text) ?? 0) -
-                (AmountField.parseAmount(cash.text) ?? 0) -
-                (AmountField.parseAmount(transfer.text) ?? 0)) {
-              0 => 'Cubierto',
-              < 0 => 'Excede el monto',
-              final rest => 'Restante: ${formatMoney(rest)}',
-            }, style: textTheme.bodySmall),
           ],
         ],
       ],

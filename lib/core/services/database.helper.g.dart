@@ -8479,6 +8479,17 @@ class $PaymentTableTable extends PaymentTable
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _operationIdMeta = const VerificationMeta(
+    'operationId',
+  );
+  @override
+  late final GeneratedColumn<String> operationId = GeneratedColumn<String>(
+    'operation_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -8496,6 +8507,7 @@ class $PaymentTableTable extends PaymentTable
     cancelledAt,
     cancellationReason,
     transferDate,
+    operationId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8620,6 +8632,15 @@ class $PaymentTableTable extends PaymentTable
         ),
       );
     }
+    if (data.containsKey('operation_id')) {
+      context.handle(
+        _operationIdMeta,
+        operationId.isAcceptableOrUnknown(
+          data['operation_id']!,
+          _operationIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -8689,6 +8710,10 @@ class $PaymentTableTable extends PaymentTable
         DriftSqlType.dateTime,
         data['${effectivePrefix}transfer_date'],
       ),
+      operationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}operation_id'],
+      ),
     );
   }
 
@@ -8720,6 +8745,13 @@ class PaymentTableData extends DataClass
   /// The day a transfer was made or notified, at local midnight; only a
   /// transfer carries it, null on any other payment or when unknown (S1).
   final DateTime? transferDate;
+
+  /// The collection this payment is part of, shared by every payment one
+  /// charge created: a sale's payments with the debt paid with it, or the
+  /// two parts of a mixed debt payment (field-test-8 S7). Stored on the
+  /// device only, never pushed; null for a payment stored before it
+  /// existed or downloaded from the server.
+  final String? operationId;
   const PaymentTableData({
     required this.createdAt,
     required this.lastModifiedDate,
@@ -8736,6 +8768,7 @@ class PaymentTableData extends DataClass
     this.cancelledAt,
     this.cancellationReason,
     this.transferDate,
+    this.operationId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8768,6 +8801,9 @@ class PaymentTableData extends DataClass
     }
     if (!nullToAbsent || transferDate != null) {
       map['transfer_date'] = Variable<DateTime>(transferDate);
+    }
+    if (!nullToAbsent || operationId != null) {
+      map['operation_id'] = Variable<String>(operationId);
     }
     return map;
   }
@@ -8803,6 +8839,9 @@ class PaymentTableData extends DataClass
       transferDate: transferDate == null && nullToAbsent
           ? const Value.absent()
           : Value(transferDate),
+      operationId: operationId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(operationId),
     );
   }
 
@@ -8829,6 +8868,7 @@ class PaymentTableData extends DataClass
         json['cancellationReason'],
       ),
       transferDate: serializer.fromJson<DateTime?>(json['transferDate']),
+      operationId: serializer.fromJson<String?>(json['operationId']),
     );
   }
   @override
@@ -8850,6 +8890,7 @@ class PaymentTableData extends DataClass
       'cancelledAt': serializer.toJson<DateTime?>(cancelledAt),
       'cancellationReason': serializer.toJson<String?>(cancellationReason),
       'transferDate': serializer.toJson<DateTime?>(transferDate),
+      'operationId': serializer.toJson<String?>(operationId),
     };
   }
 
@@ -8869,6 +8910,7 @@ class PaymentTableData extends DataClass
     Value<DateTime?> cancelledAt = const Value.absent(),
     Value<String?> cancellationReason = const Value.absent(),
     Value<DateTime?> transferDate = const Value.absent(),
+    Value<String?> operationId = const Value.absent(),
   }) => PaymentTableData(
     createdAt: createdAt ?? this.createdAt,
     lastModifiedDate: lastModifiedDate ?? this.lastModifiedDate,
@@ -8887,6 +8929,7 @@ class PaymentTableData extends DataClass
         ? cancellationReason.value
         : this.cancellationReason,
     transferDate: transferDate.present ? transferDate.value : this.transferDate,
+    operationId: operationId.present ? operationId.value : this.operationId,
   );
   PaymentTableData copyWithCompanion(PaymentTableCompanion data) {
     return PaymentTableData(
@@ -8917,6 +8960,9 @@ class PaymentTableData extends DataClass
       transferDate: data.transferDate.present
           ? data.transferDate.value
           : this.transferDate,
+      operationId: data.operationId.present
+          ? data.operationId.value
+          : this.operationId,
     );
   }
 
@@ -8937,7 +8983,8 @@ class PaymentTableData extends DataClass
           ..write('status: $status, ')
           ..write('cancelledAt: $cancelledAt, ')
           ..write('cancellationReason: $cancellationReason, ')
-          ..write('transferDate: $transferDate')
+          ..write('transferDate: $transferDate, ')
+          ..write('operationId: $operationId')
           ..write(')'))
         .toString();
   }
@@ -8959,6 +9006,7 @@ class PaymentTableData extends DataClass
     cancelledAt,
     cancellationReason,
     transferDate,
+    operationId,
   );
   @override
   bool operator ==(Object other) =>
@@ -8978,7 +9026,8 @@ class PaymentTableData extends DataClass
           other.status == this.status &&
           other.cancelledAt == this.cancelledAt &&
           other.cancellationReason == this.cancellationReason &&
-          other.transferDate == this.transferDate);
+          other.transferDate == this.transferDate &&
+          other.operationId == this.operationId);
 }
 
 class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
@@ -8997,6 +9046,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
   final Value<DateTime?> cancelledAt;
   final Value<String?> cancellationReason;
   final Value<DateTime?> transferDate;
+  final Value<String?> operationId;
   final Value<int> rowid;
   const PaymentTableCompanion({
     this.createdAt = const Value.absent(),
@@ -9014,6 +9064,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     this.cancelledAt = const Value.absent(),
     this.cancellationReason = const Value.absent(),
     this.transferDate = const Value.absent(),
+    this.operationId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PaymentTableCompanion.insert({
@@ -9032,6 +9083,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     this.cancelledAt = const Value.absent(),
     this.cancellationReason = const Value.absent(),
     this.transferDate = const Value.absent(),
+    this.operationId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : customerId = Value(customerId),
        amount = Value(amount),
@@ -9052,6 +9104,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     Expression<DateTime>? cancelledAt,
     Expression<String>? cancellationReason,
     Expression<DateTime>? transferDate,
+    Expression<String>? operationId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -9070,6 +9123,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
       if (cancelledAt != null) 'cancelled_at': cancelledAt,
       if (cancellationReason != null) 'cancellation_reason': cancellationReason,
       if (transferDate != null) 'transfer_date': transferDate,
+      if (operationId != null) 'operation_id': operationId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -9090,6 +9144,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     Value<DateTime?>? cancelledAt,
     Value<String?>? cancellationReason,
     Value<DateTime?>? transferDate,
+    Value<String?>? operationId,
     Value<int>? rowid,
   }) {
     return PaymentTableCompanion(
@@ -9108,6 +9163,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
       cancelledAt: cancelledAt ?? this.cancelledAt,
       cancellationReason: cancellationReason ?? this.cancellationReason,
       transferDate: transferDate ?? this.transferDate,
+      operationId: operationId ?? this.operationId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -9160,6 +9216,9 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
     if (transferDate.present) {
       map['transfer_date'] = Variable<DateTime>(transferDate.value);
     }
+    if (operationId.present) {
+      map['operation_id'] = Variable<String>(operationId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -9184,6 +9243,7 @@ class PaymentTableCompanion extends UpdateCompanion<PaymentTableData> {
           ..write('cancelledAt: $cancelledAt, ')
           ..write('cancellationReason: $cancellationReason, ')
           ..write('transferDate: $transferDate, ')
+          ..write('operationId: $operationId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -22097,6 +22157,28 @@ class $RentalPrepaymentTableTable extends RentalPrepaymentTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _cashAmountMeta = const VerificationMeta(
+    'cashAmount',
+  );
+  @override
+  late final GeneratedColumn<int> cashAmount = GeneratedColumn<int>(
+    'cash_amount',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _transferAmountMeta = const VerificationMeta(
+    'transferAmount',
+  );
+  @override
+  late final GeneratedColumn<int> transferAmount = GeneratedColumn<int>(
+    'transfer_amount',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _transferDateMeta = const VerificationMeta(
     'transferDate',
   );
@@ -22177,6 +22259,8 @@ class $RentalPrepaymentTableTable extends RentalPrepaymentTable
     periodFee,
     amount,
     paymentMethod,
+    cashAmount,
+    transferAmount,
     transferDate,
     visitId,
     recordedAt,
@@ -22282,6 +22366,21 @@ class $RentalPrepaymentTableTable extends RentalPrepaymentTable
       );
     } else if (isInserting) {
       context.missing(_paymentMethodMeta);
+    }
+    if (data.containsKey('cash_amount')) {
+      context.handle(
+        _cashAmountMeta,
+        cashAmount.isAcceptableOrUnknown(data['cash_amount']!, _cashAmountMeta),
+      );
+    }
+    if (data.containsKey('transfer_amount')) {
+      context.handle(
+        _transferAmountMeta,
+        transferAmount.isAcceptableOrUnknown(
+          data['transfer_amount']!,
+          _transferAmountMeta,
+        ),
+      );
     }
     if (data.containsKey('transfer_date')) {
       context.handle(
@@ -22389,6 +22488,14 @@ class $RentalPrepaymentTableTable extends RentalPrepaymentTable
         DriftSqlType.string,
         data['${effectivePrefix}payment_method'],
       )!,
+      cashAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cash_amount'],
+      ),
+      transferAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transfer_amount'],
+      ),
       transferDate: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}transfer_date'],
@@ -22443,10 +22550,19 @@ class RentalPrepaymentTableData extends DataClass
   /// Whole pesos: [periods] × [periodFee].
   final int amount;
 
-  /// `CASH` or `TRANSFER` (RentalPrepaymentMethod wire name).
+  /// `CASH`, `TRANSFER` or `MIXED` (RentalPrepaymentMethod wire name).
   final String paymentMethod;
 
-  /// 'YYYY-MM-DD' of a transfer (S1, #15); null on cash.
+  /// Whole pesos paid in cash of a `MIXED` one (field test 8, S4); null on
+  /// a single method.
+  final int? cashAmount;
+
+  /// Whole pesos paid by transfer of a `MIXED` one (field test 8, S4); null
+  /// on a single method.
+  final int? transferAmount;
+
+  /// 'YYYY-MM-DD' of a transfer, or of the transfer part of a mixed one
+  /// (S1, #15); null on cash.
   final String? transferDate;
 
   /// The visit (or stop being visited) it was recorded in, if any.
@@ -22469,6 +22585,8 @@ class RentalPrepaymentTableData extends DataClass
     required this.periodFee,
     required this.amount,
     required this.paymentMethod,
+    this.cashAmount,
+    this.transferAmount,
     this.transferDate,
     this.visitId,
     required this.recordedAt,
@@ -22492,6 +22610,12 @@ class RentalPrepaymentTableData extends DataClass
     map['period_fee'] = Variable<int>(periodFee);
     map['amount'] = Variable<int>(amount);
     map['payment_method'] = Variable<String>(paymentMethod);
+    if (!nullToAbsent || cashAmount != null) {
+      map['cash_amount'] = Variable<int>(cashAmount);
+    }
+    if (!nullToAbsent || transferAmount != null) {
+      map['transfer_amount'] = Variable<int>(transferAmount);
+    }
     if (!nullToAbsent || transferDate != null) {
       map['transfer_date'] = Variable<String>(transferDate);
     }
@@ -22524,6 +22648,12 @@ class RentalPrepaymentTableData extends DataClass
       periodFee: Value(periodFee),
       amount: Value(amount),
       paymentMethod: Value(paymentMethod),
+      cashAmount: cashAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cashAmount),
+      transferAmount: transferAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(transferAmount),
       transferDate: transferDate == null && nullToAbsent
           ? const Value.absent()
           : Value(transferDate),
@@ -22558,6 +22688,8 @@ class RentalPrepaymentTableData extends DataClass
       periodFee: serializer.fromJson<int>(json['periodFee']),
       amount: serializer.fromJson<int>(json['amount']),
       paymentMethod: serializer.fromJson<String>(json['paymentMethod']),
+      cashAmount: serializer.fromJson<int?>(json['cashAmount']),
+      transferAmount: serializer.fromJson<int?>(json['transferAmount']),
       transferDate: serializer.fromJson<String?>(json['transferDate']),
       visitId: serializer.fromJson<String?>(json['visitId']),
       recordedAt: serializer.fromJson<DateTime>(json['recordedAt']),
@@ -22583,6 +22715,8 @@ class RentalPrepaymentTableData extends DataClass
       'periodFee': serializer.toJson<int>(periodFee),
       'amount': serializer.toJson<int>(amount),
       'paymentMethod': serializer.toJson<String>(paymentMethod),
+      'cashAmount': serializer.toJson<int?>(cashAmount),
+      'transferAmount': serializer.toJson<int?>(transferAmount),
       'transferDate': serializer.toJson<String?>(transferDate),
       'visitId': serializer.toJson<String?>(visitId),
       'recordedAt': serializer.toJson<DateTime>(recordedAt),
@@ -22604,6 +22738,8 @@ class RentalPrepaymentTableData extends DataClass
     int? periodFee,
     int? amount,
     String? paymentMethod,
+    Value<int?> cashAmount = const Value.absent(),
+    Value<int?> transferAmount = const Value.absent(),
     Value<String?> transferDate = const Value.absent(),
     Value<String?> visitId = const Value.absent(),
     DateTime? recordedAt,
@@ -22622,6 +22758,10 @@ class RentalPrepaymentTableData extends DataClass
     periodFee: periodFee ?? this.periodFee,
     amount: amount ?? this.amount,
     paymentMethod: paymentMethod ?? this.paymentMethod,
+    cashAmount: cashAmount.present ? cashAmount.value : this.cashAmount,
+    transferAmount: transferAmount.present
+        ? transferAmount.value
+        : this.transferAmount,
     transferDate: transferDate.present ? transferDate.value : this.transferDate,
     visitId: visitId.present ? visitId.value : this.visitId,
     recordedAt: recordedAt ?? this.recordedAt,
@@ -22654,6 +22794,12 @@ class RentalPrepaymentTableData extends DataClass
       paymentMethod: data.paymentMethod.present
           ? data.paymentMethod.value
           : this.paymentMethod,
+      cashAmount: data.cashAmount.present
+          ? data.cashAmount.value
+          : this.cashAmount,
+      transferAmount: data.transferAmount.present
+          ? data.transferAmount.value
+          : this.transferAmount,
       transferDate: data.transferDate.present
           ? data.transferDate.value
           : this.transferDate,
@@ -22687,6 +22833,8 @@ class RentalPrepaymentTableData extends DataClass
           ..write('periodFee: $periodFee, ')
           ..write('amount: $amount, ')
           ..write('paymentMethod: $paymentMethod, ')
+          ..write('cashAmount: $cashAmount, ')
+          ..write('transferAmount: $transferAmount, ')
           ..write('transferDate: $transferDate, ')
           ..write('visitId: $visitId, ')
           ..write('recordedAt: $recordedAt, ')
@@ -22710,6 +22858,8 @@ class RentalPrepaymentTableData extends DataClass
     periodFee,
     amount,
     paymentMethod,
+    cashAmount,
+    transferAmount,
     transferDate,
     visitId,
     recordedAt,
@@ -22732,6 +22882,8 @@ class RentalPrepaymentTableData extends DataClass
           other.periodFee == this.periodFee &&
           other.amount == this.amount &&
           other.paymentMethod == this.paymentMethod &&
+          other.cashAmount == this.cashAmount &&
+          other.transferAmount == this.transferAmount &&
           other.transferDate == this.transferDate &&
           other.visitId == this.visitId &&
           other.recordedAt == this.recordedAt &&
@@ -22753,6 +22905,8 @@ class RentalPrepaymentTableCompanion
   final Value<int> periodFee;
   final Value<int> amount;
   final Value<String> paymentMethod;
+  final Value<int?> cashAmount;
+  final Value<int?> transferAmount;
   final Value<String?> transferDate;
   final Value<String?> visitId;
   final Value<DateTime> recordedAt;
@@ -22772,6 +22926,8 @@ class RentalPrepaymentTableCompanion
     this.periodFee = const Value.absent(),
     this.amount = const Value.absent(),
     this.paymentMethod = const Value.absent(),
+    this.cashAmount = const Value.absent(),
+    this.transferAmount = const Value.absent(),
     this.transferDate = const Value.absent(),
     this.visitId = const Value.absent(),
     this.recordedAt = const Value.absent(),
@@ -22792,6 +22948,8 @@ class RentalPrepaymentTableCompanion
     required int periodFee,
     required int amount,
     required String paymentMethod,
+    this.cashAmount = const Value.absent(),
+    this.transferAmount = const Value.absent(),
     this.transferDate = const Value.absent(),
     this.visitId = const Value.absent(),
     required DateTime recordedAt,
@@ -22818,6 +22976,8 @@ class RentalPrepaymentTableCompanion
     Expression<int>? periodFee,
     Expression<int>? amount,
     Expression<String>? paymentMethod,
+    Expression<int>? cashAmount,
+    Expression<int>? transferAmount,
     Expression<String>? transferDate,
     Expression<String>? visitId,
     Expression<DateTime>? recordedAt,
@@ -22838,6 +22998,8 @@ class RentalPrepaymentTableCompanion
       if (periodFee != null) 'period_fee': periodFee,
       if (amount != null) 'amount': amount,
       if (paymentMethod != null) 'payment_method': paymentMethod,
+      if (cashAmount != null) 'cash_amount': cashAmount,
+      if (transferAmount != null) 'transfer_amount': transferAmount,
       if (transferDate != null) 'transfer_date': transferDate,
       if (visitId != null) 'visit_id': visitId,
       if (recordedAt != null) 'recorded_at': recordedAt,
@@ -22860,6 +23022,8 @@ class RentalPrepaymentTableCompanion
     Value<int>? periodFee,
     Value<int>? amount,
     Value<String>? paymentMethod,
+    Value<int?>? cashAmount,
+    Value<int?>? transferAmount,
     Value<String?>? transferDate,
     Value<String?>? visitId,
     Value<DateTime>? recordedAt,
@@ -22880,6 +23044,8 @@ class RentalPrepaymentTableCompanion
       periodFee: periodFee ?? this.periodFee,
       amount: amount ?? this.amount,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      cashAmount: cashAmount ?? this.cashAmount,
+      transferAmount: transferAmount ?? this.transferAmount,
       transferDate: transferDate ?? this.transferDate,
       visitId: visitId ?? this.visitId,
       recordedAt: recordedAt ?? this.recordedAt,
@@ -22926,6 +23092,12 @@ class RentalPrepaymentTableCompanion
     if (paymentMethod.present) {
       map['payment_method'] = Variable<String>(paymentMethod.value);
     }
+    if (cashAmount.present) {
+      map['cash_amount'] = Variable<int>(cashAmount.value);
+    }
+    if (transferAmount.present) {
+      map['transfer_amount'] = Variable<int>(transferAmount.value);
+    }
     if (transferDate.present) {
       map['transfer_date'] = Variable<String>(transferDate.value);
     }
@@ -22964,6 +23136,8 @@ class RentalPrepaymentTableCompanion
           ..write('periodFee: $periodFee, ')
           ..write('amount: $amount, ')
           ..write('paymentMethod: $paymentMethod, ')
+          ..write('cashAmount: $cashAmount, ')
+          ..write('transferAmount: $transferAmount, ')
           ..write('transferDate: $transferDate, ')
           ..write('visitId: $visitId, ')
           ..write('recordedAt: $recordedAt, ')
@@ -33374,6 +33548,7 @@ typedef $$PaymentTableTableCreateCompanionBuilder =
       Value<DateTime?> cancelledAt,
       Value<String?> cancellationReason,
       Value<DateTime?> transferDate,
+      Value<String?> operationId,
       Value<int> rowid,
     });
 typedef $$PaymentTableTableUpdateCompanionBuilder =
@@ -33393,6 +33568,7 @@ typedef $$PaymentTableTableUpdateCompanionBuilder =
       Value<DateTime?> cancelledAt,
       Value<String?> cancellationReason,
       Value<DateTime?> transferDate,
+      Value<String?> operationId,
       Value<int> rowid,
     });
 
@@ -33564,6 +33740,11 @@ class $$PaymentTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$CustomerTableTableFilterComposer get customerId {
     final $$CustomerTableTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -33730,6 +33911,11 @@ class $$PaymentTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get operationId => $composableBuilder(
+    column: $table.operationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CustomerTableTableOrderingComposer get customerId {
     final $$CustomerTableTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -33852,6 +34038,11 @@ class $$PaymentTableTableAnnotationComposer
 
   GeneratedColumn<DateTime> get transferDate => $composableBuilder(
     column: $table.transferDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get operationId => $composableBuilder(
+    column: $table.operationId,
     builder: (column) => column,
   );
 
@@ -34000,6 +34191,7 @@ class $$PaymentTableTableTableManager
                 Value<DateTime?> cancelledAt = const Value.absent(),
                 Value<String?> cancellationReason = const Value.absent(),
                 Value<DateTime?> transferDate = const Value.absent(),
+                Value<String?> operationId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentTableCompanion(
                 createdAt: createdAt,
@@ -34017,6 +34209,7 @@ class $$PaymentTableTableTableManager
                 cancelledAt: cancelledAt,
                 cancellationReason: cancellationReason,
                 transferDate: transferDate,
+                operationId: operationId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -34036,6 +34229,7 @@ class $$PaymentTableTableTableManager
                 Value<DateTime?> cancelledAt = const Value.absent(),
                 Value<String?> cancellationReason = const Value.absent(),
                 Value<DateTime?> transferDate = const Value.absent(),
+                Value<String?> operationId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentTableCompanion.insert(
                 createdAt: createdAt,
@@ -34053,6 +34247,7 @@ class $$PaymentTableTableTableManager
                 cancelledAt: cancelledAt,
                 cancellationReason: cancellationReason,
                 transferDate: transferDate,
+                operationId: operationId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -42999,6 +43194,8 @@ typedef $$RentalPrepaymentTableTableCreateCompanionBuilder =
       required int periodFee,
       required int amount,
       required String paymentMethod,
+      Value<int?> cashAmount,
+      Value<int?> transferAmount,
       Value<String?> transferDate,
       Value<String?> visitId,
       required DateTime recordedAt,
@@ -43020,6 +43217,8 @@ typedef $$RentalPrepaymentTableTableUpdateCompanionBuilder =
       Value<int> periodFee,
       Value<int> amount,
       Value<String> paymentMethod,
+      Value<int?> cashAmount,
+      Value<int?> transferAmount,
       Value<String?> transferDate,
       Value<String?> visitId,
       Value<DateTime> recordedAt,
@@ -43090,6 +43289,16 @@ class $$RentalPrepaymentTableTableFilterComposer
 
   ColumnFilters<String> get paymentMethod => $composableBuilder(
     column: $table.paymentMethod,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cashAmount => $composableBuilder(
+    column: $table.cashAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get transferAmount => $composableBuilder(
+    column: $table.transferAmount,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -43188,6 +43397,16 @@ class $$RentalPrepaymentTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get cashAmount => $composableBuilder(
+    column: $table.cashAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get transferAmount => $composableBuilder(
+    column: $table.transferAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get transferDate => $composableBuilder(
     column: $table.transferDate,
     builder: (column) => ColumnOrderings(column),
@@ -43266,6 +43485,16 @@ class $$RentalPrepaymentTableTableAnnotationComposer
 
   GeneratedColumn<String> get paymentMethod => $composableBuilder(
     column: $table.paymentMethod,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get cashAmount => $composableBuilder(
+    column: $table.cashAmount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get transferAmount => $composableBuilder(
+    column: $table.transferAmount,
     builder: (column) => column,
   );
 
@@ -43355,6 +43584,8 @@ class $$RentalPrepaymentTableTableTableManager
                 Value<int> periodFee = const Value.absent(),
                 Value<int> amount = const Value.absent(),
                 Value<String> paymentMethod = const Value.absent(),
+                Value<int?> cashAmount = const Value.absent(),
+                Value<int?> transferAmount = const Value.absent(),
                 Value<String?> transferDate = const Value.absent(),
                 Value<String?> visitId = const Value.absent(),
                 Value<DateTime> recordedAt = const Value.absent(),
@@ -43374,6 +43605,8 @@ class $$RentalPrepaymentTableTableTableManager
                 periodFee: periodFee,
                 amount: amount,
                 paymentMethod: paymentMethod,
+                cashAmount: cashAmount,
+                transferAmount: transferAmount,
                 transferDate: transferDate,
                 visitId: visitId,
                 recordedAt: recordedAt,
@@ -43395,6 +43628,8 @@ class $$RentalPrepaymentTableTableTableManager
                 required int periodFee,
                 required int amount,
                 required String paymentMethod,
+                Value<int?> cashAmount = const Value.absent(),
+                Value<int?> transferAmount = const Value.absent(),
                 Value<String?> transferDate = const Value.absent(),
                 Value<String?> visitId = const Value.absent(),
                 required DateTime recordedAt,
@@ -43414,6 +43649,8 @@ class $$RentalPrepaymentTableTableTableManager
                 periodFee: periodFee,
                 amount: amount,
                 paymentMethod: paymentMethod,
+                cashAmount: cashAmount,
+                transferAmount: transferAmount,
                 transferDate: transferDate,
                 visitId: visitId,
                 recordedAt: recordedAt,

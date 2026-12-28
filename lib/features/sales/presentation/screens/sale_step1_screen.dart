@@ -25,6 +25,7 @@ import 'package:app/features/sales/presentation/providers/sale_draft_provider.da
 import 'package:app/features/sales/presentation/screens/sale_step3_screen.dart';
 import 'package:app/features/sales/presentation/widgets/discard_sale_dialog.dart';
 import 'package:app/features/sales/presentation/widgets/product_quantity_row.dart';
+import 'package:app/features/sales/presentation/widgets/sale_bottle_debt_callout.dart';
 import 'package:app/core/widgets/core_horizontal_stepper.dart';
 
 class SaleStep1Screen extends ConsumerStatefulWidget {
@@ -468,6 +469,13 @@ class _SelectedMode extends ConsumerWidget {
                   ),
                 // Units in favor go as a rental delivery, not a sale (S10).
                 SaleUnitsInFavorBanner(customerId: customer.id),
+                // Past the units in favor the customer is left owing
+                // bidones (S6, field-test-8).
+                if (unitsOwedTotal(draft) > 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                    child: SaleBottleDebtCallout(units: unitsOwedTotal(draft)),
+                  ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 8, 0),
                   child: Row(

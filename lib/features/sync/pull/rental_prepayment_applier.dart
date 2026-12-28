@@ -16,8 +16,9 @@ import 'pull_applier.dart';
 /// A row is matched by its client `uuid` or its server `id`, and its rental
 /// by `customer_rental_id` among the rentals on the device (one of a rental
 /// not on the device is dropped). One with a change still waiting to be
-/// pushed keeps its local values and only learns its server id. Nothing is
-/// queued: the server already holds all of it.
+/// pushed keeps its local values and only learns its server id. A 'MIXED'
+/// row keeps its `cash_amount` and `transfer_amount` (field test 8, S4).
+/// Nothing is queued: the server already holds all of it.
 class RentalPrepaymentApplier implements PullApplier {
   RentalPrepaymentApplier(this._db, {DateTime Function()? now})
     : _now = now ?? DateTime.now,
@@ -82,6 +83,8 @@ class RentalPrepaymentApplier implements PullApplier {
         cancelledAt != null;
     final periods = row['periods'] as int? ?? 1;
     final amount = toPesos(row['amount']);
+    final method = RentalPrepaymentMethod.fromWire(row['payment_method']);
+    final mixed = method == RentalPrepaymentMethod.mixed;
     await _prepayments.storeFromServer(
       RentalPrepayment(
         id: id,
@@ -92,7 +95,9 @@ class RentalPrepaymentApplier implements PullApplier {
             ? amount ~/ periods
             : toPesos(row['period_fee']),
         amount: amount,
-        method: RentalPrepaymentMethod.fromWire(row['payment_method']),
+        method: method,
+        cashAmount: mixed ? _pesosOrNull(row['cash_amount']) : null,
+        transferAmount: mixed ? _pesosOrNull(row['transfer_amount']) : null,
         transferDate: TransferDate.fromWire(row['transfer_date']),
         visitId: existing?.visitId,
         recordedAt: DateTime.parse(recordedAt).toLocal(),
@@ -156,6 +161,9 @@ class RentalPrepaymentApplier implements PullApplier {
           ..limit(1))
         .getSingleOrNull();
   }
+
+  static int? _pesosOrNull(Object? value) =>
+      value == null ? null : toPesos(value);
 
   static DateTime? _date(Object? value) =>
       value is String ? DateTime.parse(value).toLocal() : null;

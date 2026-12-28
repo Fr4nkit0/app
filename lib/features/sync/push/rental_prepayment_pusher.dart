@@ -1,5 +1,6 @@
 import '../../../core/services/database.helper.dart';
 import '../../rentals/data/repositories/rental_prepayment.repository.dart';
+import '../../rentals/domain/models/rental_prepayment.dart';
 import '../domain/models/pending_change.dart';
 import 'entity_pusher.dart';
 import 'references.dart';
@@ -7,7 +8,9 @@ import 'rental_record_order.dart';
 
 /// Rental prepayments (S6, #7, contract L11): whole periods of a rental
 /// paid ahead, sent after the rental starts and quantity changes, only with
-/// RENTAL_PREPAYMENTS. The rental goes by its server id once it has one,
+/// RENTAL_PREPAYMENTS. A mixed one sends its `cash_amount` and
+/// `transfer_amount` in place of `payment_method` (field test 8, S4). The
+/// rental goes by its server id once it has one,
 /// by its client uuid otherwise (a start of the same request). One made in
 /// a visit still open waits so it travels linked to it (`visit_uuid`), and
 /// so does one whose rental has an earlier record still waiting. A refused
@@ -80,7 +83,7 @@ class RentalPrepaymentPusher implements EntityPusher, RejectionAware {
             ),
             'periods': row.periods,
             'amount': row.amount,
-            'payment_method': row.paymentMethod,
+            ..._method(row),
             if (row.transferDate != null) 'transfer_date': row.transferDate,
             if (visit != null) 'visit_uuid': visit.visitId,
             'recorded_at': row.recordedAt.toUtc().toIso8601String(),
@@ -90,6 +93,14 @@ class RentalPrepaymentPusher implements EntityPusher, RejectionAware {
     }
     return PushPlan(records: records, rejections: rejections);
   }
+
+  /// A single method's `payment_method`; a mixed one's `cash_amount` and
+  /// `transfer_amount` instead (field test 8, S4), as the server reads it.
+  static Map<String, Object?> _method(RentalPrepaymentTableData row) =>
+      RentalPrepaymentMethod.fromWire(row.paymentMethod) ==
+          RentalPrepaymentMethod.mixed
+      ? {'cash_amount': row.cashAmount, 'transfer_amount': row.transferAmount}
+      : {'payment_method': row.paymentMethod};
 
   @override
   Future<void> applyAccepted(PushRecord record, int serverId) =>

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/history/domain/models/reschedule_target.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
+import 'package:app/features/rentals/domain/models/rental_prepayment.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/same_day.dart';
 
@@ -18,6 +19,9 @@ enum CustomerRecordType {
   /// A balance the driver or the office counted and corrected: the debt,
   /// the custody of a container type or the units in favor of a product.
   balanceCorrection,
+
+  /// Whole periods of a rental the customer paid ahead (field-test-8 S3).
+  rentalPrepayment,
 }
 
 /// A product line of a sale or a rental delivery, e.g. 8 × Agua 20L.
@@ -55,6 +59,7 @@ class CustomerRecord {
     this.saleItems = const [],
     this.paymentType,
     this.transferDate,
+    this.operationId,
     this.containerType,
     this.deliveredQuantity = 0,
     this.returnedQuantity = 0,
@@ -63,6 +68,7 @@ class CustomerRecord {
     this.productName,
     this.seenBalance,
     this.countedBalance,
+    this.rentalPrepayment,
   });
 
   /// Local id of the record in its own table; for a downloaded record, an
@@ -121,6 +127,11 @@ class CustomerRecord {
   /// any other record or when not recorded.
   final DateTime? transferDate;
 
+  /// The collection a payment is part of (field-test-8 S7), shared with the
+  /// other payments of the same charge; null for any other record, a
+  /// payment of its own or one downloaded from the server.
+  final String? operationId;
+
   /// Catalog code of the moved container.
   final String? containerType;
   final int deliveredQuantity;
@@ -142,6 +153,25 @@ class CustomerRecord {
   final int? seenBalance;
   final int? countedBalance;
 
+  /// The prepayment a rental prepayment record is (field-test-8 S3), with
+  /// its periods and method; null for other records.
+  final RentalPrepayment? rentalPrepayment;
+
+  /// A payment record as a [Payment], to group it by operation
+  /// (field-test-8 S7) and read its method like a payment's.
+  Payment asPayment() => Payment(
+    id: id,
+    customerId: '',
+    amount: amount ?? 0,
+    type: paymentType ?? PaymentType.cash,
+    createdAt: date,
+    visitId: visitId,
+    saleId: saleId,
+    isCancelled: isCancelled,
+    transferDate: transferDate,
+    operationId: operationId,
+  );
+
   /// An off-route sale or rental delivery, or an off-route payment that did
   /// not settle a sale, of [now]'s day that still counts: the driver can
   /// cancel it from the profile. A visit's records are cancelled from the
@@ -157,7 +187,9 @@ class CustomerRecord {
         CustomerRecordType.payment => saleId == null,
         CustomerRecordType.visit ||
         CustomerRecordType.containerMovement ||
-        CustomerRecordType.balanceCorrection => false,
+        CustomerRecordType.balanceCorrection ||
+        // Cancelled from the rental's prepayments, not from the history.
+        CustomerRecordType.rentalPrepayment => false,
       } &&
       isSameDay(date, now);
 }

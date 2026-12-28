@@ -45,9 +45,25 @@ Future<void> _writeV16Database(File file) async {
   await legacy.close();
 }
 
+/// Takes a current database back to version 39: without
+/// `rental_prepayments.cash_amount` and `transfer_amount` (field-test-8 S4).
+Future<void> _dropV40(AppDatabase db) async {
+  for (final c in ['cash_amount', 'transfer_amount']) {
+    await db.customStatement('ALTER TABLE rental_prepayments DROP COLUMN $c');
+  }
+}
+
+/// Takes a current database back to version 38: without
+/// `payments.operation_id` (field-test-8 S7).
+Future<void> _dropV39(AppDatabase db) async {
+  await _dropV40(db);
+  await db.customStatement('ALTER TABLE payments DROP COLUMN operation_id');
+}
+
 /// Takes a current database back to version 37: without the weekly folders
 /// cache (S6).
 Future<void> _dropV38(AppDatabase db) async {
+  await _dropV39(db);
   await db.customStatement('DROP TABLE folder_entries');
   await db.customStatement('DROP TABLE folder_days');
 }
@@ -117,7 +133,12 @@ const _moneyColumns = {
   'balance_corrections': ['counted', 'seen_balance'],
   'customer_rentals': ['fee', 'unit_fee'],
   'driver_expenses': ['amount'],
-  'rental_prepayments': ['period_fee', 'amount'],
+  'rental_prepayments': [
+    'period_fee',
+    'amount',
+    'cash_amount',
+    'transfer_amount',
+  ],
 };
 
 Future<Map<String, String>> _columnTypes(
@@ -203,11 +224,11 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('the schema version is 38', () {
+  test('the schema version is 40', () {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 38);
+    expect(db.schemaVersion, 40);
   });
 
   test('a fresh install creates every table with the current columns and '
@@ -714,6 +735,9 @@ void main() {
       'period_fee': 'INTEGER',
       'amount': 'INTEGER',
       'payment_method': 'TEXT',
+      // Created at the current version: with the mixed parts of v40.
+      'cash_amount': 'INTEGER',
+      'transfer_amount': 'INTEGER',
       'transfer_date': 'TEXT',
       'visit_id': 'TEXT',
       'recorded_at': 'INTEGER',
@@ -902,6 +926,97 @@ void main() {
       'last_change_at': 'INTEGER',
       'fetched_at': 'INTEGER',
     });
+  });
+
+  test('a version 38 database keeps its payments, which gain an empty '
+      'payments.operation_id (field-test-8 S7)', () async {
+    final v38 = AppDatabase(NativeDatabase(file));
+    await _dropV39(v38);
+    expect(await _columns(v38, 'payments'), isNot(contains('operation_id')));
+    await v38.customStatement(
+      "INSERT INTO customers (customer_id, name) VALUES ('c-1', 'Ana')",
+    );
+    await v38.customStatement(
+      'INSERT INTO payments (payment_id, customer_id, amount, payment_method, '
+      "sale_id) VALUES ('pay-1', 'c-1', 6500, 'EFECTIVO', NULL), "
+      "('pay-2', 'c-1', 4000, 'TRANSFERENCIA', NULL)",
+    );
+    await v38.customStatement(
+      'INSERT INTO pending_changes (entity, entity_id, action) '
+      "VALUES ('payment', 'pay-1', 'insert')",
+    );
+    await v38.customStatement('PRAGMA user_version = 38');
+    await v38.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await _userVersion(db), db.schemaVersion);
+    await _expectCurrentSchema(db);
+    expect(
+      await _columnTypes(db, 'payments'),
+      containsPair('operation_id', 'TEXT'),
+    );
+    final stored = await (db.select(
+      db.paymentTable,
+    )..orderBy([(t) => OrderingTerm.asc(t.paymentId)])).get();
+    expect(
+      [
+        for (final p in stored)
+          (p.paymentId, p.amount, p.paymentMethod, p.operationId),
+      ],
+      [
+        ('pay-1', 6500, 'EFECTIVO', null),
+        ('pay-2', 4000, 'TRANSFERENCIA', null),
+      ],
+    );
+    expect(await db.select(db.pendingChangeTable).get(), hasLength(1));
+  });
+
+  test('a version 39 database keeps its rental prepayments, which gain empty '
+      'cash_amount and transfer_amount (field-test-8 S4)', () async {
+    final v39 = AppDatabase(NativeDatabase(file));
+    await _dropV40(v39);
+    expect(
+      await _columns(v39, 'rental_prepayments'),
+      isNot(contains('cash_amount')),
+    );
+    await v39.customStatement(
+      'INSERT INTO rental_prepayments (prepayment_id, rental_id, customer_id, '
+      'periods, period_fee, amount, payment_method, recorded_at) VALUES '
+      "('p-1', 'r-1', 'c-1', 2, 43000, 86000, 'CASH', 0), "
+      "('p-2', 'r-1', 'c-1', 1, 43000, 43000, 'TRANSFER', 0)",
+    );
+    await v39.customStatement('PRAGMA user_version = 39');
+    await v39.close();
+
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await _userVersion(db), db.schemaVersion);
+    await _expectCurrentSchema(db);
+    final types = await _columnTypes(db, 'rental_prepayments');
+    expect(types['cash_amount'], 'INTEGER');
+    expect(types['transfer_amount'], 'INTEGER');
+    final stored = await (db.select(
+      db.rentalPrepaymentTable,
+    )..orderBy([(t) => OrderingTerm.asc(t.prepaymentId)])).get();
+    expect(
+      [
+        for (final p in stored)
+          (
+            p.prepaymentId,
+            p.amount,
+            p.paymentMethod,
+            p.cashAmount,
+            p.transferAmount,
+          ),
+      ],
+      [
+        ('p-1', 86000, 'CASH', null, null),
+        ('p-2', 43000, 'TRANSFER', null, null),
+      ],
+    );
   });
 
   test('an older development database is rebuilt empty with the current '

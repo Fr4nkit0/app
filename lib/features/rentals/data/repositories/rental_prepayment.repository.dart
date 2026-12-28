@@ -18,6 +18,11 @@ abstract class RentalPrepaymentRepository {
   /// pushed).
   Stream<List<RentalPrepayment>> watchForRental(String rentalId);
 
+  /// The prepayments recorded on the visit [visitId] (its stop's id),
+  /// oldest first, cancelled ones too, read again at every change of the
+  /// prepayments or of the queue (field-test-8 S3).
+  Stream<List<RentalPrepayment>> watchForVisit(String visitId);
+
   /// The prepayment [id], or null when it is not on the device.
   Future<RentalPrepayment?> find(String id);
 
@@ -66,14 +71,34 @@ class DriftRentalPrepaymentRepository implements RentalPrepaymentRepository {
               ]))
             .get();
     final unsent = await _unsent({for (final r in rows) r.prepaymentId});
-    return [for (final r in rows) _toPrepayment(r, unsent: unsent)];
+    return [for (final r in rows) fromRow(r, unsent: unsent)];
+  }
+
+  @override
+  Stream<List<RentalPrepayment>> watchForVisit(String visitId) => watchTables(
+    _db,
+    [_db.rentalPrepaymentTable, _db.pendingChangeTable],
+  ).asyncMap((_) => _forVisit(visitId));
+
+  Future<List<RentalPrepayment>> _forVisit(String visitId) async {
+    final rows =
+        await (_db.select(_db.rentalPrepaymentTable)
+              ..where((t) => t.visitId.equals(visitId))
+              ..orderBy([
+                (t) => OrderingTerm.asc(t.recordedAt),
+                (t) => OrderingTerm.asc(t.createdAt),
+                (t) => OrderingTerm.asc(t.prepaymentId),
+              ]))
+            .get();
+    final unsent = await _unsent({for (final r in rows) r.prepaymentId});
+    return [for (final r in rows) fromRow(r, unsent: unsent)];
   }
 
   @override
   Future<RentalPrepayment?> find(String id) async {
     final row = await _row(id);
     if (row == null) return null;
-    return _toPrepayment(row, unsent: await _unsent({id}));
+    return fromRow(row, unsent: await _unsent({id}));
   }
 
   @override
@@ -89,6 +114,8 @@ class DriftRentalPrepaymentRepository implements RentalPrepaymentRepository {
             periodFee: p.periodFee,
             amount: p.amount,
             paymentMethod: p.method.wireName,
+            cashAmount: Value(p.cashAmount),
+            transferAmount: Value(p.transferAmount),
             transferDate: Value(_wireDate(p.transferDate)),
             visitId: Value(p.visitId),
             recordedAt: p.recordedAt,
@@ -104,6 +131,8 @@ class DriftRentalPrepaymentRepository implements RentalPrepaymentRepository {
         'periods': p.periods,
         'amount': p.amount,
         'paymentMethod': p.method.wireName,
+        if (p.cashAmount != null) 'cashAmount': p.cashAmount,
+        if (p.transferAmount != null) 'transferAmount': p.transferAmount,
       },
     );
   }
@@ -188,6 +217,8 @@ class DriftRentalPrepaymentRepository implements RentalPrepaymentRepository {
         'periods': row.periods,
         'amount': row.amount,
         'payment_method': row.paymentMethod,
+        if (row.cashAmount != null) 'cash_amount': row.cashAmount,
+        if (row.transferAmount != null) 'transfer_amount': row.transferAmount,
       },
       rollback: RejectionRollback.deleted,
     );
@@ -211,6 +242,8 @@ class DriftRentalPrepaymentRepository implements RentalPrepaymentRepository {
             periodFee: p.periodFee,
             amount: p.amount,
             paymentMethod: p.method.wireName,
+            cashAmount: Value(p.cashAmount),
+            transferAmount: Value(p.transferAmount),
             transferDate: Value(_wireDate(p.transferDate)),
             visitId: Value(p.visitId),
             recordedAt: p.recordedAt,
@@ -264,9 +297,10 @@ class DriftRentalPrepaymentRepository implements RentalPrepaymentRepository {
   static String? _wireDate(DateTime? day) =>
       day == null ? null : TransferDate.toWire(day);
 
-  /// Pushed once it has a server id or no insert of its own waits in the
-  /// queue.
-  static RentalPrepayment _toPrepayment(
+  /// The prepayment a stored [row] holds; pushed once it has a server id or
+  /// its insert is not among [unsent] (the ids whose insert still waits in
+  /// the queue).
+  static RentalPrepayment fromRow(
     RentalPrepaymentTableData row, {
     required Set<String> unsent,
   }) => RentalPrepayment(
@@ -277,6 +311,8 @@ class DriftRentalPrepaymentRepository implements RentalPrepaymentRepository {
     periodFee: row.periodFee,
     amount: row.amount,
     method: RentalPrepaymentMethod.fromWire(row.paymentMethod),
+    cashAmount: row.cashAmount,
+    transferAmount: row.transferAmount,
     transferDate: TransferDate.fromWire(row.transferDate),
     visitId: row.visitId,
     recordedAt: row.recordedAt,

@@ -39,8 +39,9 @@ class DayCashRepository {
   }
 
   /// The cash rental prepayments recorded on [day]'s date that are not
-  /// cancelled, in whole pesos (S6, #7, D8), read again at every change of
-  /// the prepayments.
+  /// cancelled, in whole pesos (S6, #7, D8): a mixed one counts only its
+  /// cash part (field test 8, S4). Read again at every change of the
+  /// prepayments.
   Stream<int> watchCashRentalPrepayments(DateTime day) => watchTables(_db, [
     _db.rentalPrepaymentTable,
   ]).asyncMap((_) => _prepaid(day));
@@ -49,11 +50,23 @@ class DayCashRepository {
     final start = DateTime(day.year, day.month, day.day);
     final end = DateTime(day.year, day.month, day.day + 1);
     final t = _db.rentalPrepaymentTable;
-    final total = t.amount.sum();
+    final cashPart = CaseWhenExpression<int>(
+      cases: [
+        CaseWhen(
+          t.paymentMethod.equals(RentalPrepaymentMethod.mixed.wireName),
+          then: t.cashAmount,
+        ),
+      ],
+      orElse: t.amount,
+    );
+    final total = cashPart.sum();
     final query = _db.selectOnly(t)
       ..addColumns([total])
       ..where(
-        t.paymentMethod.equals(RentalPrepaymentMethod.cash.wireName) &
+        t.paymentMethod.isIn([
+              RentalPrepaymentMethod.cash.wireName,
+              RentalPrepaymentMethod.mixed.wireName,
+            ]) &
             t.cancelledAt.isNull() &
             t.recordedAt.isBiggerOrEqualValue(start) &
             t.recordedAt.isSmallerThanValue(end),
@@ -63,7 +76,8 @@ class DayCashRepository {
 
   /// The transfer payments and rental prepayments paid by transfer that
   /// were collected on [day]'s date and are not cancelled (S3), oldest
-  /// first, read again at every change of either or of the customers.
+  /// first; a mixed prepayment lists only its transfer part (field test 8,
+  /// S4), read again at every change of either or of the customers.
   Stream<List<DayTransfer>> watchTransfers(DateTime day) => watchTables(_db, [
     _db.paymentTable,
     _db.rentalPrepaymentTable,
@@ -98,7 +112,10 @@ class DayCashRepository {
             customers.customerId.equalsExp(r.customerId),
           ),
         ])..where(
-          r.paymentMethod.equals(RentalPrepaymentMethod.transfer.wireName) &
+          r.paymentMethod.isIn([
+                RentalPrepaymentMethod.transfer.wireName,
+                RentalPrepaymentMethod.mixed.wireName,
+              ]) &
               r.cancelledAt.isNull() &
               r.recordedAt.isBiggerOrEqualValue(start) &
               r.recordedAt.isSmallerThanValue(end),
@@ -118,13 +135,21 @@ class DayCashRepository {
       for (final row in await prepayments.get())
         DayTransfer(
           customerName: nameOf(row),
-          amount: row.readTable(r).amount,
+          amount: _transferPart(row.readTable(r)),
           collectedAt: row.readTable(r).recordedAt,
           transferDate: TransferDate.fromWire(row.readTable(r).transferDate),
         ),
     ]..sort((a, b) => a.collectedAt.compareTo(b.collectedAt));
     return transfers;
   }
+
+  /// What [row] was paid by transfer: all of a transfer, the transfer part
+  /// of a mixed one.
+  static int _transferPart(RentalPrepaymentTableData row) =>
+      RentalPrepaymentMethod.fromWire(row.paymentMethod) ==
+          RentalPrepaymentMethod.mixed
+      ? row.transferAmount ?? 0
+      : row.amount;
 
   static const _unknownCustomer = 'Cliente';
 }
