@@ -14,6 +14,7 @@ import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/sales/domain/models/sale_draft_state.dart';
 import 'package:app/features/sales/domain/models/sale_item.dart';
 import 'package:app/features/sales/presentation/widgets/payment_method_icon.dart';
+import 'package:app/features/sales/presentation/widgets/sale_bottle_debt_callout.dart';
 import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
 import 'package:app/core/widgets/core_horizontal_stepper.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
@@ -118,6 +119,15 @@ class SaleStep3Screen extends ConsumerWidget {
                             _RentalDeliveryBlock(draft: draft)
                           else
                             _TotalBlock(draft: draft, balance: balance),
+                          // The bidones the customer is left owing (S6,
+                          // field-test-8).
+                          if (unitsOwedTotal(draft) > 0)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                              child: SaleBottleDebtCallout(
+                                units: unitsOwedTotal(draft),
+                              ),
+                            ),
                           const SizedBox(height: 24),
                           // Payment method grid + mixed fields
                           Padding(

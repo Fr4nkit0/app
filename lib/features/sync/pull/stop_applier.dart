@@ -65,6 +65,7 @@ class StopApplier implements PullApplier {
         rescheduledFromDate: _rescheduledFromDate(s),
         isCover: _isCover(s),
         coveredDriverName: _coveredDriverName(s),
+        addedByDriver: _addedByDriver(s),
         scheduledVisitId: s.containsKey('scheduled_visit_id')
             ? Value(s['scheduled_visit_id'] as int?)
             : const Value.absent(),
@@ -98,6 +99,9 @@ class StopApplier implements PullApplier {
 
   /// The bootstrap carries the stops of [routeId] in order: the sequence is
   /// their position, and a reschedule links to a stop of the same download.
+  /// A stop the app created whose server id was never stored is matched by
+  /// its client uuid (the local stop id the app pushed), like the pull; when
+  /// it belongs to another route it moves to [routeId].
   Future<void> replaceRoute(
     String routeId,
     List<Json> stops,
@@ -130,11 +134,10 @@ class StopApplier implements PullApplier {
         rescheduledFromDate: _rescheduledFromDate(s),
         isCover: _isCover(s),
         coveredDriverName: _coveredDriverName(s),
+        addedByDriver: _addedByDriver(s),
         serverId: Value(serverId),
       );
-      final existing = await (_db.select(
-        _db.routeStopTable,
-      )..where((t) => t.serverId.equals(serverId))).getSingleOrNull();
+      final existing = await _storedStop(serverId, s['client_uuid'] as String?);
       if (existing == null) {
         final row = await _db
             .into(_db.routeStopTable)
@@ -174,6 +177,22 @@ class StopApplier implements PullApplier {
     }
   }
 
+  /// The stored stop with [serverId] or, failing that, the stop the app
+  /// created with [clientUuid] as its id. A server older than client uuids
+  /// on the bootstrap sends none: only the server id matches.
+  Future<RouteStopTableData?> _storedStop(
+    int serverId,
+    String? clientUuid,
+  ) async {
+    final byServerId = await (_db.select(
+      _db.routeStopTable,
+    )..where((t) => t.serverId.equals(serverId))).getSingleOrNull();
+    if (byServerId != null || clientUuid == null) return byServerId;
+    return (_db.select(
+      _db.routeStopTable,
+    )..where((t) => t.routeStopId.equals(clientUuid))).getSingleOrNull();
+  }
+
   /// A server older than route order sends no position: the stored one
   /// stays.
   static Value<int?> _position(Json s) => s.containsKey('position')
@@ -208,6 +227,14 @@ class StopApplier implements PullApplier {
   static Value<String?> _coveredDriverName(Json s) =>
       s.containsKey('covered_driver_name')
       ? Value(s['covered_driver_name'] as String?)
+      : const Value.absent();
+
+  /// A stop the app added to the route (S5): created by the app (a client
+  /// uuid) and not a reschedule. A server older than client uuids on the
+  /// bootstrap sends no key: the stored mark stays, and a new stop is not
+  /// marked.
+  static Value<bool> _addedByDriver(Json s) => s.containsKey('client_uuid')
+      ? Value(s['client_uuid'] != null && s['is_rescheduled_from'] == null)
       : const Value.absent();
 
   static String _status(String? serverStatus) => switch (serverStatus) {

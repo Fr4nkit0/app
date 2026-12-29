@@ -56,6 +56,10 @@ class RouteStopTable extends Table with Timestamps {
   /// The owner driver's display name of a covered stop.
   late final coveredDriverName = text().nullable()();
 
+  /// True for a stop the driver added to today's route from the app (S5):
+  /// created by the app (a client uuid) and not a reschedule. Display only.
+  late final addedByDriver = boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column<Object>> get primaryKey => {routeStopId};
 }

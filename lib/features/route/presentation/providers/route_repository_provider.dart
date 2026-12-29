@@ -9,6 +9,7 @@ import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/route_stop_filter.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/domain/usecases/reorder_day_stops.usecase.dart';
+import 'package:app/features/route/domain/usecases/visit_now.usecase.dart';
 
 final routeRepositoryProvider = Provider<RouteRepository>(
   (ref) => DriftRouteRepository(
@@ -29,6 +30,16 @@ final newCustomerStopRepositoryProvider = Provider<NewCustomerStopRepository>(
 /// a route of today the server knows (S7).
 final todayRouteJoinableProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(newCustomerStopRepositoryProvider).hasTodayRoute(),
+);
+
+/// Visits a customer now from its profile: its stop of today, else a new
+/// one on today's route (S3).
+final visitNowUseCaseProvider = Provider<VisitNowUseCase>(
+  (ref) => VisitNowUseCase(
+    stops: ref.watch(newCustomerStopRepositoryProvider),
+    transaction: ref.watch(transactionRunnerProvider),
+    now: ref.watch(clockProvider),
+  ),
 );
 
 final reorderDayStopsUseCaseProvider = Provider<ReorderDayStopsUseCase>(

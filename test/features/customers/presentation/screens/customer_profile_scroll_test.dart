@@ -314,10 +314,10 @@ void main() {
     await unmount(tester);
   });
 
-  group('Nueva Venta never covers an options menu on a Moto G6', () {
+  group('Visitar ahora never covers an options menu on a Moto G6', () {
     /// The menus fully inside the scroll viewport, and those of them a tap
     /// at their center reaches. A menu cut by the viewport edge counts in
-    /// neither: only a fully shown one can be covered by Nueva Venta.
+    /// neither: only a fully shown one can be covered by Visitar ahora.
     (int, int) visibleAndReachable(WidgetTester tester, String tooltip) {
       final viewport = tester.getRect(
         find
@@ -385,7 +385,7 @@ void main() {
           expect(reachable, visible, reason: 'at offset $offset');
         }
 
-        // The last menu opens its own options, not the sale.
+        // The last menu opens its own options, not the visit.
         await tester.tap(find.byTooltip(tooltip).last);
         await settle(tester);
         expect(find.text('Dar de baja'), findsWidgets);
@@ -426,15 +426,17 @@ void main() {
     });
   });
 
-  testWidgets('Nueva Venta starts a sale for this customer', (tester) async {
+  testWidgets('Visitar ahora without a route of today says so and stays '
+      'on the profile', (tester) async {
     await pumpProfile(tester);
 
-    final button = find.widgetWithText(FilledButton, 'Nueva Venta');
+    final button = find.widgetWithText(FilledButton, 'Visitar ahora');
     expect(button.hitTestable(), findsOneWidget);
     await tester.tap(button);
     await settle(tester);
 
-    expect(find.byType(CustomerProfileScreen), findsNothing);
+    expect(find.text('No tenés una ruta de hoy para sumarlo.'), findsOneWidget);
+    expect(find.byType(CustomerProfileScreen), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await unmount(tester);
   });

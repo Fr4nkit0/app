@@ -28,10 +28,17 @@ class RentalPrepaymentPanel extends StatelessWidget {
   static const prepayKey = Key('rental-prepayment-open');
   static const cancelReasonKey = Key('rental-prepayment-cancel-reason');
 
-  /// "3 cuotas · $129.000 · Efectivo".
-  static String describe(RentalPrepayment p) =>
-      '${p.periods} ${p.periods == 1 ? 'cuota' : 'cuotas'} · '
-      '${formatMoney(p.amount)} · ${p.method.label}';
+  /// "3 cuotas · $129.000 · Efectivo"; a mixed one adds its parts: "2
+  /// cuotas · $86.000 · Mixto (Efectivo $50.000 + Transferencia $36.000)".
+  static String describe(RentalPrepayment p) {
+    final base =
+        '${p.periods} ${p.periods == 1 ? 'cuota' : 'cuotas'} · '
+        '${formatMoney(p.amount)} · ${p.method.label}';
+    if (p.method != RentalPrepaymentMethod.mixed) return base;
+    final cash = formatMoney(p.amountIn(RentalPrepaymentMethod.cash));
+    final transfer = formatMoney(p.amountIn(RentalPrepaymentMethod.transfer));
+    return '$base (Efectivo $cash + Transferencia $transfer)';
+  }
 
   /// "Anulado", "1 de 3 usadas", "Sin sincronizar"; null for a pushed one
   /// with nothing used.

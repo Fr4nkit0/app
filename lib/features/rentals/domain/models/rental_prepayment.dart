@@ -1,19 +1,28 @@
 import 'package:flutter/foundation.dart';
 
 /// How a rental prepayment was paid (S6, #7); [wireName] is what the server
-/// reads in `payment_method`.
+/// reads and returns in `payment_method`. [mixed] (field test 8, S4) is
+/// part cash and part transfer: it travels without `payment_method`, as
+/// `cash_amount` and `transfer_amount`, and comes back as 'MIXED'.
 enum RentalPrepaymentMethod {
   cash('CASH', 'Efectivo'),
-  transfer('TRANSFER', 'Transferencia');
+  transfer('TRANSFER', 'Transferencia'),
+  mixed('MIXED', 'Mixto');
 
   const RentalPrepaymentMethod(this.wireName, this.label);
 
   final String wireName;
   final String label;
 
-  /// Anything but `TRANSFER` (any case) reads as cash.
-  static RentalPrepaymentMethod fromWire(Object? value) =>
-      '$value'.toUpperCase() == transfer.wireName ? transfer : cash;
+  /// `TRANSFER` and `MIXED` (any case) read as themselves; anything else
+  /// reads as cash.
+  static RentalPrepaymentMethod fromWire(Object? value) {
+    final wire = '$value'.toUpperCase();
+    for (final method in values) {
+      if (method.wireName == wire) return method;
+    }
+    return cash;
+  }
 }
 
 /// Whether a rental prepayment still counts (S6, #7).
@@ -43,6 +52,8 @@ class RentalPrepayment {
     required this.method,
     required this.recordedAt,
     required this.status,
+    this.cashAmount,
+    this.transferAmount,
     this.transferDate,
     this.visitId,
     this.consumedPeriods = 0,
@@ -68,6 +79,14 @@ class RentalPrepayment {
   final int amount;
   final RentalPrepaymentMethod method;
 
+  /// Whole pesos paid in cash of a [RentalPrepaymentMethod.mixed] one; null
+  /// on a single method.
+  final int? cashAmount;
+
+  /// Whole pesos paid by transfer of a [RentalPrepaymentMethod.mixed] one;
+  /// null on a single method.
+  final int? transferAmount;
+
   /// The day of a transfer (S1, #15), at local midnight; null on cash.
   final DateTime? transferDate;
 
@@ -81,6 +100,18 @@ class RentalPrepayment {
   final bool pushed;
   final DateTime? cancelledAt;
   final String? cancellationReason;
+
+  /// Whole pesos paid by [paidBy], like the server's `amountIn`: the whole
+  /// [amount] for its own method, a mixed one's part for cash or transfer,
+  /// 0 otherwise.
+  int amountIn(RentalPrepaymentMethod paidBy) => switch ((method, paidBy)) {
+    (final own, final asked) when own == asked => amount,
+    (RentalPrepaymentMethod.mixed, RentalPrepaymentMethod.cash) =>
+      cashAmount ?? 0,
+    (RentalPrepaymentMethod.mixed, RentalPrepaymentMethod.transfer) =>
+      transferAmount ?? 0,
+    _ => 0,
+  };
 
   /// Cancellable while active and no period was used (D9).
   bool get canCancel =>
@@ -96,6 +127,8 @@ class RentalPrepayment {
       other.periodFee == periodFee &&
       other.amount == amount &&
       other.method == method &&
+      other.cashAmount == cashAmount &&
+      other.transferAmount == transferAmount &&
       other.transferDate == transferDate &&
       other.visitId == visitId &&
       other.recordedAt == recordedAt &&
@@ -114,6 +147,8 @@ class RentalPrepayment {
     periodFee,
     amount,
     method,
+    cashAmount,
+    transferAmount,
     transferDate,
     visitId,
     recordedAt,

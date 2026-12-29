@@ -85,6 +85,28 @@ void main() {
     return {for (final s in stops) s.id: s.routeNumber};
   }
 
+  test('the added stop is marked as added by the driver; planned stops and '
+      'a same-day reschedule are not (S5)', () async {
+    final replacementId = await routes.rescheduleStop(
+      's-40',
+      DateTime(2026, 12, 2, 15, 5),
+    );
+
+    final id = await routes.addNewCustomerStop('c-new', now);
+
+    final stored = await (db.select(
+      db.routeStopTable,
+    )..where((t) => t.routeStopId.equals(id!))).getSingle();
+    expect(stored.addedByDriver, isTrue);
+    final marked = {
+      for (final s in await routes.watchDayStops().first) s.id: s.addedByDriver,
+    };
+    expect(marked[id], isTrue);
+    expect(marked[replacementId], isFalse);
+    expect(marked['s-41'], isFalse);
+    expect(marked.values.where((m) => m), hasLength(1));
+  });
+
   test('after closing 39, the new stop is 40', () async {
     final id = await routes.addNewCustomerStop('c-new', now);
 

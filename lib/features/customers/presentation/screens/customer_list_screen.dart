@@ -57,9 +57,13 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const ScreenHeader(
+            ScreenHeader(
               title: 'Clientes',
               subtitle: 'Gestioná tus clientes y ventas',
+              // Opened from the Carpetas search (S6): a way back to it.
+              onBackPressed: Navigator.of(context).canPop()
+                  ? () => Navigator.of(context).pop()
+                  : null,
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),

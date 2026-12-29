@@ -253,6 +253,20 @@ void main() {
     expect(payment.amount, 2000);
     expect(payment.paymentType, PaymentType.cash);
     expect(payment.isCancelled, isFalse);
+    // A bootstrapped payment has no operation of the device (S7).
+    expect(payment.operationId, isNull);
+  });
+
+  test('a payment carries the operation id it was stored with (S7)', () async {
+    await (db.update(db.paymentTable)
+          ..where((t) => t.paymentId.equals('pay-1')))
+        .write(const PaymentTableCompanion(operationId: Value('op-1')));
+
+    final payment = (await sut.watchCustomerRecords('cus-1').first).singleWhere(
+      (r) => r.id == 'pay-1',
+    );
+
+    expect(payment.operationId, 'op-1');
   });
 
   test('a sale carries its visit and a payment its visit and sale, so '

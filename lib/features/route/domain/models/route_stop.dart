@@ -45,6 +45,10 @@ class RouteStop {
   /// The owner driver's display name of a covered stop.
   final String? coveredDriverName;
 
+  /// True for a stop the driver added to today's route from the app (S5).
+  /// Display only; a reschedule of it does not inherit it.
+  final bool addedByDriver;
+
   /// The customer's preferred window for the route's weekday, when it has
   /// one with a start and an end (S7).
   final StopTimeWindow? timeWindow;
@@ -100,6 +104,7 @@ class RouteStop {
     this.note,
     this.isCover = false,
     this.coveredDriverName,
+    this.addedByDriver = false,
     this.timeWindow,
     this.routeNumber,
   });
@@ -120,6 +125,7 @@ class RouteStop {
     note: note,
     isCover: isCover,
     coveredDriverName: coveredDriverName,
+    addedByDriver: addedByDriver,
     timeWindow: timeWindow,
     routeNumber: routeNumber,
   );

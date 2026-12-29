@@ -253,7 +253,16 @@ class RegisterSaleUseCase {
             transferDate: sale.transferDate,
           )
         : sale;
-    return (saved, [...payments.sale, ...payments.debt]);
+    // One collection: the sale and debt parts, of every method, share one
+    // operation id so the records list them as one cobro (field-test-8 S7).
+    final operationId = _saleOperationId(sale.id);
+    return (
+      saved,
+      [
+        for (final payment in [...payments.sale, ...payments.debt])
+          payment.withOperationId(operationId),
+      ],
+    );
   }
 
   /// The payments that settle [sale] on the spot, linked to it: the server
@@ -274,7 +283,12 @@ class RegisterSaleUseCase {
   /// operation idempotent: `sale-payment/<saleId>/<i>` for the payments
   /// that settle a sale, `sale-debt-payment/<saleId>/<i>` for the debt paid
   /// with it and `sale-transaction/<saleId>/<method>` for the transaction
-  /// uuid each payment method of that operation shares.
+  /// uuid each payment method of that operation shares;
+  /// `sale-operation/<saleId>` for the operation id every payment of a sale
+  /// paid with debt shares, stored on the device only (field-test-8 S7).
   static String _salePaymentId(String saleId, int index) =>
       _uuid.v5(Namespace.url.value, 'sale-payment/$saleId/$index');
+
+  static String _saleOperationId(String saleId) =>
+      _uuid.v5(Namespace.url.value, 'sale-operation/$saleId');
 }

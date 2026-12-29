@@ -5,7 +5,9 @@ import 'package:app/features/rentals/domain/models/units_in_favor.dart';
 
 /// The customer's rental subscriptions and units in favor on the device.
 abstract class RentalRepository {
-  /// The active subscriptions of [customerId].
+  /// The active subscriptions of [customerId], again whenever they, the
+  /// products or the customer's agreements change (the agreements price
+  /// their fee, field test 7 S3).
   Stream<List<CustomerRental>> watchActiveRentals(String customerId);
 
   /// The units in favor of [customerId], one per product.

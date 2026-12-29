@@ -44,6 +44,7 @@ class Payment {
     this.isCancelled = false,
     this.transactionUuid,
     this.transferDate,
+    this.operationId,
   });
 
   final String id;
@@ -68,6 +69,30 @@ class Payment {
   /// only a [PaymentType.transfer] payment carries it and the repository
   /// stores it for no other. Null when it was not recorded.
   final DateTime? transferDate;
+
+  /// The collection this payment is part of, shared by every payment one
+  /// charge created (a sale's payments and the debt paid with it, or the
+  /// parts of a mixed debt payment), so a record lists them as one
+  /// operation (field-test-8 S7). Unlike [transactionUuid] it is stored on
+  /// the device and never pushed; null for a payment of its own, stored
+  /// before it existed or downloaded from the server.
+  final String? operationId;
+
+  /// This payment as part of the collection [operationId].
+  Payment withOperationId(String operationId) => Payment(
+    id: id,
+    customerId: customerId,
+    amount: amount,
+    type: type,
+    createdAt: createdAt,
+    visitId: visitId,
+    saleId: saleId,
+    notes: notes,
+    isCancelled: isCancelled,
+    transactionUuid: transactionUuid,
+    transferDate: transferDate,
+    operationId: operationId,
+  );
 
   /// Only a confirmed payment of [now]'s day that did not settle a sale can
   /// be cancelled on its own; a sale's payments go with the sale.

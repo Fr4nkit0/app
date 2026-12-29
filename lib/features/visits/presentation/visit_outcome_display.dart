@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/features/history/domain/models/reschedule_target.dart';
 import 'package:app/features/history/domain/previous_visit.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
 import 'package:app/features/visits/domain/models/visit_outcome.dart';
 import 'package:app/features/visits/domain/models/visit_summary.dart';
+import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 
 /// Icon for an outcome, picked by its server code; unknown codes fall back on
 /// whether the outcome reschedules the stop.
@@ -89,22 +91,70 @@ String formatClockTime(DateTime time) =>
     '${time.hour.toString().padLeft(2, '0')}:'
     '${time.minute.toString().padLeft(2, '0')}';
 
+/// A state of a visit without a sale that the customer profile makes stand
+/// out (field-test-7 S1), in the Historial and in the Visita tab alike.
+enum VisitStatus {
+  absent('Ausente', Icons.person_off_outlined),
+  rescheduled('Reprogramada', Icons.event_repeat_rounded);
+
+  const VisitStatus(this.label, this.icon);
+
+  /// The state as both tabs name it: "Reprogramada", never the catalog's
+  /// infinitive "Reprogramar".
+  final String label;
+  final IconData icon;
+}
+
+/// The state of a visit with the outcome [code] that stands out, or null
+/// for any other outcome (it keeps today's look).
+VisitStatus? visitStatusOf({String? code, bool triggersReschedule = false}) {
+  if (code == 'absent') return VisitStatus.absent;
+  if (triggersReschedule || code == 'reschedule') {
+    return VisitStatus.rescheduled;
+  }
+  return null;
+}
+
+/// [status] as its chip reads it; a reschedule with a known target names it
+/// (field-test-7 S2), e.g. "Reprogramada → Jue 26/12 10:00".
+String visitStatusText(VisitStatus status, {RescheduleTarget? to}) {
+  if (status != VisitStatus.rescheduled || to == null) return status.label;
+  return '${status.label} → ${formatRescheduleTarget(to)}';
+}
+
+/// Where a visit was moved to, e.g. "Jue 26/12 10:00", or "Jue 26/12"
+/// without a time.
+String formatRescheduleTarget(RescheduleTarget to) {
+  final day = formatShortWeekdayDate(to.at);
+  return to.hasTime ? '$day ${formatClockTime(to.at)}' : day;
+}
+
+/// The state of [visit] that stands out (field-test-7 S1): none when a sale
+/// or a rental delivery was made at it, which keeps today's look.
+VisitStatus? previousVisitStatus(PreviousVisit visit) {
+  if (visit.purchases.isNotEmpty) return null;
+  return visitStatusOf(
+    code: visit.outcomeCode,
+    triggersReschedule: visit.outcomeTriggersReschedule,
+  );
+}
+
 /// How a previous visit ended, in a word (S6): "Con venta", "Entrega de
-/// alquiler", "Reprogramada", or the outcome as the catalog names it
-/// ("Ausente", "Sin pedido"); "Visitada" when it has none.
+/// alquiler", "Reprogramada", "Ausente", or the outcome as the catalog
+/// names it ("Sin pedido"); "Visitada" when it has none.
 String previousVisitOutcomeLabel(PreviousVisit visit) {
   if (visit.hasSales) return 'Con venta';
   if (visit.purchases.isNotEmpty) return 'Entrega de alquiler';
-  if (visit.outcomeTriggersReschedule || visit.outcomeCode == 'reschedule') {
-    return 'Reprogramada';
-  }
+  if (previousVisitStatus(visit) case final status?) return status.label;
   return visit.outcomeName ?? 'Visitada';
 }
 
 /// Icon for how a previous visit ended: a bag for a sale or rental
-/// delivery, otherwise the icon of its outcome.
+/// delivery, the icon of its state when it stands out, otherwise the icon
+/// of its outcome.
 IconData previousVisitOutcomeIcon(PreviousVisit visit) {
   if (visit.purchases.isNotEmpty) return Icons.shopping_bag_outlined;
+  if (previousVisitStatus(visit) case final status?) return status.icon;
   return visitOutcomeIcon(
     VisitOutcome(
       id: 0,

@@ -15,6 +15,7 @@ import 'package:app/features/sync/data/repositories/removed_customers.dart';
 void main() {
   group('database', _databaseTests);
   group('a sync while a page loads', _syncRaceTests);
+  group('closed while a page loads', _disposedWhileLoadingTests);
 }
 
 void _databaseTests() {
@@ -23,7 +24,9 @@ void _databaseTests() {
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
-    container = ProviderContainer(overrides: [databaseProvider.overrideWithValue(db)]);
+    container = ProviderContainer(
+      overrides: [databaseProvider.overrideWithValue(db)],
+    );
     // The customers screen watches the list; Riverpod pauses providers nobody listens to.
     container.listen(paginatedCustomerListProvider, (_, _) {});
   });
@@ -33,56 +36,99 @@ void _databaseTests() {
     await db.close();
   });
 
-  Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 50));
 
-  test('customers that arrive after the list was opened empty show up without a manual refresh', () async {
-    final notifier = container.read(paginatedCustomerListProvider.notifier);
-    await notifier.loadNextPage();
-    expect(container.read(paginatedCustomerListProvider).customers, isEmpty);
+  test(
+    'customers that arrive after the list was opened empty show up without a manual refresh',
+    () async {
+      final notifier = container.read(paginatedCustomerListProvider.notifier);
+      await notifier.loadNextPage();
+      expect(container.read(paginatedCustomerListProvider).customers, isEmpty);
 
-    // A sync writes the driver's customers into the local database.
-    await db.into(db.customerTable).insert(
-          CustomerTableCompanion.insert(customerId: const drift.Value('c-1'), name: 'Hotel Altos de la Viña'),
-        );
-    await settle();
-
-    expect(
-      container.read(paginatedCustomerListProvider).customers.map((c) => c.name),
-      ['Hotel Altos de la Viña'],
-    );
-  });
-
-  test('a customer removed by a pull leaves the list without a manual refresh', () async {
-    for (final (id, name) in [('c-1', 'Kiosco Norte'), ('c-2', 'Almacen Sur')]) {
-      await db.into(db.customerTable).insert(
-            CustomerTableCompanion.insert(customerId: drift.Value(id), name: name),
+      // A sync writes the driver's customers into the local database.
+      await db
+          .into(db.customerTable)
+          .insert(
+            CustomerTableCompanion.insert(
+              customerId: const drift.Value('c-1'),
+              name: 'Hotel Altos de la Viña',
+            ),
           );
-    }
-    await container.read(paginatedCustomerListProvider.notifier).loadNextPage();
-    await settle();
+      await settle();
 
-    await RemovedCustomers(db).hide(serverId: null, clientUuid: 'c-1', removedAt: '2026-11-18T12:00:00Z');
-    await settle();
+      expect(
+        container
+            .read(paginatedCustomerListProvider)
+            .customers
+            .map((c) => c.name),
+        ['Hotel Altos de la Viña'],
+      );
+    },
+  );
 
-    expect(
-      container.read(paginatedCustomerListProvider).customers.map((c) => c.name),
-      ['Almacen Sur'],
-    );
-  });
+  test(
+    'a customer removed by a pull leaves the list without a manual refresh',
+    () async {
+      for (final (id, name) in [
+        ('c-1', 'Kiosco Norte'),
+        ('c-2', 'Almacen Sur'),
+      ]) {
+        await db
+            .into(db.customerTable)
+            .insert(
+              CustomerTableCompanion.insert(
+                customerId: drift.Value(id),
+                name: name,
+              ),
+            );
+      }
+      await container
+          .read(paginatedCustomerListProvider.notifier)
+          .loadNextPage();
+      await settle();
+
+      await RemovedCustomers(db).hide(
+        serverId: null,
+        clientUuid: 'c-1',
+        removedAt: '2026-11-18T12:00:00Z',
+      );
+      await settle();
+
+      expect(
+        container
+            .read(paginatedCustomerListProvider)
+            .customers
+            .map((c) => c.name),
+        ['Almacen Sur'],
+      );
+    },
+  );
 
   test('a customer renamed by a pull is shown with its new name', () async {
-    await db.into(db.customerTable).insert(
-          CustomerTableCompanion.insert(customerId: const drift.Value('c-1'), name: 'Prueba'),
+    await db
+        .into(db.customerTable)
+        .insert(
+          CustomerTableCompanion.insert(
+            customerId: const drift.Value('c-1'),
+            name: 'Prueba',
+          ),
         );
     await container.read(paginatedCustomerListProvider.notifier).loadNextPage();
     await settle();
 
-    await (db.update(db.customerTable)..where((t) => t.customerId.equals('c-1')))
-        .write(const CustomerTableCompanion(name: drift.Value('Familia Gonzalez')));
+    await (db.update(
+      db.customerTable,
+    )..where((t) => t.customerId.equals('c-1'))).write(
+      const CustomerTableCompanion(name: drift.Value('Familia Gonzalez')),
+    );
     await settle();
 
     expect(
-      container.read(paginatedCustomerListProvider).customers.map((c) => c.name),
+      container
+          .read(paginatedCustomerListProvider)
+          .customers
+          .map((c) => c.name),
       ['Familia Gonzalez'],
     );
   });
@@ -222,11 +268,18 @@ void _syncRaceTests() {
         await answerPending();
 
         final ids = shownIds();
-        expect(ids.toSet(), hasLength(ids.length), reason: 'duplicated customers');
+        expect(
+          ids.toSet(),
+          hasLength(ids.length),
+          reason: 'duplicated customers',
+        );
         expect(ids, [
           for (final c in repository.stored.take((loadedPages + 1) * 10)) c.id,
         ]);
-        expect(container.read(paginatedCustomerListProvider).isLoading, isFalse);
+        expect(
+          container.read(paginatedCustomerListProvider).isLoading,
+          isFalse,
+        );
       });
     }
   }
@@ -249,4 +302,37 @@ void _syncRaceTests() {
     expect(ids.toSet(), hasLength(ids.length), reason: 'duplicated customers');
     expect(ids, [for (final c in repository.stored.take(ids.length)) c.id]);
   });
+}
+
+void _disposedWhileLoadingTests() {
+  for (final (name, fail) in [('arrives', false), ('fails', true)]) {
+    test(
+      'a list closed before its page $name drops it without an error',
+      () async {
+        final repository = _GatedCustomerRepository(const []);
+        addTearDown(repository.close);
+        final container = ProviderContainer(
+          overrides: [customerRepositoryProvider.overrideWithValue(repository)],
+        );
+        addTearDown(container.dispose);
+        final subscription = container.listen(
+          customerPickerListProvider,
+          (_, _) {},
+        );
+        final notifier = container.read(customerPickerListProvider.notifier);
+        final loads = [notifier.reload(), notifier.loadNextPage()];
+
+        // The screen closes while both pages are still being read.
+        subscription.close();
+        await container.pump();
+        for (final read in repository.reads) {
+          fail
+              ? read.completer.completeError(StateError('database closed'))
+              : repository.answer(read);
+        }
+
+        await expectLater(Future.wait(loads), completes);
+      },
+    );
+  }
 }

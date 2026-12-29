@@ -279,7 +279,7 @@ void main() {
           );
     }
 
-    /// A credit sale of 3 waters from the profile's "Nueva Venta".
+    /// A credit sale of 3 waters made off the route.
     Future<void> sellOffRoute() async {
       await seedAccount();
       await RegisterSaleUseCase(

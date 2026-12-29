@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/services/database.helper.dart';
+import 'package:app/core/services/table_changes.dart';
 import 'package:app/features/inventory/data/repositories/custody.dart';
 import 'package:app/features/payments/data/repositories/customer_account.dart';
 import 'package:app/features/rentals/data/repositories/product_credits.dart';
@@ -60,9 +61,15 @@ class DriftRentalRepository implements RentalRepository {
                 _db.customerRentalTable.enabled.equals(true),
           )
           ..orderBy([OrderingTerm.asc(_db.customerRentalTable.startedOn)]);
-    return query.watch().map(
-      (rows) => [
-        for (final row in rows)
+    // The agreements price the fee (field test 7, S3): a change of one
+    // re-emits the rentals so the fee shown follows it at once.
+    return watchTables(_db, [
+      _db.customerRentalTable,
+      _db.productTable,
+      _db.customerAgreementTable,
+    ]).asyncMap(
+      (_) async => [
+        for (final row in await query.get())
           _toRental(
             row.readTable(_db.customerRentalTable),
             row.readTable(_db.productTable).name,

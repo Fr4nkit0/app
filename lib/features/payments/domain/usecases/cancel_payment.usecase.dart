@@ -1,6 +1,7 @@
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/usecases/transaction_runner.dart';
 import 'package:app/features/payments/data/repositories/payment.repository.dart';
+import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/sales/domain/cancellation_reason.dart';
 import 'package:app/features/sales/domain/same_day.dart';
 
@@ -20,6 +21,12 @@ class CancelPaymentUseCase {
   /// Cancels a payment of today that did not settle a sale (a debt
   /// payment), in one unit of work: its amount goes back on the customer
   /// account. A sale's payments are cancelled with the sale.
+  ///
+  /// The cobro is cancelled whole (field-test-8 S7): the other payments of
+  /// its operation ([Payment.operationId]) that did not settle a sale, are
+  /// of today and still count are cancelled in the same unit of work; the
+  /// sale's parts stay for the sale. A payment without an operation id
+  /// cancels only itself.
   ///
   /// Cancelling a cancelled payment does nothing. Throws
   /// [ValidationFailure] when the payment cannot be cancelled and
@@ -42,7 +49,19 @@ class CancelPaymentUseCase {
         );
       }
 
-      await _paymentRepo.cancelPayment(payment, at: now, reason: note);
+      final operationId = payment.operationId;
+      final operation = operationId == null
+          ? [payment]
+          : [
+              payment,
+              for (final other in await _paymentRepo.getOperationPayments(
+                operationId,
+              ))
+                if (other.id != payment.id && other.isCancellableOn(now)) other,
+            ];
+      for (final part in operation) {
+        await _paymentRepo.cancelPayment(part, at: now, reason: note);
+      }
     });
   }
 

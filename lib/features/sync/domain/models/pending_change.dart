@@ -31,6 +31,11 @@ enum PendingEntity {
   /// is the route's id and its payload holds the snapshot.
   routeStopOrder('route_stop_order'),
 
+  /// The driver's order of the customers of a weekday folder (FT7 S5); its
+  /// entity id is the folder day (1 = Monday … 6 = Saturday) and its
+  /// payload holds the whole order by customer server id.
+  folderOrder('folder_order'),
+
   /// The driver ended a customer's rental subscription; its entity id is
   /// the subscription's local id and its payload holds the ending.
   customerRentalEnding('customer_rental_ending'),
