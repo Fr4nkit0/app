@@ -11,6 +11,7 @@ import 'package:app/features/rentals/data/repositories/drift_rental.repository.d
 import 'package:app/features/rentals/data/repositories/rental.repository.dart';
 import 'package:app/features/rentals/domain/models/customer_rental.dart';
 import 'package:app/features/rentals/domain/models/units_in_favor.dart';
+import 'package:app/features/rentals/domain/rental_fee.dart';
 import 'package:app/features/products/data/repositories/drift.product.repository.dart';
 import 'package:app/features/rentals/domain/models/rental_offer.dart';
 import 'package:app/features/rentals/domain/usecases/change_rental_quantity.usecase.dart';
@@ -24,12 +25,25 @@ final rentalRepositoryProvider = Provider<RentalRepository>(
   (ref) => DriftRentalRepository(ref.watch(databaseProvider)),
 );
 
-/// The active rental subscriptions of a customer.
+/// Prices a rental's fee as the server does (field test 7, S3).
+final rentalFeeResolverProvider = Provider<RentalFeeResolver>(
+  (ref) => RentalFeeResolver(
+    products: ref.watch(driftProductRepositoryProvider),
+    now: ref.watch(clockProvider),
+  ),
+);
+
+/// The active rental subscriptions of a customer, each with its current fee
+/// ([RentalFeeResolver]): creating, editing or deleting an agreement of the
+/// rental product updates it at once (field test 7, S3).
 final customerActiveRentalsProvider =
-    StreamProvider.family<List<CustomerRental>, String>(
-      (ref, customerId) =>
-          ref.watch(rentalRepositoryProvider).watchActiveRentals(customerId),
-    );
+    StreamProvider.family<List<CustomerRental>, String>((ref, customerId) {
+      final fees = ref.watch(rentalFeeResolverProvider);
+      return ref
+          .watch(rentalRepositoryProvider)
+          .watchActiveRentals(customerId)
+          .asyncMap(fees.currentAll);
+    });
 
 /// The units in favor of a customer, one per product.
 final customerUnitsInFavorProvider =

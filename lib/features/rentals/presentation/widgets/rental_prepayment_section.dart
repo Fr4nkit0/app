@@ -34,41 +34,46 @@ class RentalPrepaymentSection extends ConsumerWidget {
   final Future<String?> Function() visitId;
   final bool canPrepay;
 
-  Future<void> _prepay(BuildContext context, WidgetRef ref, int fee) async {
-    final choice = await showRentalPrepaymentSheet(
+  /// Opens the sheet, which submits through the use case and stays open
+  /// with the error on a failure; the success toast shows once it closed.
+  /// The coverage the sheet shows counts the [unpushed] periods the server
+  /// does not hold yet plus the chosen ones.
+  Future<void> _prepay(
+    BuildContext context,
+    WidgetRef ref, {
+    required int fee,
+    required int unpushed,
+  }) async {
+    final done = await showRentalPrepaymentSheet(
       context,
       periodFee: fee,
       today: ref.read(clockProvider)(),
       showTransferDate: ref.read(transferDateEnabledProvider),
+      coverageFor: (periods) =>
+          RentalDueDates.of(rental, unpushedPeriods: unpushed + periods),
+      onSubmit: (request) async {
+        final visit = await visitId();
+        await ref
+            .read(registerRentalPrepaymentUseCaseProvider)
+            .execute(
+              rentalId: rental.id,
+              periods: request.periods,
+              method: request.method,
+              amount: request.amount,
+              cashAmount: request.cashAmount,
+              transferAmount: request.transferAmount,
+              transferDate: request.transferDate,
+              visitId: visit,
+            );
+      },
     );
-    if (choice == null || !context.mounted) return;
-    final visit = await visitId();
-    if (!context.mounted) return;
-    try {
-      await ref
-          .read(registerRentalPrepaymentUseCaseProvider)
-          .execute(
-            rentalId: rental.id,
-            periods: choice.periods,
-            method: choice.method,
-            amount: choice.amount,
-            transferDate: choice.transferDate,
-            visitId: visit,
-          );
-      if (!context.mounted) return;
-      TopToast.showSuccess(
-        context,
-        choice.periods == 1
-            ? 'Cuota adelantada'
-            : '${choice.periods} cuotas adelantadas',
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      TopToast.showError(
-        context,
-        failureMessage(e, fallback: 'No se pudo adelantar. Reintentá.'),
-      );
-    }
+    if (done == null || !context.mounted) return;
+    TopToast.showSuccess(
+      context,
+      done.periods == 1
+          ? 'Cuota adelantada'
+          : '${done.periods} cuotas adelantadas',
+    );
   }
 
   Future<void> _cancel(
@@ -109,7 +114,9 @@ class RentalPrepaymentSection extends ConsumerWidget {
     return RentalPrepaymentPanel(
       dueDates: RentalDueDates.of(rental, unpushedPeriods: unpushed),
       prepayments: prepayments,
-      onPrepay: prepayable ? () => _prepay(context, ref, fee) : null,
+      onPrepay: prepayable
+          ? () => _prepay(context, ref, fee: fee, unpushed: unpushed)
+          : null,
       onCancel: (p) => _cancel(context, ref, p),
     );
   }

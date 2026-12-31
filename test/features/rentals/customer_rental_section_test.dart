@@ -407,6 +407,11 @@ void main() {
           fee: drift.Value(43000),
         ),
       );
+      // The fee is the customer's price for the rental product today
+      // (field test 7, S3): the list price, without an agreement.
+      await (db.update(db.productTable)
+            ..where((t) => t.productId.equals('rental')))
+          .write(const ProductTableCompanion(price: drift.Value(43000)));
       await pumpProfile(tester);
 
       expect(find.text('Dar de alta el alquiler'), findsNothing);
@@ -441,6 +446,11 @@ void main() {
           ),
         ),
       );
+      // The fee is the customer's price for the rental product today
+      // (field test 7, S3): the list price, without an agreement.
+      await (db.update(db.productTable)
+            ..where((t) => t.productId.equals('rental')))
+          .write(const ProductTableCompanion(price: drift.Value(43000)));
       await pumpProfile(tester);
 
       expect(find.text('Cuota \$43.000'), findsOneWidget);

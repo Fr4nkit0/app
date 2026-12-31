@@ -26,6 +26,7 @@ import 'push/customer_pusher.dart';
 import 'push/driver_expense_cancellation_pusher.dart';
 import 'push/driver_expense_pusher.dart';
 import 'push/entity_pusher.dart';
+import 'push/folder_order_pusher.dart';
 import 'push/payment_cancellation_pusher.dart';
 import 'push/payment_pusher.dart';
 import 'push/rental_prepayment_cancellation_pusher.dart';
@@ -56,6 +57,7 @@ class SyncEngine {
     bool transferDate = false,
     bool driverExpenses = false,
     bool rentalPrepayments = false,
+    Future<void> Function()? onCustomersAccepted,
   }) : _dio = dio,
        _db = db,
        _sync = sync,
@@ -72,7 +74,8 @@ class SyncEngine {
              driverExpenses: driverExpenses,
              rentalPrepayments: rentalPrepayments,
            ),
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now,
+       _onCustomersAccepted = onCustomersAccepted;
 
   static const lastCycleAtKey = 'last_cycle_at';
   static const lastCycleResultKey = 'last_cycle_result';
@@ -110,6 +113,14 @@ class SyncEngine {
     PendingEntity.customerPreference,
   };
 
+  /// Entities whose acceptance can change the driver's folders: the
+  /// server lists a customer in a weekday folder by its enabled
+  /// preferences (field-test-8 S1).
+  static const _folderEntities = {
+    PendingEntity.customer,
+    PendingEntity.customerPreference,
+  };
+
   /// Entity pushers in the server's dependency order; [rentalDeliveries]
   /// sends the rental deliveries and their cancellations (S5) and
   /// [transferDate] the day of each transfer payment (S1, #15) and
@@ -133,6 +144,9 @@ class SyncEngine {
     ScheduledVisitPusher(db),
     // After the stops, so a reschedule of the same request is known.
     RouteStopOrderPusher(db),
+    // Right after the route stop orders, as the server orders them (FT7
+    // S6).
+    FolderOrderPusher(db),
     VisitPusher(db),
     // After the visits and before the sales, rental deliveries and
     // movements made with the start (its bidones and the dispenser); only
@@ -187,6 +201,7 @@ class SyncEngine {
   final CoveredCustomerCleanup _coveredCleanup;
   final List<EntityPusher> _pushers;
   final DateTime Function() _now;
+  final Future<void> Function()? _onCustomersAccepted;
   final _running = StreamController<bool>.broadcast();
   Future<SyncStatus>? _inFlight;
 
@@ -265,18 +280,42 @@ class SyncEngine {
   /// A record rejected with [referenceNotFoundCode] keeps its change
   /// pending, untouched, until [referenceRetryCap] consecutive such answers
   /// reject it as any other rejection (S5).
+  ///
+  /// When the server accepted a customer or a customer preference, the
+  /// `onCustomersAccepted` hook runs last (the folders download, field-test-8
+  /// S1), best effort: its failure is only logged and never fails the push.
   Future<void> push() async {
     // Changes already counted a reference_not_found answer in this push.
     final retried = <int>{};
-    if (await _push(retried)) await _push(retried);
+    final accepted = <PendingEntity>{};
+    if (await _push(retried, accepted)) await _push(retried, accepted);
     await _shadow.clearSettled();
+    if (accepted.any(_folderEntities.contains)) await _customersAccepted();
+  }
+
+  /// Runs the `onCustomersAccepted` hook; a failure (offline, a server
+  /// error) keeps whatever it would have replaced and is retried by the
+  /// next push that gets a customer accepted.
+  Future<void> _customersAccepted() async {
+    final hook = _onCustomersAccepted;
+    if (hook == null) return;
+    try {
+      await hook();
+    } catch (e) {
+      debugPrint('Refresh after accepted customers failed: $e');
+    }
   }
 
   /// Sends one request; true when it was sent while a change was held back
   /// for after it.
   /// A change in [retried] already counted a reference_not_found answer in
   /// this [push] and is not counted again; the ones counted now are added.
-  Future<bool> _push(Set<int> retried) async {
+  /// The entities with a change the server accepted (and that settled) are
+  /// added to [acceptedEntities].
+  Future<bool> _push(
+    Set<int> retried,
+    Set<PendingEntity> acceptedEntities,
+  ) async {
     final plans = <EntityPusher, PushPlan>{};
     final body = <String, dynamic>{};
     var deferred = false;
@@ -417,10 +456,12 @@ class SyncEngine {
             !rejectedWith.containsKey(id) &&
             !retriedWith.containsKey(id) &&
             !unanswered.contains(id);
-        await _queue.markSent([
+        final sent = [
           for (final id in accepted)
             if (settles(id) && !awaiting.contains(id)) id,
-        ]);
+        ];
+        await _queue.markSent(sent);
+        if (sent.isNotEmpty) acceptedEntities.add(pusher.entity);
         await _queue.markAwaitingApproval([
           for (final id in awaiting)
             if (settles(id)) id,

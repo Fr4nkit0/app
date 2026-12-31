@@ -5,11 +5,15 @@ import 'package:app/core/utils/money_formatter.dart';
 import 'package:app/features/history/domain/models/customer_record.dart';
 import 'package:app/features/history/domain/previous_visit.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
+import 'package:app/features/payments/domain/payment_operation.dart';
 import 'package:app/features/payments/presentation/payment_detail.dart';
+import 'package:app/features/payments/presentation/widgets/payment_operation_tile.dart';
 import 'package:app/features/visits/presentation/reschedule_day_format.dart';
 import 'package:app/features/visits/presentation/visit_outcome_display.dart';
+import 'package:app/features/visits/presentation/widgets/rental_prepayment_record_tile.dart';
 import 'package:app/features/visits/presentation/widgets/visit_record_tile.dart';
 import 'package:app/features/visits/presentation/widgets/visit_section_header.dart';
+import 'package:app/features/visits/presentation/widgets/visit_status_chip.dart';
 
 /// VISITA ANTERIOR (S6): the customer's previous visit, its day and how it
 /// ended, collapsed so the visit's action stays close; expanded, what was
@@ -134,14 +138,23 @@ class PreviousVisitCard extends StatelessWidget {
       if (salesTotal > 0) formatMoney(salesTotal),
     ].join(' · ');
     final records = _records();
+    // An absent or rescheduled visit stands out with its state's color,
+    // chip and note, without expanding (field-test-7 S1, S2).
+    final status = previousVisitStatus(visit);
+    final accent = status == null ? null : visitStatusColor(context, status);
+    final note = visit.observations;
     const shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(16)),
     );
     return Container(
       decoration: BoxDecoration(
-        color: tokens.surface,
+        color: status == null
+            ? tokens.surface
+            : visitStatusWash(context, status),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tokens.border),
+        border: Border.all(
+          color: accent?.withValues(alpha: 0.45) ?? tokens.border,
+        ),
       ),
       child: ExpansionTile(
         initiallyExpanded: initiallyExpanded,
@@ -151,7 +164,7 @@ class PreviousVisitCard extends StatelessWidget {
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
         leading: Icon(
           previousVisitOutcomeIcon(visit),
-          color: MarilinColors.brandBlue,
+          color: accent ?? MarilinColors.brandBlue,
         ),
         title: Text(
           '${formatTitleWeekdayDate(visit.date)} · '
@@ -162,17 +175,41 @@ class PreviousVisitCard extends StatelessWidget {
             color: tokens.ink,
           ),
         ),
-        subtitle: Text(
-          outcome,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: tokens.inkSecondary,
-          ),
-        ),
+        subtitle: status == null
+            ? Text(
+                outcome,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: tokens.inkSecondary,
+                ),
+              )
+            : Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    VisitStatusChip(
+                      status: status,
+                      rescheduledTo: visit.rescheduledTo,
+                    ),
+                    if (note != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        note,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: tokens.inkSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (visit.observations case final note?)
+          // A standing-out visit shows its note under its chip already.
+          if (status == null && note != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
@@ -207,7 +244,20 @@ class PreviousVisitCard extends StatelessWidget {
     return [
       for (final sale in visit.sales) _sale(sale),
       for (final delivery in visit.rentalDeliveries) _rentalDelivery(delivery),
-      for (final payment in visit.payments) _payment(payment),
+      // One card per collection, read-only (field-test-8 S7).
+      for (final operation in groupPaymentOperations(
+        visit.payments.map((p) => p.asPayment()),
+      ))
+        operation.isGrouped
+            ? PaymentOperationTile(
+                operation: operation,
+                statusLabel: operation.isCancelled ? 'Anulado' : null,
+              )
+            : _payment(operation.payments.single),
+      // Rental prepayments recorded on it (field-test-8 S3).
+      for (final record in visit.rentalPrepayments)
+        if (record.rentalPrepayment case final prepayment?)
+          RentalPrepaymentRecordTile(prepayment: prepayment),
       if (validReturns.isNotEmpty) _returns(validReturns),
       if (cancelledReturns.isNotEmpty)
         _returns(cancelledReturns, isCancelled: true),
@@ -236,21 +286,12 @@ class PreviousVisitCard extends StatelessWidget {
         : null,
   );
 
-  Widget _payment(CustomerRecord payment) => VisitRecordTile(
+  Widget _payment(Payment payment) => VisitRecordTile(
     icon: Icons.payments_outlined,
     title: payment.saleId == null ? 'Cobro registrado' : 'Cobro de la venta',
-    detail: paymentTransferDetail(
-      Payment(
-        id: payment.id,
-        customerId: '',
-        amount: payment.amount ?? 0,
-        type: payment.paymentType ?? PaymentType.cash,
-        createdAt: payment.date,
-        transferDate: payment.transferDate,
-      ),
-    ),
-    badge: SaleMethodBadge.ofPayment(payment.paymentType ?? PaymentType.cash),
-    amount: formatMoney(payment.amount ?? 0),
+    detail: paymentTransferDetail(payment),
+    badge: SaleMethodBadge.ofPayment(payment.type),
+    amount: formatMoney(payment.amount),
     statusLabel: payment.isCancelled ? 'Anulado' : null,
   );
 

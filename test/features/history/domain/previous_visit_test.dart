@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/features/history/domain/models/customer_record.dart';
+import 'package:app/features/history/domain/models/reschedule_target.dart';
 import 'package:app/features/history/domain/previous_visit.dart';
 import 'package:app/features/payments/domain/models/payment.dart';
 import 'package:app/features/sales/domain/models/payment_method.dart';
@@ -161,6 +162,27 @@ void main() {
 
       expect(previous.outcomeCode, 'reschedule');
       expect(previous.outcomeTriggersReschedule, isTrue);
+    });
+
+    test('a rescheduled visit keeps where it was moved to (S2)', () {
+      final target = RescheduleTarget(
+        DateTime(2026, 12, 10, 10),
+        hasTime: true,
+      );
+      final previous = previousVisitOf([
+        CustomerRecord(
+          id: 'visit-5',
+          type: CustomerRecordType.visit,
+          date: dec5,
+          stopId: 'stop-5',
+          outcomeName: 'Reprogramar',
+          outcomeCode: 'reschedule',
+          outcomeTriggersReschedule: true,
+          rescheduledTo: target,
+        ),
+      ])!;
+
+      expect(previous.rescheduledTo, target);
     });
 
     test('an off-route sale is a visit of its own, with its payment', () {

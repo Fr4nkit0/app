@@ -182,7 +182,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('El horario de entrega es opcional.'), findsOneWidget);
-    // The preference editor starts empty (S6): no automatic preference.
+    // The preference editor starts empty (S6); saving adds today's
+    // weekday preference (field test 8, S2).
     expect(
       find.text('Tocá para agregar un horario de entrega'),
       findsOneWidget,
@@ -196,7 +197,14 @@ void main() {
     expect(find.byType(CreateCustomerScreen), findsNothing);
     final stop = (await newStops(tester)).single;
     expect(stop.scheduledTime, '10:30:00');
-    expect(await preferences(tester), isEmpty);
+    // Field test 8, S2: without a weekly preference it joins today's
+    // weekday folder (Wednesday = 3, all day).
+    expect(
+      (await preferences(
+        tester,
+      )).map((p) => (p.dayOfWeek, p.timeWindowStart, p.timeWindowEnd)).toList(),
+      [(3, '00:00', null)],
+    );
     await _unmount(tester);
   });
 
@@ -242,8 +250,8 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('without a route of today "Hoy" says so and saves only the '
-      'customer, with no preference', (tester) async {
+  testWidgets('without a route of today "Hoy" says so and saves the '
+      'customer with today\'s preference, without a stop', (tester) async {
     await openAtVisitStep(tester);
 
     expect(find.text('No tenés una ruta de hoy para sumarlo.'), findsOneWidget);
@@ -255,7 +263,14 @@ void main() {
       findsOneWidget,
     );
     expect(await newStops(tester), isEmpty);
-    expect(await preferences(tester), isEmpty);
+    // Field test 8, S2: without a weekly preference it joins today's
+    // weekday folder (Wednesday = 3, all day).
+    expect(
+      (await preferences(
+        tester,
+      )).map((p) => (p.dayOfWeek, p.timeWindowStart, p.timeWindowEnd)).toList(),
+      [(3, '00:00', null)],
+    );
     await _unmount(tester);
   });
 

@@ -12,6 +12,14 @@ abstract final class MarilinColors {
   static const Color destructive = Color(0xFFDC2626);
   static const Color accent = Color(0xFFEA580C);
   static const Color warning = Color(0xFFF59E0B);
+
+  /// An absent customer's visit: a dark amber, so its text keeps a 4.5:1
+  /// contrast over its amber wash (field-test-7 S1).
+  static const Color absent = Color(0xFF92400E);
+
+  /// A rescheduled visit: a violet distinct from [brandBlue], the accent of
+  /// actions and links (field-test-7 S1).
+  static const Color rescheduled = Color(0xFF7C3AED);
 }
 
 /// Semantic design tokens for Marilin mobile (Premium SaaS / SURFACE.md).

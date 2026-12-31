@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:app/features/history/domain/models/customer_record.dart';
+import 'package:app/features/history/domain/models/reschedule_target.dart';
 
 /// A previous visit of a customer with what was recorded at it (S6): its
-/// sales, payments, container returns and rental deliveries, read-only.
+/// sales, payments, container returns, rental deliveries and rental
+/// prepayments (field-test-8 S3), read-only.
 @immutable
 class PreviousVisit {
   const PreviousVisit({
@@ -12,11 +14,13 @@ class PreviousVisit {
     this.outcomeName,
     this.outcomeCode,
     this.outcomeTriggersReschedule = false,
+    this.rescheduledTo,
     this.observations,
     this.sales = const [],
     this.payments = const [],
     this.returns = const [],
     this.rentalDeliveries = const [],
+    this.rentalPrepayments = const [],
   });
 
   /// When the visit was recorded, or of its first purchase when the device
@@ -33,6 +37,10 @@ class PreviousVisit {
   /// Server code of the outcome (e.g. "absent").
   final String? outcomeCode;
   final bool outcomeTriggersReschedule;
+
+  /// Where the visit was moved to when it was rescheduled and the device
+  /// knows it (field-test-7 S2).
+  final RescheduleTarget? rescheduledTo;
   final String? observations;
 
   /// Every record of each kind, oldest first, cancelled ones too.
@@ -42,6 +50,9 @@ class PreviousVisit {
   /// Container movements that returned containers.
   final List<CustomerRecord> returns;
   final List<CustomerRecord> rentalDeliveries;
+
+  /// Rental prepayments recorded on the visit (field-test-8 S3).
+  final List<CustomerRecord> rentalPrepayments;
 
   /// The sales and rental deliveries that still count (not cancelled, not
   /// rejected), oldest first.
@@ -62,10 +73,11 @@ class PreviousVisit {
 /// Records are grouped by visit: a visit record with the sales, rental
 /// deliveries, payments and container movements linked to it, by its stop
 /// or, for records the server sent, by the visit itself. A payment or
-/// movement linked only to a sale goes with that sale. An off-route sale or
-/// rental delivery is a visit of its own. A group with neither a visit
-/// record nor a purchase that still counts is not a visit, so payments and
-/// movements never make one.
+/// movement linked only to a sale goes with that sale. A rental prepayment
+/// goes with the visit it was recorded on; an off-route one with none. An
+/// off-route sale or rental delivery is a visit of its own. A group with
+/// neither a visit record nor a purchase that still counts is not a visit,
+/// so payments, movements and prepayments never make one.
 List<PreviousVisit> visitsOf(
   Iterable<CustomerRecord> records, {
   String? excludeStopId,
@@ -96,6 +108,10 @@ List<PreviousVisit> visitsOf(
         CustomerRecord(visitId: final visitId?) => linked(visitId),
         CustomerRecord(saleId: final saleId?) => keyOfSale[saleId],
         _ => null,
+      },
+      CustomerRecordType.rentalPrepayment => switch (record.visitId) {
+        final visitId? => linked(visitId),
+        null => null,
       },
       // A correction is not something the customer took or paid.
       CustomerRecordType.balanceCorrection => null,
@@ -143,6 +159,7 @@ class _VisitGroup {
   final payments = <CustomerRecord>[];
   final returns = <CustomerRecord>[];
   final rentalDeliveries = <CustomerRecord>[];
+  final rentalPrepayments = <CustomerRecord>[];
 
   void add(CustomerRecord record) {
     switch (record.type) {
@@ -159,6 +176,8 @@ class _VisitGroup {
         if (record.returnedQuantity > 0) returns.add(record);
       case CustomerRecordType.rentalDelivery:
         rentalDeliveries.add(record);
+      case CustomerRecordType.rentalPrepayment:
+        rentalPrepayments.add(record);
       case CustomerRecordType.balanceCorrection:
         break;
     }
@@ -182,11 +201,13 @@ class _VisitGroup {
       outcomeName: visit?.outcomeName,
       outcomeCode: visit?.outcomeCode,
       outcomeTriggersReschedule: visit?.outcomeTriggersReschedule ?? false,
+      rescheduledTo: visit?.rescheduledTo,
       observations: visit?.observations,
       sales: sales..sort(byDate),
       payments: payments..sort(byDate),
       returns: returns..sort(byDate),
       rentalDeliveries: rentalDeliveries..sort(byDate),
+      rentalPrepayments: rentalPrepayments..sort(byDate),
     );
   }
 }

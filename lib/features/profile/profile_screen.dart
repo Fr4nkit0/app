@@ -1,24 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/providers/app_version_provider.dart';
-import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/theme/theme_mode_controller.dart';
 import 'package:app/core/widgets/screen_header.dart';
+import 'package:app/core/widgets/section_title.dart';
 import 'package:app/features/auth/auth_controller.dart';
 import 'package:app/features/auth/logout_button.dart';
 import 'package:app/features/history/presentation/widgets/history_sync_status_card.dart';
-import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
-import 'package:app/features/products/presentation/providers/product_list_provider.dart';
-import 'package:app/features/profile/providers/truck_rental_stock_provider.dart';
 import 'package:app/features/profile/widgets/profile_avatar.dart';
-import 'package:app/features/profile/widgets/day_expenses_card.dart';
-import 'package:app/features/profile/widgets/truck_load_card.dart';
 import 'package:app/features/sync/domain/models/sync_status.dart';
 import 'package:app/features/sync/presentation/providers/sync_providers.dart';
 
-/// The driver's own screen: who is signed in, what is left on the truck, how
-/// the sync is doing, the theme, signing out and the app version. Opened from
+/// The driver's own screen: who is signed in, how the sync is doing, the theme, signing out and the app version. Opened from
 /// the avatar on the route screen.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -31,10 +25,6 @@ class ProfileScreen extends ConsumerWidget {
         ref.watch(syncStatusProvider).value ?? const SyncStatus();
     final isSyncRunning = ref.watch(syncRunningProvider).value ?? false;
     final version = ref.watch(appVersionProvider).value;
-    final truckLoad = ref.watch(productListProvider);
-    final truckSkeletons = ref.watch(truckSkeletonsProvider).value;
-    final truckRentals = ref.watch(truckRentalStockProvider).value ?? const [];
-    final expensesEnabled = ref.watch(driverExpensesEnabledProvider);
     final tokens = context.marilin;
 
     return Scaffold(
@@ -53,28 +43,7 @@ class ProfileScreen extends ConsumerWidget {
                 children: [
                   _IdentityBlock(name: name, version: version),
                   const SizedBox(height: 32),
-                  const _SectionTitle('Carga en la camioneta'),
-                  const SizedBox(height: 10),
-                  switch (truckLoad) {
-                    AsyncData(:final value) => TruckLoadCard(
-                      products: value,
-                      skeletons: truckSkeletons,
-                      rentals: truckRentals,
-                    ),
-                    AsyncError() => Text(
-                      'No se pudo leer la carga.',
-                      style: tokens.subtitle.copyWith(fontSize: 13),
-                    ),
-                    _ => const Center(child: CircularProgressIndicator()),
-                  },
-                  if (expensesEnabled) ...[
-                    const SizedBox(height: 28),
-                    const _SectionTitle('Gastos'),
-                    const SizedBox(height: 10),
-                    const DayExpensesCardContainer(),
-                  ],
-                  const SizedBox(height: 28),
-                  const _SectionTitle('Sincronización'),
+                  const SectionTitle('Sincronización'),
                   const SizedBox(height: 10),
                   HistorySyncStatusCard(
                     status: syncStatus,
@@ -82,7 +51,7 @@ class ProfileScreen extends ConsumerWidget {
                     onSync: () => ref.read(syncEngineProvider).runCycle(),
                   ),
                   const SizedBox(height: 28),
-                  const _SectionTitle('Apariencia'),
+                  const SectionTitle('Apariencia'),
                   const SizedBox(height: 10),
                   _ThemeCard(
                     mode: mode,
@@ -173,24 +142,6 @@ class _AppVersion extends StatelessWidget {
         fontSize: 12,
         fontWeight: FontWeight.w600,
         color: context.marilin.textMuted,
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w800,
-        color: context.marilin.ink,
       ),
     );
   }

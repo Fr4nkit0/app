@@ -4,16 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:app/core/navigation/root_shell.dart';
 import 'package:app/core/notifications/local_phone_notifications.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/core/theme/theme_mode_controller.dart';
-import 'package:app/features/customers/presentation/screens/customer_list_screen.dart';
+import 'package:app/features/folders/presentation/screens/folders_screen.dart';
 import 'package:app/features/history/presentation/screens/history_screen.dart';
 import 'package:app/features/products/presentation/widgets/low_stock_notifications_host.dart';
 import 'package:app/features/route/presentation/screens/route_day_screen.dart';
-import 'package:app/features/sales/presentation/providers/sale_draft_provider.dart';
-import 'package:app/features/sales/presentation/screens/sale_step1_screen.dart';
-import 'package:app/features/sales/presentation/widgets/discard_sale_dialog.dart';
+import 'package:app/features/truck/truck_screen.dart';
 
 import 'package:app/features/auth/auth_controller.dart';
 import 'package:app/features/auth/login_screen.dart';
@@ -73,7 +72,9 @@ class AuthWrapper extends ConsumerWidget {
 
     final Widget content;
     if (authState.isLoading) {
-      content = const Scaffold(body: Center(child: CircularProgressIndicator()));
+      content = const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
     } else if (authState.isAuthenticated) {
       content = const _RootShell();
     } else {
@@ -83,75 +84,24 @@ class AuthWrapper extends ConsumerWidget {
   }
 }
 
-// ─── Shell raíz con NavigationBar (4 tabs, sin AppBar global) ────────────────
-
-class _RootShell extends ConsumerStatefulWidget {
+/// The signed-in app: the sync and low-stock hosts around the bottom bar.
+class _RootShell extends StatelessWidget {
   const _RootShell();
-
-  @override
-  ConsumerState<_RootShell> createState() => _RootShellState();
-}
-
-class _RootShellState extends ConsumerState<_RootShell> {
-  int _selectedIndex = 0;
-
-  static const _saleTabIndex = 2;
-
-  Future<void> _onTabChanged(int index) async {
-    // Leaving the sale tab drops the draft; a sale with products asks first.
-    if (_selectedIndex == _saleTabIndex && index != _saleTabIndex) {
-      if (ref.read(saleDraftProvider).needsDiscardConfirmation) {
-        final discard = await confirmDiscardSale(context);
-        if (!discard || !mounted) return;
-      }
-      ref.read(saleDraftProvider.notifier).reset();
-    }
-    setState(() => _selectedIndex = index);
-  }
 
   @override
   Widget build(BuildContext context) {
     // The sync cycle (push, then bootstrap or pull) runs on open, on return
     // to the foreground, when connectivity comes back and periodically.
     // Low truck stock raises a phone notification (S7).
-    return SyncTriggersHost(
+    return const SyncTriggersHost(
       child: LowStockNotificationsHost(
-        child: Scaffold(
-          body: IndexedStack(
-            index: _selectedIndex,
-            children: const [
-              RouteDayScreen(),
-              CustomerListScreen(),
-              SaleStep1Screen(),
-              HistoryScreen(),
-            ],
-          ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: _onTabChanged,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.route_outlined),
-                selectedIcon: Icon(Icons.route),
-                label: 'Ruta',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.people_outline),
-                selectedIcon: Icon(Icons.people),
-                label: 'Clientes',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.point_of_sale_outlined),
-                selectedIcon: Icon(Icons.point_of_sale),
-                label: 'Venta',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.history_outlined),
-                selectedIcon: Icon(Icons.history),
-                label: 'Historial',
-              ),
-            ],
-          ),
+        child: RootShell(
+          pages: [
+            RouteDayScreen(),
+            FoldersScreen(),
+            TruckScreen(),
+            HistoryScreen(),
+          ],
         ),
       ),
     );

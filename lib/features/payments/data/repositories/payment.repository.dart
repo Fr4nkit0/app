@@ -27,6 +27,10 @@ abstract class PaymentRepository {
   /// The payments that settled the sale [saleId].
   Future<List<Payment>> getSalePayments(String saleId);
 
+  /// Every payment of the collection [operationId] (field-test-8 S7),
+  /// oldest first, cancelled ones too.
+  Future<List<Payment>> getOperationPayments(String operationId);
+
   /// Marks [payment] cancelled at [at], books its adjustment, puts it back
   /// on the customer balance and, unless [queue] is false (the server
   /// already holds the cancellation), queues the cancellation; run it inside
@@ -89,6 +93,8 @@ class DriftPaymentRepository implements PaymentRepository {
                       ? payment.transferDate
                       : null,
                 ),
+                // Local only: the pushed payload below never carries it (S7).
+                operationId: Value(payment.operationId),
               ),
             );
 
@@ -183,6 +189,16 @@ class DriftPaymentRepository implements PaymentRepository {
     final rows = await (_db.select(
       _db.paymentTable,
     )..where((t) => t.saleId.equals(saleId))).get();
+    return rows.map(_rowToPayment).toList();
+  }
+
+  @override
+  Future<List<Payment>> getOperationPayments(String operationId) async {
+    final rows =
+        await (_db.select(_db.paymentTable)
+              ..where((t) => t.operationId.equals(operationId))
+              ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
+            .get();
     return rows.map(_rowToPayment).toList();
   }
 
@@ -282,6 +298,7 @@ class DriftPaymentRepository implements PaymentRepository {
     notes: row.notes,
     isCancelled: row.status == RecordStatus.cancelled,
     transferDate: row.transferDate,
+    operationId: row.operationId,
   );
 
   CustomerAccountEntry _rowToEntry(CustomerAccountEntryTableData row) =>
