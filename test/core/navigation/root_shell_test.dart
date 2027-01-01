@@ -121,4 +121,28 @@ void main() {
     expect(find.text('route off', skipOffstage: false), findsOneWidget);
     expect(find.text('folders on'), findsOneWidget);
   });
+
+  testWidgets('the page of a newly selected tab fades in', (tester) async {
+    await pumpShell(tester);
+    double opacityOf(String text) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.text(text),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    expect(opacityOf('route page'), 1, reason: 'the first tab shows at once');
+
+    await tester.tap(find.text('Camión'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(opacityOf('truck page'), lessThan(1));
+
+    await tester.pumpAndSettle();
+    expect(opacityOf('truck page'), 1);
+  });
 }

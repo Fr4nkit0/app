@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
+import 'package:app/features/route/presentation/widgets/lifted_drag_proxy.dart';
 import 'package:app/features/route/presentation/widgets/reorder_stop_tile.dart';
 
 /// Lets the driver put today's pending stops in the order of their stack of
@@ -258,7 +261,7 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
                         ),
                       ),
                     )
-                  : const Center(child: CircularProgressIndicator())
+                  : const SkeletonListPlaceholder(rows: 8)
             : Column(
                 children: [
                   Padding(
@@ -283,6 +286,8 @@ class _RouteReorderScreenState extends ConsumerState<RouteReorderScreen> {
                       padding: const EdgeInsets.only(bottom: 16),
                       itemCount: stops.length,
                       onReorder: _onReorder,
+                      onReorderStart: (_) => HapticFeedback.selectionClick(),
+                      proxyDecorator: LiftedDragProxy.decorate,
                       itemBuilder: (context, i) => ReorderStopTile(
                         key: ValueKey(stops[i].id),
                         stop: stops[i],

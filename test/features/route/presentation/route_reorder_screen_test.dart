@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'package:app/core/theme/app.theme.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/usecases/drift_transaction_runner.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/route/data/repositories/route.repository.dart';
@@ -11,6 +15,8 @@ import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
 import 'package:app/features/route/presentation/screens/route_reorder_screen.dart';
+import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/features/route/presentation/widgets/lifted_drag_proxy.dart';
 
 RouteStop _stop(
   String id, {
@@ -212,6 +218,89 @@ void main() {
 
     expect(repository.reorders, isEmpty);
     expect(find.text('Ordenar paradas'), findsOneWidget);
+  });
+
+  testWidgets('while the stops load it shows a skeleton, not a spinner '
+      '(S3)', (tester) async {
+    final never = StreamController<List<RouteStop>>();
+    addTearDown(never.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [routeAllStopsProvider.overrideWith((ref) => never.stream)],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const RouteReorderScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Cargando'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('the dragged stop lifts with a haptic tick and its order is '
+      'still saved (S2)', (tester) async {
+    final haptics = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') {
+          haptics.add(call.arguments);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final repository = await pumpScreen(tester);
+    expect(find.byType(LiftedDragProxy), findsNothing);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('reorder-handle-A'))),
+    );
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await tester.pump(MarilinMotion.long);
+
+    final proxy = find.byType(LiftedDragProxy);
+    expect(proxy, findsOneWidget);
+    expect(
+      find.descendant(of: proxy, matching: find.text('Cliente A')),
+      findsOneWidget,
+    );
+    final scale = tester
+        .widget<Transform>(
+          find.descendant(of: proxy, matching: find.byType(Transform)).first,
+        )
+        .transform
+        .getMaxScaleOnAxis();
+    expect(scale, closeTo(MarilinMotion.liftedScale, 1e-6));
+    final shadow = tester.widget<PhysicalModel>(
+      find.descendant(of: proxy, matching: find.byType(PhysicalModel)),
+    );
+    expect(shadow.elevation, greaterThan(0));
+    // The shadow is cast by an opaque shape: a transparent occluder's shadow
+    // is unreliable on Android (Impeller).
+    expect(shadow.color.a, 1);
+    expect(shadow.color, tester.element(proxy).marilin.surface);
+    expect(haptics, ['HapticFeedbackType.selectionClick']);
+
+    await gesture.moveBy(const Offset(0, 90));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(LiftedDragProxy), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Solo hoy'));
+    await tester.pumpAndSettle();
+    expect(repository.reorders, [('B,A,C,D', false)]);
   });
 
   /// The number badge of each listed stop, top to bottom.

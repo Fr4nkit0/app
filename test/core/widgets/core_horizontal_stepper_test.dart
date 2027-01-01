@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/widgets/core_horizontal_stepper.dart';
 
 void main() {
@@ -173,6 +174,60 @@ void main() {
       });
 
       expect(stepRowFinder, findsNWidgets(3));
+    });
+
+    List<AnimatedContainer> containers(WidgetTester tester) => tester
+        .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+        .toList();
+
+    testWidgets('animates on the motion tokens (S1)', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CoreHorizontalStepper(currentStep: 1, steps: steps),
+          ),
+        ),
+      );
+
+      for (final c in containers(tester)) {
+        expect(c.duration, MarilinMotion.short);
+        expect(c.curve, MarilinMotion.standard);
+      }
+    });
+
+    testWidgets('changes at once under reduced motion (S1)', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Scaffold(
+              body: CoreHorizontalStepper(currentStep: 1, steps: steps),
+            ),
+          ),
+        ),
+      );
+
+      for (final c in containers(tester)) {
+        expect(c.duration, Duration.zero);
+      }
+    });
+
+    testWidgets('keeps a custom animationDuration', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CoreHorizontalStepper(
+              currentStep: 1,
+              steps: steps,
+              animationDuration: const Duration(milliseconds: 300),
+            ),
+          ),
+        ),
+      );
+
+      for (final c in containers(tester)) {
+        expect(c.duration, const Duration(milliseconds: 300));
+      }
     });
   });
 }

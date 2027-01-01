@@ -48,6 +48,7 @@ void main() {
     Stream<List<RouteStop>> Function()? dayStream,
     SyncCycleResult? lastResult = SyncCycleResult.success,
     SyncEngine? engine,
+    bool settle = true,
   }) async {
     await tester.binding.setSurfaceSize(const Size(360, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -87,7 +88,7 @@ void main() {
       ),
     );
     // A running sync animates a spinner forever, so it never settles.
-    if (syncRunning) {
+    if (syncRunning || !settle) {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
     } else {
@@ -187,6 +188,16 @@ void main() {
     expect(button, findsOneWidget);
     expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
     expect(find.text('Sincronizar ahora'), findsNothing);
+  });
+
+  testWidgets('while the route loads it shows a skeleton, not a spinner '
+      '(S3)', (tester) async {
+    final never = StreamController<List<RouteStop>>();
+    addTearDown(never.close);
+    await pumpRoute(tester, dayStream: () => never.stream, settle: false);
+
+    expect(find.bySemanticsLabel('Cargando'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   testWidgets('a load error shows a retry that reloads the route', (

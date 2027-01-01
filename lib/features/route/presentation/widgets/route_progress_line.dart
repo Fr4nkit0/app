@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/widgets/motion/animated_progress_bar.dart';
 
-/// One-line summary of the day's progress with a thin bar below it.
+/// One-line summary of the day's progress with a thin bar below it; the bar
+/// glides to each new value (e.g. after closing a stop).
 class RouteProgressLine extends StatelessWidget {
   const RouteProgressLine({super.key, required this.done, required this.total});
 
@@ -25,14 +27,12 @@ class RouteProgressLine extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        ClipRRect(
+        AnimatedProgressBar(
+          value: progress,
+          minHeight: 8,
+          color: MarilinColors.brandBlue,
+          backgroundColor: context.marilin.border,
           borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 8,
-            backgroundColor: context.marilin.border,
-            valueColor: const AlwaysStoppedAnimation(MarilinColors.brandBlue),
-          ),
         ),
       ],
     );

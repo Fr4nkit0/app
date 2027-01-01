@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/theme/app.theme.dart';
+import 'package:app/core/widgets/motion/appear.dart';
 import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
 import 'package:app/features/history/presentation/providers/history_repository_provider.dart';
@@ -57,13 +60,14 @@ void main() {
     WidgetTester tester,
     SyncCycleResult result, {
     Duration takes = const Duration(milliseconds: 300),
+    Stream<List<HistoryEntry>> Function()? entries,
   }) async {
     final engine = _FakeEngine(result, takes: takes);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           historyRepositoryProvider.overrideWithValue(
-            FakeHistoryRepository(() => Stream.value([_entry])),
+            FakeHistoryRepository(entries ?? () => Stream.value([_entry])),
           ),
           syncStatusProvider.overrideWith(
             (ref) => Stream.value(const SyncStatus()),
@@ -113,6 +117,41 @@ void main() {
     await tester.pump();
     return engine;
   }
+
+  testWidgets('shows a skeleton while the history loads (S3)', (tester) async {
+    final pending = StreamController<List<HistoryEntry>>.broadcast();
+    addTearDown(pending.close);
+    await pumpHistory(
+      tester,
+      SyncCycleResult.success,
+      entries: () => pending.stream,
+    );
+
+    expect(find.bySemanticsLabel('Cargando'), findsOneWidget);
+    expect(find.text('Ana Gómez'), findsNothing);
+  });
+
+  testWidgets('entries enter the first time they show (S4)', (tester) async {
+    await pumpHistory(tester, SyncCycleResult.success);
+    double opacity() => tester
+        .widget<FadeTransition>(
+          find
+              .descendant(
+                of: find.ancestor(
+                  of: find.text('Ana Gómez'),
+                  matching: find.byType(Appear),
+                ),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+
+    expect(opacity(), lessThan(1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(opacity(), 1);
+  });
 
   final cases = {
     for (final r in SyncCycleResult.values)

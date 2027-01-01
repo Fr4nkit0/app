@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:app/core/utils/address_formatter.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/widgets/error_state.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
 import 'package:app/core/widgets/suggestion_chips.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
@@ -439,8 +441,11 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                             ),
                             const SizedBox(height: 20),
                             AnimatedSize(
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeInOut,
+                              duration: MarilinMotion.resolve(
+                                context,
+                                MarilinMotion.medium,
+                              ),
+                              curve: MarilinMotion.standard,
                               child: !session.isSaleSelected
                                   ? _buildSoloVisitSubSection(session)
                                   : const SizedBox.shrink(),
@@ -517,8 +522,30 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
         );
       },
       loading: () => Scaffold(
-        backgroundColor: context.marilin.surface,
-        body: Center(child: CircularProgressIndicator()),
+        backgroundColor: context.marilin.scaffoldMuted,
+        appBar: AppBar(
+          centerTitle: true,
+          leading: IconButton(
+            tooltip: 'Volver',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: const Text(
+            'Visita',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              color: MarilinColors.brandBlue,
+            ),
+          ),
+          backgroundColor: context.marilin.surface,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+        ),
+        body: _VisitLoadingSkeleton(
+          customerName: stop.customer.name,
+          formattedAddress: _formatStopAddress(stop),
+        ),
       ),
       error: (e, _) => Scaffold(
         backgroundColor: context.marilin.surface,
@@ -1360,3 +1387,42 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
 
 /// The visit's overflow menu entries.
 enum _VisitMenuAction { disableCustomer }
+
+/// The visit's shape (stop card and account rows) while its records load.
+class _VisitLoadingSkeleton extends StatelessWidget {
+  const _VisitLoadingSkeleton({
+    required this.customerName,
+    required this.formattedAddress,
+  });
+
+  final String customerName;
+  final String formattedAddress;
+
+  @override
+  Widget build(BuildContext context) {
+    return LoadingSkeleton(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        children: [
+          const VisitSectionHeader(
+            title: 'Parada',
+            subtitle: 'Cliente y ubicación de entrega',
+          ),
+          VisitCustomerCard(
+            customerName: customerName,
+            formattedAddress: formattedAddress,
+          ),
+          const SizedBox(height: 24),
+          const VisitSectionHeader(
+            title: 'Cuenta y envases',
+            subtitle: 'Deuda y bidones en poder del cliente',
+          ),
+          const SkeletonRow(),
+          const SizedBox(height: 12),
+          const SkeletonRow(),
+        ],
+      ),
+    );
+  }
+}

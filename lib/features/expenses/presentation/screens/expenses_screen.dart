@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/presentation/failure_message.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/utils/money_formatter.dart';
+import 'package:app/core/widgets/motion/appear.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
+import 'package:app/core/widgets/motion/pressable.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/features/expenses/domain/models/driver_expense.dart';
 import 'package:app/features/expenses/presentation/providers/driver_expense_providers.dart';
@@ -18,6 +21,22 @@ class ExpensesScreen extends ConsumerWidget {
   const ExpensesScreen({super.key});
 
   static const _saveFailed = 'No se guardó el gasto. Reintentá.';
+
+  /// Fake rows the loading skeleton draws in the shape of the real list.
+  static final _placeholderExpenses = [
+    for (final (index, category) in [
+      ExpenseCategory.cng,
+      ExpenseCategory.food,
+    ].indexed)
+      DriverExpense(
+        id: 'placeholder-$index',
+        category: category,
+        amount: 10000,
+        spentAt: DateTime(2000),
+        origin: ExpenseOrigin.driver,
+        status: DriverExpenseStatus.pending,
+      ),
+  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,16 +66,24 @@ class ExpensesScreen extends ConsumerWidget {
                     style: tokens.subtitle.copyWith(fontSize: 14),
                   ),
                 ),
-                _ => const Center(child: CircularProgressIndicator()),
+                _ => LoadingSkeleton(
+                  child: _ExpenseList(
+                    expenses: _placeholderExpenses,
+                    onTap: (_) {},
+                    animated: false,
+                  ),
+                ),
               },
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: FilledButton.icon(
-                onPressed: () => _add(context, ref),
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Agregar gasto'),
+              child: Pressable(
+                child: FilledButton.icon(
+                  onPressed: () => _add(context, ref),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Agregar gasto'),
+                ),
               ),
             ),
           ],
@@ -199,15 +226,37 @@ class ExpensesScreen extends ConsumerWidget {
   );
 }
 
-class _ExpenseList extends StatelessWidget {
-  const _ExpenseList({required this.expenses, required this.onTap});
+class _ExpenseList extends StatefulWidget {
+  const _ExpenseList({
+    required this.expenses,
+    required this.onTap,
+    this.animated = true,
+  });
 
   final List<DriverExpense> expenses;
   final ValueChanged<DriverExpense> onTap;
 
+  /// False draws every row at rest (the loading skeleton).
+  final bool animated;
+
+  @override
+  State<_ExpenseList> createState() => _ExpenseListState();
+}
+
+class _ExpenseListState extends State<_ExpenseList> {
+  /// Rows that already played their entrance: a row added later enters on
+  /// its own, one rebuilt by a stream update does not replay it.
+  final _shown = <String>{};
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.marilin;
+    final expenses = widget.expenses;
+    final onTap = widget.onTap;
+    // Only the rows never shown before enter, staggered among themselves.
+    final entering = widget.animated
+        ? [for (final e in expenses) e.id].where(_shown.add).toList()
+        : const <String>[];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -224,13 +273,18 @@ class _ExpenseList extends StatelessWidget {
             ),
           ),
         for (final expense in expenses)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ExpenseTile(
-              expense: expense,
-              onTap: expense.canEdit || expense.canCancel
-                  ? () => onTap(expense)
-                  : null,
+          Appear(
+            key: ValueKey(expense.id),
+            enabled: entering.contains(expense.id),
+            index: entering.indexOf(expense.id).clamp(0, entering.length),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ExpenseTile(
+                expense: expense,
+                onTap: expense.canEdit || expense.canCancel
+                    ? () => onTap(expense)
+                    : null,
+              ),
             ),
           ),
       ],

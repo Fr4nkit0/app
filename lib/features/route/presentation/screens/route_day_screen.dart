@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/widgets/empty_state.dart';
 import 'package:app/core/widgets/error_state.dart';
+import 'package:app/core/widgets/motion/appear.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
 import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
@@ -44,6 +46,10 @@ class RouteDayScreen extends ConsumerStatefulWidget {
 class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
   late final ScrollController _scrollController;
   late final TextEditingController _searchController;
+
+  /// True once the first stop cards were built: cards built later (scrolled
+  /// into view, a new page, a filter) show at once instead of re-entering.
+  bool _stopsEntered = false;
 
   @override
   void initState() {
@@ -96,6 +102,10 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
   }
 
   void _onScroll() => _loadMoreIfAtEnd();
+
+  /// Asked when each stop card is built, not when the list is: cards built
+  /// after the first frame show at once.
+  bool _animateStopEntrance() => !_stopsEntered;
 
   /// Asks for the next page when the end of the list is on screen.
   ///
@@ -152,6 +162,11 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
             // A filter searches the whole day, not only the loaded pages.
             final visible = filtering ? filter.apply(allStops) : stops;
             final isFullyLoaded = filtering || stops.length >= totalCount;
+            if (!_stopsEntered && visible.isNotEmpty) {
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _stopsEntered = true,
+              );
+            }
             if (!isFullyLoaded) {
               WidgetsBinding.instance.addPostFrameCallback(
                 (_) => _loadMoreIfAtEnd(),
@@ -354,6 +369,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                           sliver: _stopList(
                             group.stops,
                             isComplete: true,
+                            animateEntrance: _animateStopEntrance,
                             nextStopId: nextStop?.id,
                             heldStopIds: heldStopIds,
                             rentalSummary: rentalSummary,
@@ -366,6 +382,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                         sliver: _stopList(
                           visible,
                           isComplete: isFullyLoaded,
+                          animateEntrance: _animateStopEntrance,
                           nextStopId: nextStop?.id,
                           heldStopIds: heldStopIds,
                           rentalSummary: rentalSummary,
@@ -410,7 +427,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
               ),
             );
           },
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const SkeletonListPlaceholder(rows: 8),
           error: (e, _) => ErrorState(
             title: 'No pudimos cargar la ruta',
             message:
@@ -453,24 +470,30 @@ String _rescheduledSectionTitle(RescheduledStopGroup group) =>
     };
 
 /// The timeline of [stops]: the line closes at the last one only when
-/// [isComplete], i.e. no more stops load below it.
+/// [isComplete], i.e. no more stops load below it. A card enters staggered
+/// when [animateEntrance] says so at the time it is built.
 SliverList _stopList(
   List<RouteStop> stops, {
   required bool isComplete,
+  required bool Function() animateEntrance,
   required String? nextStopId,
   required Set<String> heldStopIds,
   required String? Function(RouteStop) rentalSummary,
 }) => SliverList(
   delegate: SliverChildBuilderDelegate(
-    (context, i) => RouteStopCard(
-      stop: stops[i],
-      isFirst: i == 0,
-      isLast: i == stops.length - 1 && isComplete,
-      isNext: stops[i].id == nextStopId,
-      holdsRecords: heldStopIds.contains(stops[i].id),
-      rentalSummary: rentalSummary(stops[i]),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => VisitScreen(stopId: stops[i].id)),
+    (context, i) => Appear(
+      index: i,
+      enabled: animateEntrance(),
+      child: RouteStopCard(
+        stop: stops[i],
+        isFirst: i == 0,
+        isLast: i == stops.length - 1 && isComplete,
+        isNext: stops[i].id == nextStopId,
+        holdsRecords: heldStopIds.contains(stops[i].id),
+        rentalSummary: rentalSummary(stops[i]),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => VisitScreen(stopId: stops[i].id)),
+        ),
       ),
     ),
     childCount: stops.length,

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/widgets/empty_state.dart';
+import 'package:app/core/widgets/motion/appear.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/core/widgets/core_search_bar.dart';
 import 'package:app/features/customers/presentation/providers/customer_count_provider.dart';
@@ -21,6 +23,10 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
   final _searchController = TextEditingController();
   final ScrollController _controller = ScrollController();
   Timer? _debounceTimer;
+
+  /// True once the first customer cards were built: cards built later
+  /// (scrolled into view, a new page) show at once instead of re-entering.
+  bool _customersEntered = false;
 
   @override
   void initState() {
@@ -51,6 +57,11 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(paginatedCustomerListProvider);
+    if (!_customersEntered && state.customers.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _customersEntered = true,
+      );
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -87,6 +98,11 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
                       title: 'Sin clientes',
                       message: 'Tocá el botón para agregar el primero.',
                     )
+                  : state.customers.isEmpty
+                  ? const SkeletonListPlaceholder(
+                      padding: EdgeInsets.fromLTRB(16, 6, 16, 96),
+                      rows: 8,
+                    )
                   : RefreshIndicator(
                       onRefresh: () async {
                         await ref
@@ -102,12 +118,18 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
                         itemBuilder: (context, index) {
                           if (index < state.customers.length) {
                             final customer = state.customers[index];
-                            return CustomerListTile(
-                              customer: customer,
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => CustomerProfileScreen(
-                                    customerId: customer.id,
+                            return Appear(
+                              index: index,
+                              // Read when each card is built, not when the
+                              // list is: later cards show at once.
+                              enabled: !_customersEntered,
+                              child: CustomerListTile(
+                                customer: customer,
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => CustomerProfileScreen(
+                                      customerId: customer.id,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -138,13 +160,8 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
   }
 
   Widget _buildLoader(PaginatedCustomerListState state) {
-    // 1. Si está cargando, mostrar spinner
-    if (state.isLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
+    // 1. A page is loading: a placeholder card where the next one goes.
+    if (state.isLoading) return const _NextPageSkeleton();
 
     // 2. Si llegamos al final, mostrar botón de actualizar
     if (state.hasReachedMax) {
@@ -167,9 +184,21 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
       ref.read(paginatedCustomerListProvider.notifier).loadNextPage();
     });
 
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 16),
-      child: Center(child: CircularProgressIndicator()),
+    return const _NextPageSkeleton();
+  }
+}
+
+/// Placeholder card at the end of the list while the next page loads.
+class _NextPageSkeleton extends StatelessWidget {
+  const _NextPageSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const LoadingSkeleton(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: SkeletonRow(),
+      ),
     );
   }
 }

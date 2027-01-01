@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:app/core/theme/button_press_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/theme/sales_tokens.dart';
 
@@ -178,6 +179,8 @@ abstract final class AppTheme {
       ),
 
       // ── Buttons ──────────────────────────────────────────────────────────
+      // Every button squeezes its content while pressed and the filled ones
+      // round their corners (ButtonPressMotion); no screen wraps buttons.
       // A disabled primary button keeps a visible shape (fill, muted label,
       // strong outline) so it reads as "not yet" and never as the scaffold.
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -188,11 +191,8 @@ abstract final class AppTheme {
           disabledForegroundColor: t.textMuted,
           elevation: 0,
           minimumSize: const Size(double.infinity, 56),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ).copyWith(side: _disabledOutline(t)),
+        ).copyWith(side: _disabledOutline(t)).pressMotion(),
       ),
 
       filledButtonTheme: FilledButtonThemeData(
@@ -200,11 +200,8 @@ abstract final class AppTheme {
           disabledBackgroundColor: t.fill,
           disabledForegroundColor: t.textMuted,
           minimumSize: const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ).copyWith(side: _disabledOutline(t)),
+        ).copyWith(side: _disabledOutline(t)).pressMotion(),
       ),
 
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -212,18 +209,19 @@ abstract final class AppTheme {
           foregroundColor: t.brandNavy,
           side: BorderSide(color: p.lineStrong, width: 1.5),
           minimumSize: const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
+        ).pressMotion(),
       ),
 
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: t.brandBlue,
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
-        ),
+        ).pressMotion(morph: false),
+      ),
+
+      iconButtonTheme: IconButtonThemeData(
+        style: const ButtonStyle().pressMotion(morph: false),
       ),
 
       // ── FAB ──────────────────────────────────────────────────────────────

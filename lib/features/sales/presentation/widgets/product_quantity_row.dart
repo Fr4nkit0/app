@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:app/core/theme/sales_tokens.dart';
 import 'package:app/features/products/domain/models/product.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/widgets/product_glyph.dart';
 
@@ -48,7 +49,8 @@ class ProductQuantityRow extends StatelessWidget {
     final overStock = available != null && quantity > available;
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      duration: MarilinMotion.resolve(context, MarilinMotion.short),
+      curve: MarilinMotion.standard,
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       decoration: BoxDecoration(
         color: hasQuantity
@@ -82,7 +84,11 @@ class ProductQuantityRow extends StatelessWidget {
                 children: [
                   // Icono del producto
                   AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+                    duration: MarilinMotion.resolve(
+                      context,
+                      MarilinMotion.short,
+                    ),
+                    curve: MarilinMotion.standard,
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(

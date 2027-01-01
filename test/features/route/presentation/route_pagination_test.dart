@@ -12,6 +12,7 @@ import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
+import 'package:app/core/widgets/motion/appear.dart';
 import 'package:app/features/auth/auth_controller.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
@@ -247,6 +248,48 @@ void main() {
       await scrollUntil(tester, 'Cliente $_routeSize');
 
       expect(loadingMore(), findsNothing);
+    });
+
+    testWidgets('the first stop cards enter staggered and the cards scrolled '
+        'in later show at once (S4)', (tester) async {
+      await pumpRoute(tester);
+
+      Appear appearOf(String name) => tester.widget<Appear>(
+        find.ancestor(of: find.text(name), matching: find.byType(Appear)).first,
+      );
+      expect(appearOf('Cliente 1').enabled, isTrue);
+      expect(appearOf('Cliente 1').index, 0);
+
+      await scrollUntil(tester, 'Cliente $_routeSize');
+
+      expect(appearOf('Cliente $_routeSize').enabled, isFalse);
+    });
+
+    testWidgets('cards scrolled in within the first page, after the first '
+        'entrance, show at once (S4)', (tester) async {
+      await pumpRoute(tester);
+      // The first cards finish entering.
+      await tester.pump(const Duration(seconds: 1));
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
+      await tester.pump();
+
+      final shown = [
+        for (var i = 1; i <= _routeSize; i++)
+          if (find.text('Cliente $i').evaluate().isNotEmpty) i,
+      ];
+      final opacity = tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.text('Cliente ${shown.last}'),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      expect(opacity, 1, reason: 'Cliente ${shown.last} replayed the entrance');
     });
 
     testWidgets('stops a sync adds while the end of the list is on screen '

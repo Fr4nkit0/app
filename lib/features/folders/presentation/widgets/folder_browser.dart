@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/navigation/root_shell.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/widgets/error_state.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
 import 'package:app/core/widgets/neighborhood_picker.dart';
 import 'package:app/features/folders/domain/folders_failure.dart';
 import 'package:app/features/folders/domain/models/folder.dart';
@@ -182,7 +183,7 @@ class _FolderBrowserState extends ConsumerState<FolderBrowser> {
               message: unavailableFoldersMessage,
               onRetry: () => ref.invalidate(folderSnapshotProvider),
             ),
-            _ => const Center(child: CircularProgressIndicator()),
+            _ => const SkeletonListPlaceholder(),
           },
         ),
       ],

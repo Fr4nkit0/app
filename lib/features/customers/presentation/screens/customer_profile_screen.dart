@@ -4,8 +4,11 @@ import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:app/core/widgets/product_glyph.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:skeletonizer/skeletonizer.dart' show Bone;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:app/core/utils/avatar_utils.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
@@ -19,6 +22,7 @@ import 'package:app/features/customers/presentation/widgets/customer_addresses_s
 import 'package:app/features/customers/presentation/widgets/customer_agreements_tab.dart';
 import 'package:app/features/customers/presentation/widgets/customer_preferences_section.dart';
 import 'package:app/features/customers/presentation/widgets/customer_history_list.dart';
+import 'package:app/features/customers/presentation/widgets/customer_section_skeleton.dart';
 import 'package:app/features/visits/presentation/widgets/customer_visits_panel.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/history/presentation/providers/customer_history_provider.dart';
@@ -208,8 +212,10 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
 
         return _buildScaffold(context, customer);
       },
-      loading: () =>
-          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () => Scaffold(
+        appBar: AppBar(title: const Text('Perfil de Cliente')),
+        body: const _ProfileSkeleton(),
+      ),
       error: (e, _) => Scaffold(
         appBar: AppBar(title: const Text('Perfil de Cliente')),
         body: ErrorState(
@@ -616,34 +622,18 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                               ),
                               const SizedBox(height: 4),
                               containerBalancesAsync.when(
-                                data: (balances) {
-                                  final custody = custodyByContainerType(
-                                    balances,
-                                  );
-                                  return Column(
-                                    children: [
-                                      for (final (index, type)
-                                          in containerTypes.indexed) ...[
-                                        if (index > 0)
-                                          const SizedBox(height: 8),
-                                        _buildProfileCustodyRow(
-                                          glyph: ProductGlyph.resolve(
-                                            code: type.code,
-                                            label: type.label,
-                                          ),
-                                          label: type.label,
-                                          count: custody[type.code] ?? 0,
+                                data: (balances) => _buildCustodyRows(
+                                  containerTypes,
+                                  custodyByContainerType(balances),
+                                ),
+                                // The same rows, with no counts yet.
+                                loading: () => LoadingSkeleton(
+                                  child: containerTypes.isEmpty
+                                      ? const Bone.text(words: 3)
+                                      : _buildCustodyRows(
+                                          containerTypes,
+                                          const {},
                                         ),
-                                      ],
-                                    ],
-                                  );
-                                },
-                                loading: () => const SizedBox(
-                                  height: 16,
-                                  width: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
                                 ),
                                 error: (_, __) => Text(
                                   'Sin comodatos',
@@ -704,8 +694,11 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     Scrollable.of(tabContext).position.ensureVisible(
                       tabContext.findRenderObject()!,
                       alignment: 0.5,
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOutCubic,
+                      duration: MarilinMotion.resolve(
+                        context,
+                        MarilinMotion.medium,
+                      ),
+                      curve: MarilinMotion.standard,
                     );
                   },
                   child: Container(
@@ -856,10 +849,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
           },
           loading: () => switch (_shownRecords) {
             final shown? => list(shown),
-            null => const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+            null => const CustomerSectionSkeleton(padding: EdgeInsets.all(16)),
           },
           error: (_, _) => _buildEmptyState(
             icon: Icons.error_outline,
@@ -1064,6 +1054,25 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     return types.isEmpty ? null : types.first.code;
   }
 
+  /// One custody row per container type, with the count held of each.
+  Widget _buildCustodyRows(
+    List<ContainerType> containerTypes,
+    Map<String, int> custody,
+  ) {
+    return Column(
+      children: [
+        for (final (index, type) in containerTypes.indexed) ...[
+          if (index > 0) const SizedBox(height: 8),
+          _buildProfileCustodyRow(
+            glyph: ProductGlyph.resolve(code: type.code, label: type.label),
+            label: type.label,
+            count: custody[type.code] ?? 0,
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildProfileCustodyRow({
     required ProductGlyph glyph,
     required String label,
@@ -1138,4 +1147,54 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
       ),
     );
   }
+}
+
+/// The profile while the customer loads: header, balance cards and a few
+/// rows in the places they take once loaded.
+class _ProfileSkeleton extends StatelessWidget {
+  const _ProfileSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return LoadingSkeleton(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+        children: const [
+          Row(
+            children: [
+              Bone.circle(size: 56),
+              SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Bone.text(words: 2, fontSize: 20),
+                    SizedBox(height: 8),
+                    Bone.text(words: 4, fontSize: 13),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(child: Bone(height: 72, borderRadius: _cardRadius)),
+              SizedBox(width: 12),
+              Expanded(child: Bone(height: 72, borderRadius: _cardRadius)),
+            ],
+          ),
+          SizedBox(height: 20),
+          SkeletonRow(),
+          SizedBox(height: 12),
+          SkeletonRow(),
+          SizedBox(height: 12),
+          SkeletonRow(),
+        ],
+      ),
+    );
+  }
+
+  static const _cardRadius = BorderRadius.all(Radius.circular(16));
 }

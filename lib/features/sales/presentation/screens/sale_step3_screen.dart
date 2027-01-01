@@ -22,7 +22,9 @@ import 'package:app/features/inventory/domain/models/customer_container_balance.
 import 'package:app/features/inventory/presentation/widgets/container_return_dialog.dart';
 import 'package:app/features/inventory/presentation/widgets/skeleton_exchange.dart';
 
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/widgets/motion/pressable.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/providers/feature_flags_provider.dart';
 import 'package:app/features/payments/domain/transfer_date.dart';
@@ -690,7 +692,7 @@ class _PaymentCard extends StatelessWidget {
   }
 }
 
-// ─── Progressive-disclosure mixed amounts (AnimatedSize ~200ms easeOut) ───────
+// ─── Progressive-disclosure mixed amounts (AnimatedSize, medium) ─────────────
 
 class _MixedAmountsSection extends ConsumerStatefulWidget {
   const _MixedAmountsSection({required this.draft, required this.balance});
@@ -760,8 +762,8 @@ class _MixedAmountsSectionState extends ConsumerState<_MixedAmountsSection> {
     final primary = Theme.of(context).extension<SalesTokens>()!.primary;
 
     return AnimatedSize(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
+      duration: MarilinMotion.resolve(context, MarilinMotion.medium),
+      curve: MarilinMotion.standard,
       child: isMixed
           ? Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -1145,45 +1147,50 @@ class _FooterState extends ConsumerState<_Footer> {
                             .value ??
                         const <String>{};
 
-                    return FilledButton(
-                      onPressed: _canConfirm && !_busy
-                          ? () => _confirm(
-                              balancesAsync.maybeWhen(
-                                data: (list) => list,
-                                orElse: () => <CustomerContainerBalance>[],
-                              ),
-                              containerTypes,
-                              lockedTypes,
-                            )
-                          : null,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: tokens.primary,
-                        disabledBackgroundColor: context.marilin.border,
-                        minimumSize: const Size(0, 56),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                    final enabled = _canConfirm && !_busy;
+                    // A disabled button does not react to the press.
+                    return Pressable(
+                      scale: enabled ? MarilinMotion.pressedScale : 1,
+                      child: FilledButton(
+                        onPressed: enabled
+                            ? () => _confirm(
+                                balancesAsync.maybeWhen(
+                                  data: (list) => list,
+                                  orElse: () => <CustomerContainerBalance>[],
+                                ),
+                                containerTypes,
+                                lockedTypes,
+                              )
+                            : null,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: tokens.primary,
+                          disabledBackgroundColor: context.marilin.border,
+                          minimumSize: const Size(0, 56),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
+                        child: _saving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                // Nothing is sold: the units in favor are
+                                // handed over (S10).
+                                _isRentalDelivery
+                                    ? 'Registrar entrega'
+                                    : 'Confirmar',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                ),
+                              ),
                       ),
-                      child: _saving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(
-                              // Nothing is sold: the units in favor are
-                              // handed over (S10).
-                              _isRentalDelivery
-                                  ? 'Registrar entrega'
-                                  : 'Confirmar',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
-                              ),
-                            ),
                     );
                   },
                 ),

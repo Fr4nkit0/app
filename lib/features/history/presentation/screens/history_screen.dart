@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/widgets/core_search_bar.dart';
 import 'package:app/core/widgets/empty_state.dart';
+import 'package:app/core/widgets/motion/appear.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/features/history/domain/models/history_entry.dart';
 import 'package:app/features/history/domain/models/history_entry_type.dart';
@@ -46,6 +49,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   late ScrollController _scrollController;
   late TextEditingController _searchController;
   Timer? _searchDebounce;
+
+  /// List rows that already played their entrance: a row recycled by
+  /// scrolling or rebuilt by a stream update does not replay it.
+  final _shownRows = <Object>{};
+
+  /// Entrance for the list row [rowKey] at [index]: it plays only the first
+  /// time the row is built, staggered only among the first rows on screen.
+  Widget _entering(Object rowKey, int index, Widget child) => Appear(
+    key: ValueKey(rowKey),
+    enabled: _shownRows.add(rowKey),
+    index: index < MarilinMotion.maxStaggeredItems ? index : 0,
+    child: child,
+  );
 
   @override
   void initState() {
@@ -197,12 +213,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
             Expanded(
               child: paginatedState.isLoading
-                  ? Center(
-                      child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          tokens.brandBlue,
-                        ),
-                      ),
+                  ? const SkeletonListPlaceholder(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
                     )
                   : RefreshIndicator(
                       onRefresh: () async {
@@ -247,28 +259,38 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                 final item = listItems[index];
                                 return switch (item) {
                                   _HistorySectionHeaderItem(:final label) =>
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        top: 16,
-                                        bottom: 10,
-                                      ),
-                                      child: Text(
-                                        label,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 0.6,
-                                          color: tokens.textMuted,
+                                    _entering(
+                                      'header:$label',
+                                      index,
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: 16,
+                                          bottom: 10,
+                                        ),
+                                        child: Text(
+                                          label,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.6,
+                                            color: tokens.textMuted,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  _HistoryEntryItem(:final entry) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 10),
-                                    child: HistoryEntryTile(
-                                      entry: entry,
-                                      onTap: entry.isIssue
-                                          ? () => _showIssue(entry)
-                                          : null,
+                                  _HistoryEntryItem(:final entry) => _entering(
+                                    'entry:${entry.type.name}:${entry.id}',
+                                    index,
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 10,
+                                      ),
+                                      child: HistoryEntryTile(
+                                        entry: entry,
+                                        onTap: entry.isIssue
+                                            ? () => _showIssue(entry)
+                                            : null,
+                                      ),
                                     ),
                                   ),
                                 };

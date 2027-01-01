@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'motion/pressable.dart';
+
 class CircularActionButton extends StatelessWidget {
   const CircularActionButton({
     super.key,
@@ -19,16 +21,19 @@ class CircularActionButton extends StatelessWidget {
     final theme = Theme.of(context);
     final baseColor = color ?? theme.colorScheme.primary;
 
-    final button = GestureDetector(
-      onTap: onPressed,
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: baseColor.withValues(alpha: 0.12),
-          shape: BoxShape.circle,
+    final button = Pressable(
+      scale: 0.9,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: baseColor.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: baseColor, size: 22),
         ),
-        child: Icon(icon, color: baseColor, size: 22),
       ),
     );
 
