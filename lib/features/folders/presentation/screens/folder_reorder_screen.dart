@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
 import 'package:app/features/folders/domain/models/folder.dart';
 import 'package:app/features/folders/presentation/providers/folders_providers.dart';
 import 'package:app/features/folders/presentation/widgets/folder_day_selector.dart';
 import 'package:app/features/folders/presentation/widgets/folder_reorder_tile.dart';
+import 'package:app/features/route/presentation/widgets/lifted_drag_proxy.dart';
 
 /// Lets the driver drag the customers of [dayOfWeek]'s folder into their
 /// order and save it (FT7 S5), like "Ordenar paradas" in Ruta. Works
@@ -164,7 +167,7 @@ class _FolderReorderScreenState extends ConsumerState<FolderReorderScreen> {
                         ),
                       ),
                     )
-                  : const Center(child: CircularProgressIndicator())
+                  : const SkeletonListPlaceholder(rows: 8)
             : Column(
                 children: [
                   Padding(
@@ -187,6 +190,8 @@ class _FolderReorderScreenState extends ConsumerState<FolderReorderScreen> {
                       padding: const EdgeInsets.only(bottom: 16),
                       itemCount: customers.length,
                       onReorder: _onReorder,
+                      onReorderStart: (_) => HapticFeedback.selectionClick(),
+                      proxyDecorator: LiftedDragProxy.decorate,
                       itemBuilder: (context, i) => FolderReorderTile(
                         key: ValueKey(customers[i].serverCustomerId),
                         customer: customers[i],

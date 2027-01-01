@@ -1,14 +1,20 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
+import 'package:app/core/theme/marilin_motion.dart';
+import 'package:app/core/widgets/motion/appear.dart';
+import 'package:app/features/folders/domain/models/folder.dart';
 import 'package:app/features/folders/presentation/providers/folders_providers.dart';
 import 'package:app/features/folders/presentation/screens/folder_reorder_screen.dart';
 import 'package:app/features/folders/presentation/screens/folders_screen.dart';
@@ -17,6 +23,7 @@ import 'package:app/features/folders/presentation/widgets/folder_day_selector.da
 import 'package:app/features/folders/presentation/widgets/folder_header.dart';
 import 'package:app/features/folders/presentation/widgets/folder_reorder_tile.dart';
 import 'package:app/features/route/presentation/screens/add_stop_screen.dart';
+import 'package:app/features/route/presentation/widgets/lifted_drag_proxy.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
 import 'package:app/features/sync/domain/models/sync_status.dart';
 import 'package:app/features/sync/presentation/providers/sync_providers.dart';
@@ -59,7 +66,11 @@ void main() {
     await tester.pump(Duration.zero);
   }
 
-  Future<void> pump(WidgetTester tester, Widget home) async {
+  Future<void> pump(
+    WidgetTester tester,
+    Widget home, {
+    List<Override> overrides = const [],
+  }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.reset);
@@ -73,6 +84,7 @@ void main() {
             (ref) => Stream.value(const SyncStatus()),
           ),
           syncRunningProvider.overrideWith((ref) => Stream.value(false)),
+          ...overrides,
         ],
         child: MaterialApp(theme: AppTheme.lightTheme, home: home),
       ),
@@ -168,6 +180,111 @@ void main() {
     await settle(tester);
 
     expect(find.byKey(FolderHeader.reorderKey), findsNothing);
+
+    await unmount(tester);
+  });
+
+  group('while the folders load it shows a skeleton, not a spinner (S3)', () {
+    late StreamController<FolderSnapshot?> never;
+    setUp(() => never = StreamController<FolderSnapshot?>());
+    tearDown(() => never.close());
+
+    for (final (name, home) in [
+      ('Carpetas', const FoldersScreen() as Widget),
+      ('the reorder screen', const FolderReorderScreen(dayOfWeek: 1)),
+    ]) {
+      testWidgets(name, (tester) async {
+        await pump(
+          tester,
+          home,
+          overrides: [
+            folderSnapshotProvider.overrideWith((ref) => never.stream),
+          ],
+        );
+
+        expect(find.bySemanticsLabel('Cargando'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+
+        await unmount(tester);
+      });
+    }
+  });
+
+  testWidgets('the folder customers enter with a staggered entrance (S4)', (
+    tester,
+  ) async {
+    await pump(tester, const FoldersScreen());
+
+    final tiles = find.byType(FolderCustomerTile);
+    expect(tiles, findsWidgets);
+    final indexes = [
+      for (final appear in tester.widgetList<Appear>(
+        find.ancestor(of: tiles, matching: find.byType(Appear)),
+      ))
+        appear.index,
+    ];
+    expect(indexes, [for (var i = 0; i < tiles.evaluate().length; i++) i]);
+
+    await unmount(tester);
+  });
+
+  testWidgets('the dragged customer lifts with a haptic tick (S2)', (
+    tester,
+  ) async {
+    final haptics = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') {
+          haptics.add(call.arguments);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pump(tester, const FoldersScreen());
+    await tester.tap(find.byKey(FolderHeader.reorderKey));
+    await settle(tester);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(FolderReorderTile.handleKey(11))),
+    );
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await tester.pump(MarilinMotion.long);
+
+    final proxy = find.byType(LiftedDragProxy);
+    expect(proxy, findsOneWidget);
+    expect(
+      find.descendant(of: proxy, matching: find.text('Ana Pérez')),
+      findsOneWidget,
+    );
+    final scale = tester
+        .widget<Transform>(
+          find.descendant(of: proxy, matching: find.byType(Transform)).first,
+        )
+        .transform
+        .getMaxScaleOnAxis();
+    expect(scale, closeTo(MarilinMotion.liftedScale, 1e-6));
+    expect(
+      tester
+          .widget<PhysicalModel>(
+            find.descendant(of: proxy, matching: find.byType(PhysicalModel)),
+          )
+          .elevation,
+      greaterThan(0),
+    );
+    expect(haptics, ['HapticFeedbackType.selectionClick']);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(LiftedDragProxy), findsNothing);
 
     await unmount(tester);
   });

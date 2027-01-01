@@ -12,6 +12,7 @@ import 'package:app/features/visits/domain/reschedule_time.dart';
 import 'package:app/core/providers/clock_provider.dart';
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
+import 'package:app/core/widgets/motion/appear.dart';
 import 'package:app/features/auth/auth_controller.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/presentation/providers/inventory_repository_provider.dart';
@@ -247,6 +248,21 @@ void main() {
       await scrollUntil(tester, 'Cliente $_routeSize');
 
       expect(loadingMore(), findsNothing);
+    });
+
+    testWidgets('the first stop cards enter staggered and the cards scrolled '
+        'in later show at once (S4)', (tester) async {
+      await pumpRoute(tester);
+
+      Appear appearOf(String name) => tester.widget<Appear>(
+        find.ancestor(of: find.text(name), matching: find.byType(Appear)).first,
+      );
+      expect(appearOf('Cliente 1').enabled, isTrue);
+      expect(appearOf('Cliente 1').index, 0);
+
+      await scrollUntil(tester, 'Cliente $_routeSize');
+
+      expect(appearOf('Cliente $_routeSize').enabled, isFalse);
     });
 
     testWidgets('stops a sync adds while the end of the list is on screen '
