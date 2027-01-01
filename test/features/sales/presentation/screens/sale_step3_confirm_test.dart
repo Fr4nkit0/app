@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app/core/errors/domain_failure.dart';
 import 'package:app/core/theme/app.theme.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/features/customers/domain/models/customer.dart';
 import 'package:app/features/inventory/domain/models/container_movement.dart';
 import 'package:app/features/inventory/domain/models/container_type.dart';
@@ -131,6 +132,27 @@ void main() {
 
   final confirmButton = find.widgetWithText(FilledButton, 'Confirmar');
   final backButton = find.widgetWithText(OutlinedButton, 'Atrás');
+
+  testWidgets('the confirm button shrinks while pressed (S5)', (tester) async {
+    await pumpScreen(tester);
+    double scale() => tester
+        .widget<AnimatedScale>(
+          find.ancestor(
+            of: confirmButton,
+            matching: find.byType(AnimatedScale),
+          ),
+        )
+        .scale;
+
+    final gesture = await tester.startGesture(tester.getCenter(confirmButton));
+    await tester.pump();
+    expect(scale(), MarilinMotion.pressedScale);
+
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+    expect(scale(), 1);
+    expect(fake.calls, 0);
+  });
 
   testWidgets('a second tap while pending runs the sale once and locks the '
       'footer', (tester) async {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 
 /// Sale vs solo-visit mode toggle on the visit stop screen.
@@ -75,8 +76,8 @@ class _ModeCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
+            duration: MarilinMotion.resolve(context, MarilinMotion.short),
+            curve: MarilinMotion.standard,
             padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
             decoration: BoxDecoration(
               color: isSelected
@@ -100,7 +101,11 @@ class _ModeCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.start,
                   children: [
                     AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
+                      duration: MarilinMotion.resolve(
+                        context,
+                        MarilinMotion.short,
+                      ),
+                      curve: MarilinMotion.standard,
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: isSelected
@@ -145,7 +150,11 @@ class _ModeCard extends StatelessWidget {
                   top: -6,
                   right: -6,
                   child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 200),
+                    duration: MarilinMotion.resolve(
+                      context,
+                      MarilinMotion.short,
+                    ),
+                    curve: MarilinMotion.standard,
                     opacity: isSelected ? 1 : 0,
                     child: Icon(
                       Icons.check_circle_rounded,

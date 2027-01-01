@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:app/core/utils/money_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/widgets/error_state.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
+import 'package:app/core/widgets/motion/pressable.dart';
 import 'package:app/core/theme/sales_tokens.dart';
 import 'package:app/core/widgets/screen_header.dart';
 import 'package:app/core/widgets/core_search_bar.dart';
@@ -324,6 +327,12 @@ class _SearchModeState extends ConsumerState<_SearchMode> {
         state.customers.isEmpty &&
         state.hasReachedMax) {
       body = _EmptyState(query: state.searchQuery);
+    } else if (state.isLoading && state.customers.isEmpty) {
+      // The first page: a skeleton of the list. Later pages keep the small
+      // spinner at the end of the list.
+      body = const SkeletonListPlaceholder(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 100),
+      );
     } else {
       final customers = state.customers;
       final showLoader = state.isLoading;
@@ -553,7 +562,7 @@ class _SelectedMode extends ConsumerWidget {
                 }),
               ],
             ),
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const _ProductListSkeleton(),
             error: (e, _) => ErrorState(
               title: 'No pudimos cargar los productos',
               message:
@@ -565,6 +574,53 @@ class _SelectedMode extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// ─── Product list skeleton ────────────────────────────────────────────────────
+
+/// The product rows' shape while the customer's prices load.
+class _ProductListSkeleton extends StatelessWidget {
+  const _ProductListSkeleton();
+
+  static const _placeholders = [
+    Product(
+      id: 'placeholder-1',
+      name: 'Bidón 20 litros',
+      unitLabel: 'u',
+      price: 0,
+    ),
+    Product(
+      id: 'placeholder-2',
+      name: 'Sifón de soda',
+      unitLabel: 'u',
+      price: 0,
+    ),
+    Product(
+      id: 'placeholder-3',
+      name: 'Agua mineral',
+      unitLabel: 'u',
+      price: 0,
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return LoadingSkeleton(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: 8),
+        children: [
+          for (final product in _placeholders)
+            ProductQuantityRow(
+              product: product,
+              quantity: 0,
+              onIncrement: () {},
+              onDecrement: () {},
+            ),
+        ],
+      ),
     );
   }
 }
@@ -760,31 +816,38 @@ class _StickyFooter extends StatelessWidget {
             ),
             const SizedBox(height: 14),
           ],
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: double.infinity,
-            height: 56,
-            child: FilledButton(
-              onPressed: onTap,
-              // Disabled colors come from the theme: a visible, inactive shape.
-              style: FilledButton.styleFrom(
-                backgroundColor: tokens.primary,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 56),
-                elevation: enabled ? 4 : 0,
-                shadowColor: tokens.primary.withValues(alpha: 0.4),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+          // A disabled button does not react to the press.
+          Pressable(
+            scale: enabled ? MarilinMotion.pressedScale : 1,
+            child: AnimatedContainer(
+              duration: MarilinMotion.resolve(context, MarilinMotion.short),
+              curve: MarilinMotion.standard,
+              width: double.infinity,
+              height: 56,
+              child: FilledButton(
+                onPressed: onTap,
+                // Disabled colors come from the theme: a visible, inactive shape.
+                style: FilledButton.styleFrom(
+                  backgroundColor: tokens.primary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(double.infinity, 56),
+                  elevation: enabled ? 4 : 0,
+                  shadowColor: tokens.primary.withValues(alpha: 0.4),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
-              ),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: Text(
-                  label,
-                  key: ValueKey(label),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
+                child: AnimatedSwitcher(
+                  duration: MarilinMotion.resolve(context, MarilinMotion.short),
+                  switchInCurve: MarilinMotion.enter,
+                  switchOutCurve: MarilinMotion.exit,
+                  child: Text(
+                    label,
+                    key: ValueKey(label),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
               ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
+import 'package:app/core/widgets/motion/pressable.dart';
 
 /// Presentational sticky footer for [VisitScreen].
 class VisitStickyFooter extends StatelessWidget {
@@ -37,6 +39,8 @@ class VisitStickyFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final tokens = MarilinTokens.of(context);
+    final primaryEnabled =
+        !_needsSoloResult && !isBusy && onPrimaryPressed != null;
 
     return Container(
       decoration: BoxDecoration(
@@ -74,37 +78,39 @@ class VisitStickyFooter extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                 ],
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: MarilinColors.brandBlue,
-                      minimumSize: const Size(double.infinity, 56),
-                    ),
-                    onPressed: _needsSoloResult || isBusy
-                        ? null
-                        : onPrimaryPressed,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _primaryLabel,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(width: 8),
-                        if (isBusy)
-                          const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
-                            ),
-                          )
-                        else
-                          const Icon(Icons.arrow_forward_rounded, size: 16),
-                      ],
+                // A disabled button does not react to the press.
+                Pressable(
+                  scale: primaryEnabled ? MarilinMotion.pressedScale : 1,
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 56,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: MarilinColors.brandBlue,
+                        minimumSize: const Size(double.infinity, 56),
+                      ),
+                      onPressed: primaryEnabled ? onPrimaryPressed : null,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            _primaryLabel,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(width: 8),
+                          if (isBusy)
+                            const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            )
+                          else
+                            const Icon(Icons.arrow_forward_rounded, size: 16),
+                        ],
+                      ),
                     ),
                   ),
                 ),
