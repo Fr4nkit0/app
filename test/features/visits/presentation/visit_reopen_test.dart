@@ -46,6 +46,7 @@ RouteStop _stop({
   DateTime? arrivedAt,
   List<PaymentMethod> saleMethods = const [],
   StopStatus status = StopStatus.done,
+  int cancelledDeliveries = 0,
 }) => RouteStop(
   id: 's-1',
   customer: Customer(
@@ -61,6 +62,7 @@ RouteStop _stop({
     arrivedAt: arrivedAt ?? DateTime(2026, 12, 5, 10),
     outcome: outcome,
     saleMethods: saleMethods,
+    cancelledDeliveries: cancelledDeliveries,
   ),
 );
 
@@ -164,5 +166,58 @@ void main() {
     );
 
     expect(reopen, findsNothing);
+  });
+
+  final sellAgain = find.text('Nueva venta');
+
+  testWidgets('a delivered visit of today whose sales were all cancelled '
+      'offers a new sale', (tester) async {
+    await pumpVisit(tester, _stop(outcome: null, cancelledDeliveries: 1));
+
+    expect(sellAgain, findsOneWidget);
+    expect(reopen, findsNothing);
+  });
+
+  testWidgets('a delivered visit with a sale still confirmed does not offer '
+      'a new sale', (tester) async {
+    await pumpVisit(
+      tester,
+      _stop(
+        outcome: null,
+        saleMethods: [PaymentMethod.cash],
+        cancelledDeliveries: 1,
+      ),
+    );
+
+    expect(sellAgain, findsNothing);
+  });
+
+  testWidgets('a delivered visit of another day does not offer a new sale', (
+    tester,
+  ) async {
+    await pumpVisit(
+      tester,
+      _stop(
+        outcome: null,
+        arrivedAt: DateTime(2026, 12, 4, 18),
+        cancelledDeliveries: 1,
+      ),
+    );
+
+    expect(sellAgain, findsNothing);
+  });
+
+  testWidgets('a visit closed as Ausente does not offer a new sale before '
+      'it is reopened', (tester) async {
+    await pumpVisit(tester, _stop());
+
+    expect(sellAgain, findsNothing);
+  });
+
+  testWidgets('a visit closed without outcome and nothing cancelled, as when '
+      'the customer was disabled, does not offer a new sale', (tester) async {
+    await pumpVisit(tester, _stop(outcome: null));
+
+    expect(sellAgain, findsNothing);
   });
 }

@@ -17,6 +17,7 @@ class VisitSummary {
     this.collected = 0,
     this.returned = 0,
     this.rentalDeliveries = 0,
+    this.cancelledDeliveries = 0,
   });
 
   /// The latest visit recorded at the stop.
@@ -45,6 +46,9 @@ class VisitSummary {
   /// taken from the customer's units in favor, without a sale or an amount.
   final int rentalDeliveries;
 
+  /// Sales and rental deliveries of the visit that were cancelled.
+  final int cancelledDeliveries;
+
   bool get hasSales => saleMethods.isNotEmpty;
 
   /// Whether the visit delivered anything: a sale or a rental delivery.
@@ -53,15 +57,30 @@ class VisitSummary {
   /// Only a visit of today closed without a sale or a rental delivery and
   /// not rescheduled can change its outcome and notes.
   bool isEditableOn(DateTime now) {
-    final at = arrivedAt?.toLocal();
     final reason = outcome;
+    return _isOfToday(now) &&
+        !hasDeliveries &&
+        reason != null &&
+        !reason.triggersReschedule;
+  }
+
+  /// Whether a delivered visit of today lost every delivery to
+  /// cancellations, so the driver can register a new sale on it. A visit
+  /// closed without outcome and nothing cancelled (the customer was
+  /// disabled) cannot. The stop must not be rescheduled either; the caller
+  /// checks its status.
+  bool canSellAgainOn(DateTime now) =>
+      _isOfToday(now) &&
+      outcome == null &&
+      !hasDeliveries &&
+      cancelledDeliveries > 0;
+
+  bool _isOfToday(DateTime now) {
+    final at = arrivedAt?.toLocal();
     return visitId != null &&
         at != null &&
         at.year == now.year &&
         at.month == now.month &&
-        at.day == now.day &&
-        !hasDeliveries &&
-        reason != null &&
-        !reason.triggersReschedule;
+        at.day == now.day;
   }
 }
