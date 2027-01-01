@@ -4,10 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  Future<void> pumpHost(WidgetTester tester, void Function(BuildContext) fire) {
+  Future<void> pumpHost(
+    WidgetTester tester,
+    void Function(BuildContext) fire, {
+    bool reduceMotion = false,
+  }) {
     return tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: reduceMotion),
+          child: child!,
+        ),
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -48,5 +58,21 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.text('Listo'), findsNothing);
+  });
+
+  testWidgets('under reduced motion the toast leaves at once when its time is '
+      'up (S1)', (tester) async {
+    await pumpHost(
+      tester,
+      (c) => TopToast.showInfo(c, 'Guardado'),
+      reduceMotion: true,
+    );
+    await tester.tap(find.text('fire'));
+    await tester.pump();
+    expect(find.text('Guardado'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.text('Guardado'), findsNothing);
   });
 }

@@ -57,8 +57,7 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(paginatedCustomerListProvider);
-    final animateEntrance = !_customersEntered && state.customers.isNotEmpty;
-    if (animateEntrance) {
+    if (!_customersEntered && state.customers.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _customersEntered = true,
       );
@@ -121,7 +120,9 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
                             final customer = state.customers[index];
                             return Appear(
                               index: index,
-                              enabled: animateEntrance,
+                              // Read when each card is built, not when the
+                              // list is: later cards show at once.
+                              enabled: !_customersEntered,
                               child: CustomerListTile(
                                 customer: customer,
                                 onTap: () => Navigator.of(context).push(

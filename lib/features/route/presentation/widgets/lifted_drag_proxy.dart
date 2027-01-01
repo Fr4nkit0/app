@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 
 import 'package:app/core/theme/marilin_motion.dart';
+import 'package:app/core/theme/marilin_tokens.dart';
 
 /// The tile being dragged in a reorder list (Ruta's stops, a Carpetas
 /// folder): it lifts off the list, growing slightly and casting a shadow,
@@ -40,6 +41,9 @@ class LiftedDragProxy extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduced = MarilinMotion.reduced(context);
     final shadowColor = Theme.of(context).colorScheme.shadow;
+    // The tiles' card color: an opaque shape casts the shadow behind the
+    // opaque tile (a transparent occluder's shadow is unreliable on Impeller).
+    final surface = context.marilin.surface;
     return AnimatedBuilder(
       animation: animation,
       builder: (context, tile) {
@@ -54,7 +58,7 @@ class LiftedDragProxy extends StatelessWidget {
                 child: Padding(
                   padding: tilePadding,
                   child: PhysicalModel(
-                    color: Colors.transparent,
+                    color: surface,
                     shadowColor: shadowColor,
                     elevation: (liftedElevation * lift).clamp(
                       0,

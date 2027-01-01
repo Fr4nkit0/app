@@ -137,7 +137,11 @@ class _TopToastWidgetState extends State<_TopToastWidget>
     );
 
     _timer = Timer(widget.duration, () {
-      if (mounted) {
+      if (!mounted) return;
+      if (MarilinMotion.reduced(context)) {
+        _controller.value = 0;
+        widget.onDismiss();
+      } else {
         _controller.reverse().then((_) => widget.onDismiss());
       }
     });

@@ -61,8 +61,7 @@ class _FolderDayListState extends State<FolderDayList> {
       :markerOf,
     ) = widget;
     final dayName = folderDayNames[dayOfWeek]!;
-    final animateEntrance = !_entranceDone && customers.isNotEmpty;
-    if (animateEntrance) {
+    if (!_entranceDone && customers.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _entranceDone = true);
     }
     return RefreshIndicator(
@@ -96,7 +95,9 @@ class _FolderDayListState extends State<FolderDayList> {
               itemCount: customers.length,
               itemBuilder: (context, index) => Appear(
                 index: index,
-                enabled: animateEntrance,
+                // Read when each card is built, not when the list is: cards
+                // scrolled in after the first frame show at once.
+                enabled: !_entranceDone,
                 child: FolderCustomerTile(
                   customer: customers[index],
                   isFirst: index == 0,

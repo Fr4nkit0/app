@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 
 class CoreHorizontalStepper extends StatelessWidget {
@@ -11,7 +12,7 @@ class CoreHorizontalStepper extends StatelessWidget {
     this.activeColor,
     this.inactiveColor,
     this.layoutRow = false,
-    this.animationDuration = const Duration(milliseconds: 200),
+    this.animationDuration,
   });
 
   final int currentStep;
@@ -21,12 +22,19 @@ class CoreHorizontalStepper extends StatelessWidget {
   final Color? activeColor;
   final Color? inactiveColor;
   final bool layoutRow;
-  final Duration animationDuration;
+
+  /// How long a step change animates; [MarilinMotion.short] by default.
+  /// Zero under reduced motion either way.
+  final Duration? animationDuration;
 
   @override
   Widget build(BuildContext context) {
     final effectiveActiveColor = activeColor ?? MarilinColors.brandBlue;
     final effectiveInactiveColor = inactiveColor ?? context.marilin.border;
+    final duration = MarilinMotion.resolve(
+      context,
+      animationDuration ?? MarilinMotion.short,
+    );
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -36,7 +44,8 @@ class CoreHorizontalStepper extends StatelessWidget {
           final filled = index < currentStep;
           return Expanded(
             child: AnimatedContainer(
-              duration: animationDuration,
+              duration: duration,
+              curve: MarilinMotion.standard,
               height: 2,
               margin: const EdgeInsets.only(top: 13, left: 4, right: 4),
               color: filled ? effectiveActiveColor : effectiveInactiveColor,
@@ -49,7 +58,8 @@ class CoreHorizontalStepper extends StatelessWidget {
         final isActive = index == currentStep;
 
         final circle = AnimatedContainer(
-          duration: animationDuration,
+          duration: duration,
+          curve: MarilinMotion.standard,
           width: 28,
           height: 28,
           decoration: BoxDecoration(

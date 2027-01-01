@@ -158,6 +158,32 @@ void main() {
     );
     await unmount(tester);
   });
+
+  testWidgets('customers scrolled into view after the first entrance show at '
+      'once (S4)', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 560));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await pumpList(tester);
+    await settle(tester);
+    expect(find.text('Cliente 9'), findsNothing);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pump();
+
+    final opacity = tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.text('Cliente 9'),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    expect(opacity, 1);
+    await unmount(tester);
+  });
 }
 
 /// A first page that never arrives.

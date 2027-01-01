@@ -103,6 +103,10 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
 
   void _onScroll() => _loadMoreIfAtEnd();
 
+  /// Asked when each stop card is built, not when the list is: cards built
+  /// after the first frame show at once.
+  bool _animateStopEntrance() => !_stopsEntered;
+
   /// Asks for the next page when the end of the list is on screen.
   ///
   /// Runs on scroll and after a frame that left stops unloaded: a sync can
@@ -158,8 +162,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
             // A filter searches the whole day, not only the loaded pages.
             final visible = filtering ? filter.apply(allStops) : stops;
             final isFullyLoaded = filtering || stops.length >= totalCount;
-            final animateEntrance = !_stopsEntered && visible.isNotEmpty;
-            if (animateEntrance) {
+            if (!_stopsEntered && visible.isNotEmpty) {
               WidgetsBinding.instance.addPostFrameCallback(
                 (_) => _stopsEntered = true,
               );
@@ -366,7 +369,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                           sliver: _stopList(
                             group.stops,
                             isComplete: true,
-                            animateEntrance: animateEntrance,
+                            animateEntrance: _animateStopEntrance,
                             nextStopId: nextStop?.id,
                             heldStopIds: heldStopIds,
                             rentalSummary: rentalSummary,
@@ -379,7 +382,7 @@ class _RouteDayScreenState extends ConsumerState<RouteDayScreen> {
                         sliver: _stopList(
                           visible,
                           isComplete: isFullyLoaded,
-                          animateEntrance: animateEntrance,
+                          animateEntrance: _animateStopEntrance,
                           nextStopId: nextStop?.id,
                           heldStopIds: heldStopIds,
                           rentalSummary: rentalSummary,
@@ -467,12 +470,12 @@ String _rescheduledSectionTitle(RescheduledStopGroup group) =>
     };
 
 /// The timeline of [stops]: the line closes at the last one only when
-/// [isComplete], i.e. no more stops load below it. With [animateEntrance]
-/// the cards enter staggered.
+/// [isComplete], i.e. no more stops load below it. A card enters staggered
+/// when [animateEntrance] says so at the time it is built.
 SliverList _stopList(
   List<RouteStop> stops, {
   required bool isComplete,
-  required bool animateEntrance,
+  required bool Function() animateEntrance,
   required String? nextStopId,
   required Set<String> heldStopIds,
   required String? Function(RouteStop) rentalSummary,
@@ -480,7 +483,7 @@ SliverList _stopList(
   delegate: SliverChildBuilderDelegate(
     (context, i) => Appear(
       index: i,
-      enabled: animateEntrance,
+      enabled: animateEntrance(),
       child: RouteStopCard(
         stop: stops[i],
         isFirst: i == 0,

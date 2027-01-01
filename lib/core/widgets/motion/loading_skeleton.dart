@@ -25,6 +25,8 @@ class LoadingSkeleton extends StatelessWidget {
         : ShimmerEffect(
             baseColor: scheme.surfaceContainerHighest,
             highlightColor: scheme.surfaceContainerLow,
+            // A looping ambient sweep, not a transition: slower than any
+            // motion token on purpose, and off under reduced motion above.
             duration: const Duration(milliseconds: 1400),
           );
     final skeleton = Skeletonizer(

@@ -51,8 +51,13 @@ class CustomerListTile extends ConsumerWidget {
       baseColor: AvatarUtils.getPastelColor(customer.name),
     );
 
+    final selectionDuration = MarilinMotion.resolve(
+      context,
+      MarilinMotion.short,
+    );
+
     return AnimatedContainer(
-      duration: MarilinMotion.short,
+      duration: selectionDuration,
       curve: MarilinMotion.standard,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
@@ -140,7 +145,7 @@ class CustomerListTile extends ConsumerWidget {
                       if (selectable) ...[
                         const SizedBox(width: 8),
                         AnimatedSwitcher(
-                          duration: MarilinMotion.short,
+                          duration: selectionDuration,
                           switchInCurve: MarilinMotion.standard,
                           switchOutCurve: MarilinMotion.standard,
                           child: selected

@@ -15,6 +15,7 @@ import 'package:app/features/route/domain/models/route_stop.dart';
 import 'package:app/features/route/domain/models/stop_status.dart';
 import 'package:app/features/route/presentation/providers/route_repository_provider.dart';
 import 'package:app/features/route/presentation/screens/route_reorder_screen.dart';
+import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/route/presentation/widgets/lifted_drag_proxy.dart';
 
 RouteStop _stop(
@@ -284,6 +285,10 @@ void main() {
       find.descendant(of: proxy, matching: find.byType(PhysicalModel)),
     );
     expect(shadow.elevation, greaterThan(0));
+    // The shadow is cast by an opaque shape: a transparent occluder's shadow
+    // is unreliable on Android (Impeller).
+    expect(shadow.color.a, 1);
+    expect(shadow.color, tester.element(proxy).marilin.surface);
     expect(haptics, ['HapticFeedbackType.selectionClick']);
 
     await gesture.moveBy(const Offset(0, 90));
