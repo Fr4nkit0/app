@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/core/presentation/failure_message.dart';
+import 'package:app/core/widgets/motion/loading_skeleton.dart';
 import 'package:app/core/widgets/top_toast.dart';
 import 'package:app/features/balance_corrections/domain/models/balance_correction.dart';
 import 'package:app/features/balance_corrections/presentation/providers/correct_balance_usecase_provider.dart';
@@ -64,11 +65,17 @@ class _BalanceCorrectionHost extends ConsumerWidget {
     final types = ref.watch(containerTypesProvider).value;
     final units = ref.watch(customerUnitsInFavorProvider(customerId)).value;
     // The sheet takes its initial target and debt side once: wait for
-    // every value instead of opening on placeholders.
+    // every value, drawing a skeleton of the sheet meanwhile (a separate
+    // instance, so the real one starts from the real values).
     if (debt == null || balances == null || types == null || units == null) {
-      return const Padding(
-        padding: EdgeInsets.all(32),
-        child: Center(child: CircularProgressIndicator()),
+      return LoadingSkeleton(
+        child: BalanceCorrectionSheet(
+          debt: 0,
+          containerTypes: const [],
+          custody: const {},
+          units: const [],
+          onConfirm: (_, _, _, _, _) async {},
+        ),
       );
     }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/features/sync/domain/models/sync_status.dart';
 
@@ -183,18 +184,30 @@ class _SyncIconBadgeState extends State<_SyncIconBadge>
   @override
   void initState() {
     super.initState();
+    // One turn per period of the syncing spinner; not a transition, so it
+    // keeps its own pace instead of a motion token.
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
     );
-    if (widget.isSyncing) _controller.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncRotation();
   }
 
   @override
   void didUpdateWidget(covariant _SyncIconBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isSyncing) {
-      _controller.repeat();
+    _syncRotation();
+  }
+
+  /// Spins while syncing, unless the platform asked to reduce motion.
+  void _syncRotation() {
+    if (widget.isSyncing && !MarilinMotion.reduced(context)) {
+      if (!_controller.isAnimating) _controller.repeat();
     } else {
       _controller.stop();
       _controller.reset();

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:app/core/widgets/marilin_logo.dart';
+import 'package:app/core/widgets/motion/pressable.dart';
 import 'package:app/features/auth/auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -111,7 +113,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: 28),
                     AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
+                      duration: MarilinMotion.resolve(
+                        context,
+                        MarilinMotion.short,
+                      ),
+                      switchInCurve: MarilinMotion.enter,
+                      switchOutCurve: MarilinMotion.exit,
                       child: authState.error != null
                           ? _LoginErrorBanner(
                               key: ValueKey(authState.error),
@@ -195,20 +202,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    SizedBox(
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: authState.isLoading ? null : _onLogin,
-                        child: authState.isLoading
-                            ? SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: theme.colorScheme.onPrimary,
-                                ),
-                              )
-                            : const Text('Ingresar'),
+                    // A disabled button does not react to the press.
+                    Pressable(
+                      scale: authState.isLoading
+                          ? 1
+                          : MarilinMotion.pressedScale,
+                      child: SizedBox(
+                        height: 56,
+                        child: ElevatedButton(
+                          onPressed: authState.isLoading ? null : _onLogin,
+                          child: authState.isLoading
+                              ? SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: theme.colorScheme.onPrimary,
+                                  ),
+                                )
+                              : const Text('Ingresar'),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),

@@ -151,4 +151,47 @@ void main() {
     expect(find.text('1 pendiente · 0 rechazados'), findsOneWidget);
     expect(find.text('1 espera cierre de visita'), findsOneWidget);
   });
+
+  group('the syncing icon rotation (S1)', () {
+    Future<Animation<double>> pumpRunning(
+      WidgetTester tester, {
+      required bool reduceMotion,
+    }) async {
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: reduceMotion),
+          child: MaterialApp(
+            home: Scaffold(
+              body: HistorySyncStatusCard(
+                status: const SyncStatus(),
+                isRunning: true,
+                onSync: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      return tester
+          .widget<RotationTransition>(
+            find
+                .descendant(
+                  of: find.byType(HistorySyncStatusCard),
+                  matching: find.byType(RotationTransition),
+                )
+                .first,
+          )
+          .turns;
+    }
+
+    testWidgets('spins while a cycle runs', (tester) async {
+      final turns = await pumpRunning(tester, reduceMotion: false);
+      expect(turns.value, greaterThan(0));
+    });
+
+    testWidgets('stays still when the platform reduces motion', (tester) async {
+      final turns = await pumpRunning(tester, reduceMotion: true);
+      expect(turns.value, 0);
+    });
+  });
 }
