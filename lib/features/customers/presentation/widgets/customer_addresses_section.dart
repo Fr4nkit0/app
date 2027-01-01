@@ -10,6 +10,7 @@ import 'package:app/features/customers/presentation/providers/customer_addresses
 import 'package:app/features/customers/presentation/providers/customer_usecase_providers.dart';
 import 'package:app/features/customers/presentation/screens/address_form_screen.dart';
 import 'package:app/features/customers/presentation/widgets/disable_address_dialog.dart';
+import 'package:app/features/customers/presentation/widgets/customer_section_skeleton.dart';
 
 /// The customer's delivery addresses in the profile, with add, edit,
 /// disable and mark as primary.
@@ -128,10 +129,7 @@ class CustomerAddressesSection extends ConsumerWidget {
                       ),
                   ],
                 ),
-          loading: () => const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          ),
+          loading: () => const CustomerSectionSkeleton(rows: 2),
           error: (e, _) => ErrorState(
             title: 'No pudimos cargar las direcciones',
             message:

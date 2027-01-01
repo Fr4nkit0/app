@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/services/database.helper.dart';
 import 'package:app/features/customers/presentation/widgets/customer_agreements_tab.dart';
+import 'package:app/features/customers/presentation/providers/customer_agreements_provider.dart';
+import 'package:app/features/customers/domain/models/customer_agreement.dart';
 
 void main() {
   late AppDatabase db;
@@ -303,6 +306,32 @@ void main() {
 
     expect(await rowOf('a-next'), isNull);
     expect(find.text('Sin acuerdos'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('while the agreements load it shows a skeleton, not a spinner '
+      '(S3)', (tester) async {
+    final never = StreamController<List<CustomerAgreement>>();
+    addTearDown(never.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          customerAgreementsProvider('c-1').overrideWith((ref) => never.stream),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CustomerAgreementsTab(customerId: 'c-1'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Cargando'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     await unmount(tester);
   });
 }

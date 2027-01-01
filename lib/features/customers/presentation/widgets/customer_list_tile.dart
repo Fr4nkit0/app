@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:app/features/customers/presentation/widgets/customer_name_text.dart';
 import 'package:app/core/utils/whatsapp_link.dart';
+import 'package:app/core/theme/marilin_motion.dart';
 import 'package:app/core/theme/marilin_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -51,7 +52,8 @@ class CustomerListTile extends ConsumerWidget {
     );
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      duration: MarilinMotion.short,
+      curve: MarilinMotion.standard,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
         color: selected
@@ -138,7 +140,9 @@ class CustomerListTile extends ConsumerWidget {
                       if (selectable) ...[
                         const SizedBox(width: 8),
                         AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
+                          duration: MarilinMotion.short,
+                          switchInCurve: MarilinMotion.standard,
+                          switchOutCurve: MarilinMotion.standard,
                           child: selected
                               ? const Icon(
                                   Icons.check_circle_rounded,

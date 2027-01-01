@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import 'package:app/core/services/database.helper.dart';
 import 'package:app/core/theme/app.theme.dart';
 import 'package:app/features/customers/presentation/widgets/customer_preferences_section.dart';
 import 'package:app/features/sync/domain/models/pending_change.dart';
+import 'package:app/features/customers/presentation/providers/customer_preferences_provider.dart';
+import 'package:app/features/customers/domain/models/customer.preference.dart';
 
 /// Lets the in-memory database answer; its queries run outside fake time.
 Future<void> settle(WidgetTester tester) async {
@@ -219,6 +222,34 @@ void main() {
     expect((await row(tester, 'p-2')).enabled, isFalse);
     expect(find.text('Jueves'), findsNothing);
     expect((await queued(tester)).single.entityId, 'p-2');
+    await unmount(tester);
+  });
+
+  testWidgets('while the preferences load it shows a skeleton, not a spinner '
+      '(S3)', (tester) async {
+    final never = StreamController<List<CustomerPreference>>();
+    addTearDown(never.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          customerPreferencesProvider(
+            'cust-1',
+          ).overrideWith((ref) => never.stream),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CustomerPreferencesSection(customerId: 'cust-1'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Cargando'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     await unmount(tester);
   });
 }

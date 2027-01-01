@@ -9,6 +9,7 @@ import 'package:app/features/customers/domain/models/preference_details.dart';
 import 'package:app/features/customers/presentation/providers/customer_preferences_provider.dart';
 import 'package:app/features/customers/presentation/providers/customer_usecase_providers.dart';
 import 'package:app/features/customers/presentation/widgets/preference_dialog.dart';
+import 'package:app/features/customers/presentation/widgets/customer_section_skeleton.dart';
 
 /// The customer's delivery preferences in the profile, with add, edit and
 /// disable.
@@ -171,10 +172,7 @@ class CustomerPreferencesSection extends ConsumerWidget {
                       ),
                   ],
                 ),
-          loading: () => const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          ),
+          loading: () => const CustomerSectionSkeleton(rows: 2),
           error: (e, _) => ErrorState(
             title: 'No pudimos cargar las preferencias',
             message:

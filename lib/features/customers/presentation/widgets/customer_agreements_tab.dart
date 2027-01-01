@@ -9,6 +9,7 @@ import 'package:app/features/customers/presentation/providers/customer_usecase_p
 import 'package:app/features/customers/presentation/widgets/new_agreement_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app/features/customers/presentation/widgets/customer_section_skeleton.dart';
 
 /// Acuerdos tab of the customer profile: the customer's price agreements
 /// and the entry points to create, edit and delete them.
@@ -69,10 +70,7 @@ class CustomerAgreementsTab extends ConsumerWidget {
                         ),
                     ],
                   ),
-            loading: () => const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+            loading: () => const CustomerSectionSkeleton(rows: 2),
             error: (e, _) => ErrorState(
               title: 'No pudimos cargar los acuerdos',
               message:
