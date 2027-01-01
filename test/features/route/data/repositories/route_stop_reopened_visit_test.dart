@@ -103,4 +103,33 @@ void main() {
     // Delivered: no longer offered as an editable visit without sale.
     expect(after.visit!.isEditableOn(now), isFalse);
   });
+
+  test('a cancelled sale of the visit is counted apart from the confirmed '
+      'ones', () async {
+    Future<void> sale(String id, String status) => db
+        .into(db.saleTable)
+        .insert(
+          SaleTableCompanion.insert(
+            saleId: drift.Value(id),
+            customerId: 'mock-customer-1',
+            visitId: const drift.Value('stop-1'),
+            totalAmount: 1000,
+            paymentMethod: 'cash',
+            quantity: 1,
+            shipping_amount: 0,
+            status: drift.Value(status),
+          ),
+        );
+    await sale('sale-a', 'CANCELLED');
+
+    final cancelled = (await stop()).visit!;
+    expect(cancelled.cancelledDeliveries, 1);
+    expect(cancelled.hasSales, isFalse);
+
+    await sale('sale-b', 'CONFIRMED');
+
+    final resold = (await stop()).visit!;
+    expect(resold.cancelledDeliveries, 1);
+    expect(resold.hasSales, isTrue);
+  });
 }

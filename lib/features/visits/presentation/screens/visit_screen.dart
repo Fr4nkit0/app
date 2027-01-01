@@ -162,6 +162,10 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                 ReopenVisitOutcome.canReopen(stop.visit, now)
             ? stop.visit!.outcome!.name
             : null);
+    // A delivered stop whose sales were all cancelled can take a new sale.
+    final canSellAgain =
+        stop.status != StopStatus.rescheduled &&
+        (stop.visit?.canSellAgainOn(now) ?? false);
     // A reschedule adds a stop, so it is not an outcome an edit can pick.
     final editOutcomes = canEditVisit
         ? [
@@ -455,6 +459,10 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
                                     _editVisit(stop.visit!, editOutcomes),
                               ),
                             ),
+                          if (canSellAgain) ...[
+                            const SizedBox(height: 12),
+                            _buildSellAgainButton(stop),
+                          ],
                           if (reopenFrom != null) ...[
                             const SizedBox(height: 12),
                             VisitReopenPanel(
@@ -771,8 +779,8 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     });
   }
 
-  /// Opens the sale flow on a reopened visit (S3, #11); the sale turns the
-  /// visit into a delivered one.
+  /// Opens the sale flow on this stop's visit. On a reopened visit (S3,
+  /// #11) the sale turns it into a delivered one.
   Future<void> _sellOnReopened(RouteStop stop) async {
     ref
         .read(saleDraftProvider.notifier)
@@ -1289,21 +1297,20 @@ class _VisitScreenState extends ConsumerState<VisitScreen> {
     );
   }
 
-  Widget _buildAddAnotherSaleButton(RouteStop stop) {
+  Widget _buildAddAnotherSaleButton(RouteStop stop) =>
+      _buildSaleButton(stop, label: 'Agregar otra venta');
+
+  /// Registers a new sale on a delivered visit whose sales were cancelled.
+  Widget _buildSellAgainButton(RouteStop stop) =>
+      _buildSaleButton(stop, label: 'Nueva venta');
+
+  Widget _buildSaleButton(RouteStop stop, {required String label}) {
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
         icon: const Icon(Icons.add, size: 18),
-        label: const Text('Agregar otra venta'),
-        onPressed: () {
-          ref
-              .read(saleDraftProvider.notifier)
-              .selectCustomer(stop.customer, visitId: stop.id);
-
-          Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const SaleStep1Screen()));
-        },
+        label: Text(label),
+        onPressed: () => _sellOnReopened(stop),
         style: OutlinedButton.styleFrom(
           foregroundColor: MarilinColors.brandBlue,
           side: const BorderSide(color: MarilinColors.brandBlue, width: 1.5),

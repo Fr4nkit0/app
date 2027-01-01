@@ -323,6 +323,18 @@ class DriftRouteRepository
               )
               ..orderBy([(t) => OrderingTerm.asc(t.saleDate)]))
             .get();
+    // Cancelled deliveries tell a visit whose sales were all cancelled from
+    // one closed without outcome for another reason.
+    final cancelledSales =
+        await (_db.select(_db.saleTable)..where(
+              (t) =>
+                  t.visitId.isIn(visited) &
+                  t.status.equals(RecordStatus.cancelled),
+            ))
+            .get();
+    final cancelledRentalDeliveries = await (_db.select(
+      _db.rentalDeliveryTable,
+    )..where((t) => t.visitId.isIn(visited) & t.cancelledAt.isNotNull())).get();
     final payments =
         await (_db.select(_db.paymentTable)..where(
               (t) =>
@@ -367,6 +379,11 @@ class DriftRouteRepository
           rentalDeliveries: rentalDeliveries
               .where((d) => d.visitId == stopId)
               .length,
+          cancelledDeliveries:
+              cancelledSales.where((s) => s.visitId == stopId).length +
+              cancelledRentalDeliveries
+                  .where((d) => d.visitId == stopId)
+                  .length,
         ),
     };
   }
