@@ -120,4 +120,64 @@ void main() {
     expect(_contentScale(tester), 1);
     await gesture.up();
   });
+
+  testWidgets('a button that sets its own shape keeps it while pressed', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        FilledButton(
+          onPressed: () {},
+          style: FilledButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          child: const Text('ok'),
+        ),
+      ),
+    );
+    final button = find.byType(FilledButton);
+    final gesture = await tester.startGesture(tester.getCenter(button));
+    await tester.pumpAndSettle();
+    expect(_radius(tester, button), BorderRadius.circular(8));
+    expect(
+      _contentScale(tester),
+      closeTo(ButtonPressMotion.contentScale, 1e-6),
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a disabled filled button keeps its outline and resting radius', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const FilledButton(onPressed: null, child: Text('ok'))),
+    );
+    final shape =
+        tester
+                .widget<Material>(
+                  find.descendant(
+                    of: find.byType(FilledButton),
+                    matching: find.byType(Material),
+                  ),
+                )
+                .shape!
+            as RoundedRectangleBorder;
+    expect(shape.side.width, 1.5);
+    expect(
+      shape.borderRadius,
+      BorderRadius.circular(ButtonPressMotion.restRadius),
+    );
+  });
+
+  testWidgets('a quick tap fires once', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      _app(FilledButton(onPressed: () => taps++, child: const Text('ok'))),
+    );
+    await tester.tap(find.text('ok'));
+    expect(taps, 1);
+  });
 }

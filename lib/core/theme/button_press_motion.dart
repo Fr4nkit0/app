@@ -11,6 +11,15 @@ import 'marilin_motion.dart';
 ///
 /// A button that sets its own `shape` keeps it and only gets the squeeze.
 /// Disabled buttons never enter the pressed state, so they stay still.
+///
+/// Known limits:
+/// - Under reduced motion the squeeze is skipped, but the corner morph still
+///   animates (ButtonStyle has no context; the OS reduce-motion setting makes
+///   it near-instant on a device).
+/// - Because the theme sets `iconButtonTheme.style`, a disabled [IconButton]
+///   placed directly in a [ListTile] is no longer dimmed (ListTile forces a
+///   state-less foreground color on that path). Give such a button its own
+///   `style` with a disabled color if one is ever added.
 abstract final class ButtonPressMotion {
   /// Corner radius of a button at rest.
   static const double restRadius = 12;
